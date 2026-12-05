@@ -4,7 +4,7 @@
   // Uma única prancha para o voo, o pouso e a decolagem. As asas ficam inteiras.
   A.atlas.flora = {
     ...GuardiaoFloraEncanto,
-    file: "../encanto-natural/assets/encanto-flora.webp",
+    file: "../../assets/jogo/encanto-natural/encanto-flora.webp",
   };
   function owl(
     c,

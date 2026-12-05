@@ -1,0 +1,351 @@
+/* Kit da fase 3. O progresso e os componentes do colar continuam dinâmicos. */
+body dialog#vitoria.conquista-panel.conclusao-fauna {
+  --fauna-heading-height: 94px;
+  --fauna-button-height: 64px;
+  width: min(1300px, 96vw);
+  height: min(780px, 94dvh);
+  max-height: 94dvh;
+  padding: 20px 26px;
+  border-radius: 24px;
+  color: #173f2b;
+  background: #f7ebc5;
+  border: 2px solid #c6a45f;
+}
+body dialog#vitoria.conclusao-fauna[open]:not([hidden]),
+body dialog#vitoria.conclusao-fauna.reward-preview:not([open]):not([hidden]) {
+  display: flex !important;
+  flex-direction: column;
+  gap: 10px;
+  height: min(780px, 94dvh);
+}
+body #vitoria.conclusao-fauna .conquista-paper,
+body #vitoria.conclusao-fauna .conquista-window {
+  display: none;
+}
+body #vitoria.conclusao-fauna .resumo-cabecalho {
+  height: var(--fauna-heading-height);
+  min-height: var(--fauna-heading-height);
+  padding: 12px calc(var(--fauna-heading-height) + 8px);
+}
+body #vitoria.conclusao-fauna .fauna-heading {
+  --ck-x: calc(var(--fauna-heading-height) * 200 / 207);
+  --ck-y: calc(var(--fauna-heading-height) * 100 / 207);
+  border-radius: 0;
+}
+body #vitoria.conclusao-fauna .resumo-cabecalho p {
+  font-size: 13px;
+  margin: 0 0 5px;
+}
+body #vitoria.conclusao-fauna .resumo-cabecalho h2 {
+  font:
+    400 40px/1.05 Lilita,
+    system-ui;
+}
+body #vitoria.conclusao-fauna .fauna-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #9b874c #f7ebc5;
+}
+body #vitoria.conclusao-fauna .resumo-corpo {
+  flex: 1 0 0;
+  min-height: min(290px, 34dvh);
+  grid-template-columns: minmax(0, 0.37fr) minmax(0, 1fr);
+  gap: 16px;
+}
+body #vitoria.conclusao-fauna .resumo-colar {
+  height: auto;
+  min-width: 0;
+  padding: 10px 14px;
+  gap: 4px;
+  border: 2px solid #b59c5b;
+  border-radius: 18px;
+  background: #fff6d93d;
+  box-shadow: inset 0 0 0 2px #f4d98f;
+}
+body #vitoria.conclusao-fauna .fauna-colar-label {
+  flex: none;
+  margin: 0;
+  color: #4c6d3d;
+  font: 700 14px/1.2 system-ui;
+}
+body #vitoria.conclusao-fauna .resumo-colar > .relicario-view {
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+}
+body #vitoria.conclusao-fauna .resumo-colar figcaption {
+  font-size: 15px;
+}
+body #vitoria.conclusao-fauna .resumo-colar figcaption strong {
+  font:
+    400 28px/1.1 Lilita,
+    system-ui;
+}
+body #vitoria.conclusao-fauna .resumo-amigos {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 2px solid #b59c5b;
+  border-radius: 18px;
+  background: #325a30;
+}
+body #vitoria.conclusao-fauna .resumo-amigos canvas {
+  border-radius: 0;
+}
+body #vitoria.conclusao-fauna .fauna-scene-label,
+body #vitoria.conclusao-fauna .resumo-legenda {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  padding: 5px 18px;
+  color: #fff1c7;
+  background: #164b31;
+  border-radius: 20px;
+  border: 1px solid #bdab58;
+  font:
+    400 18px/1.15 Lilita,
+    system-ui;
+}
+body #vitoria.conclusao-fauna .fauna-scene-label {
+  top: 9px;
+  left: 12px;
+}
+body #vitoria.conclusao-fauna .resumo-legenda {
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+body #vitoria.conquista-panel.conclusao-fauna #victory-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+body #vitoria.conquista-panel.conclusao-fauna #victory-stats > span {
+  min-height: 88px;
+  padding: 13px 28px;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 2px 14px;
+}
+body #vitoria.conclusao-fauna .fauna-stat-frame {
+  --ck-x: 24px;
+  --ck-y: 24px;
+}
+body #vitoria.conclusao-fauna .conquista-stat-icon {
+  width: 60px;
+  height: 60px;
+}
+body #vitoria.conquista-panel.conclusao-fauna #victory-stats strong {
+  font:
+    400 34px/1 Lilita,
+    system-ui;
+}
+body #vitoria.conclusao-fauna .conquista-stat-label {
+  font:
+    400 21px/1.15 Lilita,
+    system-ui;
+}
+body #vitoria.conclusao-fauna .resumo-nota {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  line-height: 1.25;
+}
+body #vitoria.conclusao-fauna #reward-label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #214b2e !important;
+  font:
+    400 20px/1.15 Lilita,
+    system-ui;
+}
+body #vitoria.conquista-panel.conclusao-fauna .resumo-nota #save-state {
+  margin: 0;
+  display: block;
+  color: #35533b !important;
+  font-size: 13px;
+  max-width: 44ch;
+}
+body #vitoria.conclusao-fauna .fauna-reward-icon {
+  width: 23px;
+  height: 30px;
+  flex: none;
+}
+body #vitoria.conclusao-fauna .fauna-reward-icon svg {
+  width: 100%;
+  height: 100%;
+}
+body #vitoria.conclusao-fauna .resumo-acoes {
+  padding: 0 4px 2px;
+}
+body #vitoria.conquista-panel.conclusao-fauna .resumo-acoes > a.resumo-proximo {
+  height: var(--fauna-button-height);
+  min-height: 44px;
+  width: min(480px, 88%);
+  padding: 6px 46px;
+  font:
+    400 28px/1.1 Lilita,
+    system-ui;
+}
+body #vitoria.conclusao-fauna .fauna-next-frame {
+  --ck-x: calc(var(--fauna-button-height) * 200 / 233);
+  --ck-y: calc(var(--fauna-button-height) * 100 / 233);
+}
+body #vitoria.conclusao-fauna .resumo-proximo:focus-visible {
+  outline: none;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body dialog#vitoria.conquista-panel.conclusao-fauna {
+    --fauna-heading-height: 48px;
+    --fauna-button-height: 46px;
+    padding: 9px 14px;
+    border-radius: 18px;
+  }
+  body dialog#vitoria.conclusao-fauna[open]:not([hidden]),
+  body dialog#vitoria.conclusao-fauna.reward-preview:not([open]):not([hidden]) {
+    gap: 5px;
+  }
+  body #vitoria.conclusao-fauna .resumo-cabecalho {
+    padding: 4px 52px;
+  }
+  body #vitoria.conclusao-fauna .resumo-cabecalho p {
+    font-size: 8px;
+    margin: 0 0 3px;
+  }
+  body #vitoria.conclusao-fauna .resumo-cabecalho h2 {
+    font-size: 24px;
+  }
+  body #vitoria.conclusao-fauna .fauna-scroll {
+    gap: 5px;
+  }
+  body #vitoria.conclusao-fauna .resumo-corpo {
+    grid-template-columns: minmax(0, 0.43fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  body #vitoria.conclusao-fauna .resumo-colar {
+    display: grid;
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    padding: 6px;
+    gap: 2px 5px;
+    border-radius: 12px;
+    align-items: center;
+  }
+  body #vitoria.conclusao-fauna .resumo-colar > .relicario-view {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  body #vitoria.conclusao-fauna .fauna-colar-label {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 9px;
+  }
+  body #vitoria.conclusao-fauna .resumo-colar figcaption {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    font-size: 10px;
+  }
+  body #vitoria.conclusao-fauna .resumo-colar figcaption strong {
+    display: block;
+    font-size: 17px;
+  }
+  body #vitoria.conclusao-fauna .resumo-cristais {
+    grid-column: 2;
+    grid-row: 3;
+    gap: 2px;
+    height: 17px;
+  }
+  body #vitoria.conclusao-fauna .resumo-cristais svg {
+    width: 12px;
+    height: 17px;
+  }
+  body #vitoria.conclusao-fauna .fauna-scene-label {
+    font-size: 11px;
+    padding: 2px 10px;
+    top: 4px;
+    left: 5px;
+  }
+  body #vitoria.conclusao-fauna .resumo-legenda {
+    font-size: 10px;
+    padding: 2px 10px;
+    bottom: 3px;
+  }
+  body #vitoria.conquista-panel.conclusao-fauna #victory-stats {
+    gap: 7px;
+  }
+  body #vitoria.conquista-panel.conclusao-fauna #victory-stats > span {
+    min-height: 53px;
+    grid-template-columns: 34px minmax(0, 1fr);
+    padding: 8px 14px;
+    gap: 1px 8px;
+  }
+  body #vitoria.conclusao-fauna .conquista-stat-icon {
+    width: 34px;
+    height: 34px;
+  }
+  body #vitoria.conquista-panel.conclusao-fauna #victory-stats strong {
+    font-size: 23px;
+  }
+  body #vitoria.conclusao-fauna .conquista-stat-label {
+    font-size: 14px;
+  }
+  body #vitoria.conclusao-fauna .fauna-stat-frame {
+    --ck-x: 16px;
+    --ck-y: 16px;
+  }
+  body #vitoria.conclusao-fauna .resumo-nota {
+    font-size: 10px;
+    gap: 1px 12px;
+  }
+  body #vitoria.conclusao-fauna #reward-label {
+    font-size: 14px;
+    gap: 4px;
+  }
+  body #vitoria.conquista-panel.conclusao-fauna .resumo-nota #save-state {
+    font-size: 10px;
+  }
+  body #vitoria.conclusao-fauna .fauna-reward-icon {
+    width: 16px;
+    height: 20px;
+  }
+  body
+    #vitoria.conquista-panel.conclusao-fauna
+    .resumo-acoes
+    > a.resumo-proximo {
+    font-size: 20px;
+    width: min(320px, 85%);
+    padding-inline: 36px;
+  }
+  .large-text body #vitoria.conclusao-fauna .conquista-stat-label {
+    font-size: 16px;
+  }
+  .large-text
+    body
+    #vitoria.conquista-panel.conclusao-fauna
+    .resumo-nota
+    #save-state {
+    font-size: 12px;
+  }
+}

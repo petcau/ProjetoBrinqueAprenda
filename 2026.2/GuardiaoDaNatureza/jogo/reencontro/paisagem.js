@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const base = new URL("assets/", document.currentScript.src);
+  const base = new URL("../../assets/jogo/reencontro/", document.currentScript.src);
   const canvas = (w, h) => {
     const c = document.createElement("canvas");
     c.width = w;
@@ -25,10 +25,24 @@
       this.builds = 0;
       this.ready
         .then(() => {
-          const warm = () => this.after();
-          if (window.requestIdleCallback)
-            requestIdleCallback(warm, { timeout: 4000 });
-          else setTimeout(warm, 2200);
+          // O cenário saudável não disputa banda com os sprites obrigatórios.
+          const warm = () => {
+            if (window.requestIdleCallback)
+              requestIdleCallback(() => this.after(), { timeout: 4000 });
+            else setTimeout(() => this.after(), 2200);
+          };
+          if (document.body.dataset.gameReady === "true") warm();
+          else {
+            const observer = new MutationObserver(() => {
+              if (document.body.dataset.gameReady !== "true") return;
+              observer.disconnect();
+              warm();
+            });
+            observer.observe(document.body, {
+              attributes: true,
+              attributeFilter: ["data-game-ready"],
+            });
+          }
         })
         .catch(() => {});
     }
@@ -38,9 +52,9 @@
       im.fetchPriority = state === "antes" ? "high" : "low";
       im.src = new URL(
         (this.name === "mapa"
-          ? "../../" +
+          ? "../" +
             (state === "antes" ? "mapa-ferido" : "arte-viva") +
-            "/assets/"
+            "/"
           : "") +
           this.name +
           "-" +

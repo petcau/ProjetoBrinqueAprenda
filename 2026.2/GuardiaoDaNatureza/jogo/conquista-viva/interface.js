@@ -24,20 +24,29 @@
   function ring() {
     return `<span class="hud-ring" aria-hidden="true">${art("hud", [300, 350, 300, 300], "hud-ring-fill", "none")}${art("botao-tela-cheia", undefined, "hud-ring-border")}</span>`;
   }
+  function nextArt() {
+    return phase === 3
+      ? frame(
+          "fauna-avancar",
+          [0, 0, ...atlas["fauna-avancar"].size],
+          200,
+          100,
+          "conquista-next fauna-next-frame",
+        )
+      : art("avancar", undefined, "conquista-next");
+  }
   function fullIcon(active) {
     return `<span class="hud-control-art brisa-full">${art("botao-tela-cheia")}${active ? `<span class="hud-exit">${art("hud", [300, 350, 300, 300], "hud-exit-fill", "none")}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5" fill="none" stroke="#ffd35c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ""}</span>`;
   }
   window.GuardiaoHUD = { fullIcon };
+  const hero = phase === 3 ? "fauna-kai" : "kai",
+    bird = phase === 3 ? "fauna-flora" : "flora",
+    guide = phase === 1 ? "carlos" : phase === 3 ? "marina" : "antonio";
   const sprites = {},
-    needed = [
-      "kai",
-      "flora",
-      phase === 1 ? "carlos" : "antonio",
-      "cenario-" + phase,
-    ];
+    needed = [hero, bird, guide, "cenario-" + phase];
   let loading;
   function loadFriends() {
-    if (phase > 2) return Promise.resolve();
+    if (phase > 3) return Promise.resolve();
     return (loading ||= Promise.all(
       needed.map(async (name) => {
         const im = new Image();
@@ -65,7 +74,7 @@
   function installPainter() {
     const old = RioClaroResumo.paint;
     RioClaroResumo.paint = (c, w, h, time, reduced = false) => {
-      if (phase > 2 || needed.some((n) => !sprites[n])) {
+      if (phase > 3 || needed.some((n) => !sprites[n])) {
         old(c, w, h, time, reduced);
         return;
       }
@@ -81,15 +90,11 @@
         bg.height * k,
       );
       const bob = reduced ? 0 : Math.sin(time * 2.5) * h * 0.005;
-      actor(c, "kai", w * 0.27, h * 0.95 + bob, h * 0.75);
-      actor(
-        c,
-        phase === 1 ? "carlos" : "antonio",
-        w * 0.76,
-        h * 0.95,
-        h * 0.84,
-      );
-      actor(c, "flora", w * 0.51, h * 0.35 + bob, h * 0.29);
+      actor(c, hero, w * 0.27, h * 0.95 + bob, h * 0.75);
+      actor(c, guide, w * 0.76, h * 0.95, h * 0.84);
+      actor(c, bird, w * 0.51, h * 0.35 + bob, h * 0.29);
+      if (phase === 3)
+        document.getElementById("vitoria").dataset.faunaReady = "true";
       c.restore();
     };
   }
@@ -119,7 +124,8 @@
         .trim();
       const label = document.createElement("span");
       label.className = "conquista-stat-label";
-      label.textContent = text;
+      label.textContent =
+        phase === 3 ? ["Chave encontrada", "Amigos seguros"][i] || text : text;
       const name =
         phase === 1
           ? ["fogo", "pata", null][i]
@@ -132,24 +138,32 @@
                 : ["lixo", "sun", "folha"][i];
       card.insertAdjacentHTML(
         "afterbegin",
-        window.GuardiaoRemodelacao
-          ? GuardiaoRemodelacao.frame(
-              "cartao-estatistica",
-              170,
-              80,
-              "conquista-stat-frame remodel-stat-frame",
+        phase === 3
+          ? frame(
+              "fauna-stat",
+              [0, 0, ...atlas["fauna-stat"].size],
+              100,
+              100,
+              "conquista-stat-frame fauna-stat-frame",
             )
-          : frame(
-              "painel",
-              [62, 608, 480, 155],
-              65,
-              54,
-              "conquista-stat-frame",
-            ),
+          : window.GuardiaoRemodelacao
+            ? GuardiaoRemodelacao.frame(
+                "cartao-estatistica",
+                170,
+                80,
+                "conquista-stat-frame remodel-stat-frame",
+              )
+            : frame(
+                "painel",
+                [62, 608, 480, 155],
+                65,
+                54,
+                "conquista-stat-frame",
+              ),
       );
       card.insertAdjacentHTML(
         "beforeend",
-        `<span class="conquista-stat-icon" aria-hidden="true">${name ? (window.GuardiaoRemodelacao?.has({ lixo: "trash", pata: "paw", folha: "leaf", fogo: "fire", peixe: "paw" }[name] || name) ? GuardiaoRemodelacao.icon({ lixo: "trash", pata: "paw", folha: "leaf", fogo: "fire", peixe: "paw" }[name] || name) : art(name)) : GuardiaoRelicario.fragment(phase - 1, true)}</span>`,
+        `<span class="conquista-stat-icon" aria-hidden="true">${phase === 3 ? art(i === 0 ? "fauna-chave" : "fauna-pata") : name ? (window.GuardiaoRemodelacao?.has({ lixo: "trash", pata: "paw", folha: "leaf", fogo: "fire", peixe: "paw" }[name] || name) ? GuardiaoRemodelacao.icon({ lixo: "trash", pata: "paw", folha: "leaf", fogo: "fire", peixe: "paw" }[name] || name) : art(name)) : GuardiaoRelicario.fragment(phase - 1, true)}</span>`,
       );
       card.append(label);
     });
@@ -157,7 +171,30 @@
   function summary() {
     const panel = document.getElementById("vitoria");
     panel.classList.add("conquista-panel");
-    panel.querySelector(".resumo-cabecalho p").textContent = "MISSÃO CONCLUÍDA";
+    panel.querySelector(".resumo-cabecalho p").textContent =
+      phase === 3 ? "FASE 03 • MISSÃO CONCLUÍDA" : "MISSÃO CONCLUÍDA";
+    if (phase === 3) {
+      panel.classList.add("conclusao-fauna");
+      const scroll = document.createElement("div");
+      scroll.className = "fauna-scroll";
+      scroll.append(
+        panel.querySelector(".resumo-corpo"),
+        panel.querySelector("#victory-stats"),
+        panel.querySelector(".resumo-nota"),
+      );
+      panel.querySelector(".resumo-acoes").before(scroll);
+      const friends = panel.querySelector(".resumo-amigos");
+      friends.insertAdjacentHTML(
+        "afterbegin",
+        '<p class="fauna-scene-label">Resgate da Fauna</p>',
+      );
+      friends
+        .querySelector("canvas")
+        .setAttribute(
+          "aria-label",
+          "Kai comemora com Flora e Marina no refúgio restaurado",
+        );
+    }
     let decorated = false;
     function ensureArt() {
       if (decorated) return;
@@ -178,25 +215,38 @@
         .querySelector("header")
         .insertAdjacentHTML(
           "afterbegin",
-          art(
-            "painel",
-            [28, 26, 1530, 110],
-            "conquista-heading",
-            "xMidYMid slice",
-          ),
+          phase === 3
+            ? frame(
+                "fauna-titulo",
+                [0, 0, ...atlas["fauna-titulo"].size],
+                200,
+                100,
+                "conquista-heading fauna-heading",
+              )
+            : art(
+                "painel",
+                [28, 26, 1530, 110],
+                "conquista-heading",
+                "xMidYMid slice",
+              ),
         );
       panel
         .querySelector(".resumo-proximo")
-        .insertAdjacentHTML(
-          "afterbegin",
-          art("avancar", undefined, "conquista-next"),
-        );
+        .insertAdjacentHTML("afterbegin", nextArt());
     }
     const refresh = () => {
       if (!panel.open && !panel.classList.contains("reward-preview")) return;
       ensureArt();
       decorateStats(panel);
       loadFriends().catch(() => {});
+      if (phase === 3) {
+        const label = panel.querySelector("#reward-label");
+        if (label.textContent && !label.querySelector(".fauna-reward-icon"))
+          label.insertAdjacentHTML(
+            "afterbegin",
+            `<span class="fauna-reward-icon" aria-hidden="true">${GuardiaoRelicario.fragment(2, true)}</span>`,
+          );
+      }
     };
     new MutationObserver(refresh).observe(panel, {
       attributes: true,
@@ -213,10 +263,7 @@
     const link = panel.querySelector(".resumo-proximo");
     new MutationObserver(() => {
       if (decorated && !link.querySelector(".conquista-next"))
-        link.insertAdjacentHTML(
-          "afterbegin",
-          art("avancar", undefined, "conquista-next"),
-        );
+        link.insertAdjacentHTML("afterbegin", nextArt());
     }).observe(link, { childList: true });
   }
   function hud() {
@@ -285,7 +332,8 @@
       wrapper = document.createElement("span");
     wrapper.className = "hud-meter";
     wrapper.setAttribute("aria-hidden", "true");
-    wrapper.innerHTML = `<span class="hud-meter-fill">${art(phase === 4 ? "preenchimento-verde" : "preenchimento-azul", [0, 0, 1774, 220])}</span>${art("trilho-vazio", [0, 0, 1774, 220], "hud-meter-track")}`;
+    const fill = phase === 4 ? "preenchimento-verde" : "preenchimento-azul";
+    wrapper.innerHTML = `<span class="hud-meter-fill">${art(fill, atlas[fill].bounds, "", "none")}</span>${art("trilho-vazio", [0, 0, 1774, 220], "hud-meter-track")}`;
     meter.insertAdjacentElement("afterend", wrapper);
     meter.classList.add("hud-native-meter");
     const update = () =>

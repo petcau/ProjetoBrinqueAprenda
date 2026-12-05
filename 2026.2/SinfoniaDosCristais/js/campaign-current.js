@@ -11,7 +11,7 @@
   const piece = (kind, value, x, y, dark = false, seedGroup = null) => ({ kind, value, x, y, dark, seedGroup });
   const quartz = (v, x, y, dark = false, group = null) => piece('quartz', v, x, y, dark, group);
   const opal = (v, x, y) => piece('opal', v, x, y, false, null);
-  const shadow = (kind, values, group = null) => values.map((v, i) => piece(kind, v, 0.67 + i * 0.1, 0.66, true, group));
+  const shadow = (kind, values, group = null) => values.map((v, i) => piece(Array.isArray(kind) ? kind[i] : kind, v, 0.67 + i * 0.1, 0.66, true, group));
 
   // Pattern A: Fuse two Quartzos (a + b), subtract a Fire Opal (- fire), and annul the resulting Shadow (a + b - fire)
   const basicFusionAndSubtraction = (a, b, fire) => ({
@@ -97,6 +97,61 @@
   };
 
   // === 3. EDITABLE LEVEL CHALLENGES (CHANGE NUMBERS OR PIECES HERE AT ANY TIME) ===
+  const GEMS = [
+    { id: 'quartz', name: 'Quartzo', color: '#d8e8ff', symbol: '◇' },
+    { id: 'opal', name: 'Opala de fogo', color: '#ffa23c', symbol: '▼' },
+    { id: 'aqua', name: 'Água-marinha', color: '#63e5ff', symbol: '●' },
+    { id: 'tourmaline', name: 'Turmalina Paraíba', color: '#57ffe3', symbol: '◎' },
+    { id: 'emerald', name: 'Esmeralda', color: '#7aee8d', symbol: '⬡' },
+    { id: 'citrine', name: 'Citrino', color: '#ffd85e', symbol: '▲' },
+    { id: 'topaz', name: 'Topázio imperial', color: '#ffb454', symbol: '▥' },
+    { id: 'rubellite', name: 'Rubelita', color: '#ff72bd', symbol: '◈' },
+    { id: 'diamond', name: 'Diamante', color: '#cceeff', symbol: '✦' }
+  ];
+
+  const SANCTUARY_STAGES = [
+    {
+      step: 1,
+      guardian: 'araci',
+      socketKey: 'forest',
+      mechanic: 'forest_ninja',
+      music: 'floresta_variant',
+      speaker: 'Araci (Floresta)',
+      portrait: 'portrait_araci',
+      text: 'Cheguei trazendo o vento da mata! Mostra aquela agilidade toda e acorda a Esmeralda na Porta Ancestral!'
+    },
+    {
+      step: 2,
+      guardian: 'irece',
+      socketKey: 'river',
+      mechanic: 'river_melody',
+      music: 'rio_variant',
+      speaker: 'Irecê (Rio)',
+      portrait: 'portrait_irece',
+      text: 'Agora é a vez das águas cantarem! Escuta com carinho — inventei uma melodia novinha pra você!'
+    },
+    {
+      step: 3,
+      guardian: 'jurema',
+      socketKey: 'caatinga',
+      mechanic: 'shell_game',
+      music: 'caatinga_variant',
+      speaker: 'Jurema (Caatinga)',
+      portrait: 'portrait_jurema',
+      text: 'Prepara o olho, viu? As areias do sertão trocaram o truque — quero ver achar minha Opala agora!'
+    },
+    {
+      step: 4,
+      guardian: 'ordem',
+      socketKey: 'fairy',
+      mechanic: 'final_musical_order',
+      music: 'ordem_variant',
+      speaker: 'Rainha da Ordem',
+      portrait: 'portrait_ordem',
+      text: 'Chegou a minha vez, pequeno gafanhoto! Vamos fechar com chave de ouro no ritmo da Sinfonia!'
+    }
+  ];
+
   const LEVEL_CHALLENGES = [
     // --- MUNDO 1: CAVERNA (FASES 1 A 5) ---
     {
@@ -171,29 +226,29 @@
       portals: [{ x: 0.46, y: 0.32 }]
     },
 
-    // --- MUNDO 3: RIO DAS ÁGUAS CLARAS (FASES 11 A 15) ---
+    // --- MUNDO 3: RIO (FASES 11 A 15) ---
     {
       id: 11,
       name: 'Margem esquecida',
-      hint: 'Iguale os valores em cima e embaixo da plataforma de fração. Ao brilhar em rosa, clique para quebrar e dividir!',
+      hint: 'Coloque cristais no TOPO e na BASE da plataforma até combinar com o desenho ao lado!',
       pieces: [piece('aqua', 2, 0.22, 0.38), piece('aqua', 2, 0.45, 0.38), piece('aqua', 1, 0.75, 0.65, true)]
     },
     {
       id: 12,
       name: 'Remanso das frações',
-      hint: 'Monte a fração igualando os termos com peças de unidades diferentes. Clique na fração brilhante para dividir!',
+      hint: 'Combine o TOPO e a BASE usando várias gotas de Água-Marinha. Quando brilhar em rosa, ela divide!',
       pieces: [piece('aqua', 4, 0.2, 0.35), piece('aqua', 2, 0.38, 0.35), piece('aqua', 2, 0.54, 0.35), piece('aqua', 1, 0.78, 0.65, true)]
     },
     {
       id: 13,
       name: 'Travessia das ilhas',
-      hint: 'Divida na plataforma de fração para obter o cristal unitário, depois conecte em Equação Cristalina!',
+      hint: 'Complete a plataforma de fração para criar o cristal de 1 bolinha, depois junte na roda brilhante!',
       pieces: [piece('aqua', 3, 0.18, 0.3), piece('aqua', 3, 0.36, 0.3), quartz(2, 0.54, 0.3), piece('aqua', 1, 0.7, 0.7, true, 'target'), quartz(2, 0.85, 0.7, true, 'target')]
     },
     {
       id: 14,
       name: 'Nascentes escondidas',
-      hint: 'Use a Opala de Fogo para subtrair, iguale os termos da fração para quebrar e anule a sombra!',
+      hint: 'Use a Opala de Fogo para diminuir o cristal, combine a fração na plataforma e apague a sombra!',
       pieces: [quartz(5, 0.18, 0.3), opal(1, 0.35, 0.3), quartz(4, 0.52, 0.3), quartz(1, 0.78, 0.65, true)]
     },
     {
@@ -206,59 +261,127 @@
     // --- MUNDO 4: CAATINGA (FASES 16 A 20) ---
     {
       id: 16,
-      name: 'O despertar do deserto & o círculo sagrado',
-      hint: 'Arraste um cristal unitário até o Círculo Elétrico para cristalizá-lo e anule a sombra.',
+      name: 'O despertar & o anel de luz',
+      hint: 'Arraste um cristal até o Anel Brilhante amarelo para virar um Círculo e apagar a sombra!',
       ...basicFusionAndSubtraction(2, 3, 2)
     },
     {
       id: 17,
-      name: 'Quadriláteros & a ordem dos fatores',
-      hint: 'Conecte dois cristais em uma Equação Cristalina antes de entrar no Quadrado ou Retângulo Elétrico. A ordem define a cor da borda e do núcleo!',
+      name: 'Moldes & borda e miolo',
+      hint: 'Leve dois cristais para o molde brilhante: o 1º pinta a borda e o 2º pinta o miolo da forma!',
       ...subtractThenConnect(5, 2, 1)
     },
     {
       id: 18,
-      name: 'A arte do encaixe (tesselação)',
-      hint: 'Encaixe dois Quadrados idênticos para formar um Retângulo, ou dois Triângulos para formar um Losango!',
+      name: 'Quebra-cabeça de formas',
+      hint: 'Encoste dois Quadrados iguais para fazer um Retângulo, ou junte Trapézio + Triângulo para fazer um Pentágono!',
       ...divideAndMatch('citrine', 9, 3, true)
     },
     {
       id: 19,
-      name: 'Geometria avançada & equações aninhadas',
-      hint: 'Una um Trapézio e um Triângulo em um Pentágono, ou conecte formas geométricas prontas dentro de uma Equação Aninhada.',
+      name: 'Super encaixes do sertão',
+      hint: 'Junte Triângulos iguais para montar Losangos ou Hexágono, e leve as formas prontas para a roda brilhante!',
       pieces: [piece('aqua', 1, 0.18, 0.3), quartz(2, 0.43, 0.3), piece('aqua', 0.25, 0.85, 0.28, true), piece('aqua', 0.75, 0.66, 0.7, true, 'target'), quartz(2, 0.83, 0.7, true, 'target')]
     },
     {
       id: 20,
-      name: 'O santuário da caatinga & o desafio das areias',
-      hint: 'Tessele 6 Triângulos no Hexágono Solar, resolva a Grande Equação e vença o Desafio das Areias para despertar a Opala de Fogo!',
+      name: 'Santuário & dança dos potinhos',
+      hint: 'Olhe bem onde a Opala de Fogo brilhou, siga os potinhos na areia e toque no certo nas 6 rodadas!',
       pieces: [quartz(3, 0.16, 0.3), opal(1, 0.31, 0.3), piece('aqua', 0.5, 0.2, 0.73), quartz(4, 0.68, 0.72, true, 'target'), piece('aqua', 0.5, 0.83, 0.72, true, 'target')],
       portals: [{ x: 0.47, y: 0.3 }]
+    },
+
+    // --- FASE 21: PORTA ANCESTRAL (SÍNTESE DAS QUATRO GEMAS PRIMORDIAIS) ---
+    {
+      id: 21,
+      name: 'Porta Ancestral',
+      world: 0,
+      worldKey: 'sanctuary',
+      scene: 'C5',
+      landmark: 'ancient-door-final',
+      doorVisible: true,
+      final: true,
+      boss: true,
+      hint: 'Desperte as quatro guardiãs em sequência: divida o Citrino, use a Esmeralda, combine a Água-Marinha e ajuste o Quartzo com a Opala para abrir a Porta Ancestral!',
+      whispers: ['“...As quatro Gemas Primordiais cantam juntas na Porta Ancestral!...”'],
+      goals: ['Reunir as quatro gemas', 'Abrir a porta', 'Restaurar a última ressonância'],
+      pieces: [
+        quartz(2, 0.14, 0.3),
+        piece('citrine', 4, 0.28, 0.3),
+        piece('aqua', 2, 0.42, 0.3),
+        piece('aqua', 2, 0.52, 0.3),
+        quartz(5, 0.14, 0.68),
+        opal(2, 0.28, 0.68),
+        piece('citrine', 2, 0.72, 0.3, true),
+        piece('citrine', 2, 0.84, 0.3, true),
+        ...shadow(['quartz', 'aqua', 'quartz'], [4, 1, 3], 'target')
+      ],
+      split: 2,
+      portals: [{ x: 0.48, y: 0.46 }],
+      sanctuaryStages: SANCTUARY_STAGES
     }
   ];
 
-  const worlds = [
-    { name: 'Caverna', subtitle: 'O despertar', healed: 'A Fada das Gemas está livre. A jornada pelas gemas primordiais começa.', x: 5, y: 0, gem: 'fairy' },
-    { name: 'Floresta', subtitle: 'O coração da terra', healed: 'As folhas e os sons voltam à floresta.', x: 60, y: 0, gem: 'emerald' },
-    { name: 'Rio das Águas Claras', subtitle: 'O canto das nascentes', healed: 'A correnteza recupera sua transparência e sua vida.', x: 60, y: 88, gem: 'paraiba' },
-    { name: 'Caatinga', subtitle: 'O florescer do sertão', healed: 'A água retorna às cacimbas e a Caatinga floresce.', x: 0, y: 88, gem: 'fire-opal' }
-  ];
+  const FALLBACK_CATALOG = {
+    cave: { id: 0, worldIndex: 1, key: 'cave', name: 'Caverna', title: 'Mundo 1 — Caverna', subtitle: 'O despertar', hudLabel: 'Caverna', healed: 'A Fada das Gemas está livre. A jornada pelas gemas primordiais começa.', x: 5, y: 0, gem: 'fairy', gemLabel: 'Gema da Fada' },
+    forest: { id: 1, worldIndex: 2, key: 'forest', name: 'Floresta', title: 'Mundo 2 — Floresta', subtitle: 'O coração da terra', hudLabel: 'Floresta', healed: 'As folhas e os sons voltam à floresta.', x: 60, y: 0, gem: 'emerald', gemLabel: 'Esmeralda Primordial' },
+    river: { id: 2, worldIndex: 3, key: 'river', name: 'Rio', title: 'Mundo 3 — Rio', subtitle: 'O canto das nascentes', hudLabel: 'Rio', healed: 'A correnteza recupera sua transparência e sua vida.', x: 60, y: 88, gem: 'paraiba', gemLabel: 'Turmalina Paraíba Primordial' },
+    caatinga: { id: 3, worldIndex: 4, key: 'caatinga', name: 'Caatinga', title: 'Mundo 4 — Caatinga', subtitle: 'O florescer do sertão', hudLabel: 'Caatinga', healed: 'A água retorna às cacimbas e a Caatinga floresce.', x: 0, y: 88, gem: 'fire-opal', gemLabel: 'Opala de Fogo Primordial' },
+    sanctuary: { id: 4, worldIndex: 5, key: 'sanctuary', name: 'Porta Ancestral', title: 'Porta Ancestral', subtitle: 'A sinfonia final', hudLabel: 'Porta Ancestral', healed: 'Os quatro biomas cantam juntos em harmonia.', x: 32, y: 60, gem: 'all', gemLabel: 'As Quatro Gemas Primordiais' }
+  };
+
+  function resolveCatalog() {
+    return window.TruePixelEngine?.WORLD_CATALOG || window.CrystalWorldCatalog || FALLBACK_CATALOG;
+  }
+
+  function buildWorldsList() {
+    const cat = resolveCatalog();
+    return ['cave', 'forest', 'river', 'caatinga'].map((k) => ({ ...cat[k] }));
+  }
+
+  function getWorldMeta(input) {
+    if (window.TruePixelEngine?.getWorldMeta) {
+      return window.TruePixelEngine.getWorldMeta(input);
+    }
+    const cat = resolveCatalog();
+    const order = [cat.cave, cat.forest, cat.river, cat.caatinga, cat.sanctuary];
+    if (input && typeof input === 'object') {
+      if (input.id === 21 || input.final) return cat.sanctuary;
+      if (typeof input.key === 'string') return getWorldMeta(input.key);
+      if (typeof input.world === 'number') return order[input.world] || cat.cave;
+    }
+    if (typeof input === 'number') return order[input] || cat.cave;
+    if (typeof input === 'string') {
+      const k = input.trim().toLowerCase();
+      if (k === 'cave' || k === 'caverna') return cat.cave;
+      if (k === 'forest' || k === 'floresta') return cat.forest;
+      if (k === 'river' || k === 'rio') return cat.river;
+      if (k === 'caatinga') return cat.caatinga;
+      if (k === 'sanctuary' || k === 'porta' || k === 'porta ancestral' || k === 'final') return cat.sanctuary;
+    }
+    return cat.cave;
+  }
+
+  const finalWorld = { ...resolveCatalog().sanctuary };
 
   function compileLevel(l, index) {
     const id = l.id || index + 1;
-    const world = Math.floor((id - 1) / 5);
+    const world = typeof l.world === 'number' ? l.world : Math.floor((id - 1) / 5);
     const meta = SCENE_ANIMATION_META[id] || {};
     const pieces = l.pieces || [];
+    const sanctuary = id === 21 || Boolean(l.final);
     return {
       ...l,
       id,
       world,
-      scene: meta.scene || ['C', 'F', 'R', 'S'][world] + (((id - 1) % 5) + 1),
-      landmark: meta.landmark || null,
-      doorVisible: !!meta.doorVisible,
-      specialHarmony: !!meta.specialHarmony,
+      worldKey: l.worldKey || (sanctuary ? 'sanctuary' : ['cave', 'forest', 'river', 'caatinga'][world]),
+      scene: l.scene || meta.scene || ['C', 'F', 'R', 'S'][world] + (((id - 1) % 5) + 1),
+      landmark: l.landmark || meta.landmark || null,
+      doorVisible: Boolean(l.doorVisible || meta.doorVisible),
+      specialHarmony: Boolean(l.specialHarmony || meta.specialHarmony),
       whispers: l.whispers || meta.whispers || [],
-      boss: (id - 1) % 5 === 4,
+      boss: typeof l.boss === 'boolean' ? l.boss : (id - 1) % 5 === 4,
+      final: sanctuary,
       kind: 'crystalline',
       tools: [
         'drag',
@@ -269,25 +392,37 @@
     };
   }
 
+  function getLevel(id) {
+    const numId = Number(id);
+    const list = window.CrystalCampaign?.levels || [];
+    return list.find(l => l.id === numId) || null;
+  }
+
+  function getLevelByWorld(worldKey, levelNum = 1) {
+    const key = String(worldKey || '').trim().toLowerCase();
+    const lvl = Math.max(1, Number(levelNum) || 1);
+    const offsets = { cave: 0, caverna: 0, forest: 5, floresta: 5, river: 10, rio: 10, caatinga: 15 };
+    if (key === 'sanctuary' || key === 'porta ancestral' || key === 'final') return getLevel(21);
+    if (key in offsets) return getLevel(offsets[key] + Math.min(5, lvl));
+    return getLevel(lvl);
+  }
+
+  function createRulesBoard(id) {
+    const level = getLevel(id);
+    if (!level || !window.CrystalRules?.Board?.fromLevel) return null;
+    return window.CrystalRules.Board.fromLevel(level);
+  }
+
   function rebuildCampaign() {
-    window.CrystalCampaign.worlds = worlds;
+    window.CrystalCampaign = window.CrystalCampaign || {};
+    window.CrystalCampaign.worlds = buildWorldsList();
+    window.CrystalCampaign.gems = GEMS.map((item) => ({ ...item }));
+    window.CrystalCampaign.finalWorld = { ...resolveCatalog().sanctuary };
+    window.CrystalCampaign.getWorldMeta = getWorldMeta;
+    window.CrystalCampaign.getLevel = getLevel;
+    window.CrystalCampaign.getLevelByWorld = getLevelByWorld;
+    window.CrystalCampaign.createRulesBoard = createRulesBoard;
     window.CrystalCampaign.levels = LEVEL_CHALLENGES.map((l, i) => compileLevel(l, i));
-    window.CrystalCampaign.levels.push({
-      id: 21,
-      name: 'A porta das gemas',
-      world: 0,
-      scene: 'C5',
-      landmark: 'ancient-door-final',
-      doorVisible: true,
-      boss: true,
-      final: true,
-      kind: 'crystalline',
-      hint: 'As quatro gemas primordiais respondem juntas. Prepare-se para o canto final.',
-      whispers: ['“...As quatro Gemas Primordiais cantam juntas na Porta Ancestral!...”'],
-      pieces: [],
-      tools: ['drag'],
-      goals: ['Reunir as quatro gemas', 'Abrir a porta', 'Restaurar a última ressonância']
-    });
   }
 
   rebuildCampaign();

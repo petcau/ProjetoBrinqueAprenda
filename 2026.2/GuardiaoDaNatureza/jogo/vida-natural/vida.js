@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const base = new URL("./assets/", document.currentScript.src);
+  const base = new URL("../../assets/jogo/vida-natural/", document.currentScript.src);
   const original = window.GuardiaoArteManifesto;
   // The new paintings preserve the geography and the original source files.
   for (const [source, target] of [
@@ -17,7 +17,7 @@
       [`jogo/jornada/assets/mapa-${name}-restaurado.png`, name + "-restaurado"],
     ]),
   ])
-    original[source] = `jogo/vida-natural/assets/${target}.webp`;
+    original[source] = `assets/jogo/vida-natural/${target}.webp`;
 
   class NatureLife {
     constructor(phase) {

@@ -24,14 +24,20 @@
   }
 
   function fromMap(rows, map) {
+    if (!Array.isArray(rows) || !rows.length || !rows[0]) {
+      const c = document.createElement('canvas');
+      c.width = 1; c.height = 1;
+      return c;
+    }
     const h = rows.length, w = rows[0].length;
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
+    const pal = map || {};
     for (let j = 0; j < h; j++) {
       for (let i = 0; i < w; i++) {
-        const col = map[rows[j][i]];
+        const col = pal[rows[j][i]];
         if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
       }
     }
@@ -48,209 +54,21 @@
     opal:    { x: 219, y: 113 }
   };
 
-  // Hi-Bit 640x360 Primordial Gem Palette & Socketed Sprites for Worlds 2, 3, 4
-  const HI_GEM_PAL = {
-    o: '#3b1d08', d: '#8c4e12', G: '#d6861e', g: '#f5b838', H: '#fff2a6', W: '#ffffff',
-    s: '#072413', e: '#0d4a26', E: '#168742', m: '#28cf68', L: '#74f79d', M: '#d8ffe6', y: '#ffd23f', Y: '#fff59e',
-    u: '#072042', b: '#0c4e82', B: '#127db3', t: '#19c2db', C: '#5cf7ff', A: '#ccffff', p: '#f2b8ff',
-    n: '#3b0b07', r: '#80190c', R: '#c72e12', O: '#f56216', a: '#ffa624', f: '#ffe45e', c: '#fff8cc', i: '#ff6ec7', v: '#78faff'
-  };
+  // Hi-Bit 640x360 Primordial Gem Palette & Socketed Sprites for Worlds 2, 3, 4 (from js/sprites/ui-and-fx-sprites.js)
+  const MENU_SPRITES = window.TruePixelSprites || {};
+  const HI_GEM_PAL = MENU_SPRITES.MENU_HI_GEM_PAL || {};
 
   // Esmeralda Primordial (Floresta — encaixe esquerdo em 640x360: x=393, y=174)
-  // Folhas de jade aladas, broto coroa com gota de orvalho, cálice dourado e coração de semente
   const EMERALD_HI_POS = { x: 393, y: 174 };
-  const EMERALD_HI_SPR = fromMap([
-    '...........dd............',
-    '..........dEedd..........',
-    '........ddEMMLed.........',
-    '.......dEEEMMLeed........',
-    '......dEEEELWmeeed.......',
-    '.....dEEEggLLmGGeed......',
-    '....dEEEEgggHgGGeeed.....',
-    '...dEEEELLLgHgmmmeeeo....',
-    '...dLLLLLLLegsmmmmmmo....',
-    '..dLLLLLLLLegsmmmmmmmo...',
-    '..dLLLLLLLeHLgsmmmmmmmo..',
-    '.dLLLLLLLeHMLLdsmmmmmmo..',
-    '.dLLLLLLLeHMLLdsmmmmmmmo.',
-    '.dMMLLLLeHMLmmmdsmmmmmmo.',
-    'dMMMLLLLeHLLHmmdsmmmmmmo.',
-    'dMMMLLLeHLLHWHmmdsmmmmmo.',
-    'dggMLLeHLLLHWgmmmdsmmmGo.',
-    'dggggmegEmHYYygEEdsEGGGo.',
-    'dLLLggegEmmgygEEEdsGGmmmo',
-    'dLLLmmgegmmdydEEdsGEEmmmo',
-    'dmmmmmmmsgmmdEEdsEEEEEEEo',
-    'dmmmmmmmsdmmEEEdsEEEEEEo.',
-    'dmmmmmmmmsdmeedsEEEEEEEo.',
-    'dEEEEEEEEsdmeedseeeeeeeo.',
-    'dEEEEEEEEEsdedseeeeeeeeo.',
-    '.dEEEEEEEEEsdseeeeeeeeo..',
-    '.oEEEEEEEEEsdseeeeeeeeo..',
-    '..oEEEEggggHHHGGGGeeeeo..',
-    '..oEEEEEEggHHHGGeeeeeo...',
-    '...oEEEEggLLLmmddeeeo....',
-    '...ooEEEggLLWmmddeeeo....',
-    '.....oEEggLLLmmddeeo.....',
-    '......ooggLLLmmddoo......',
-    '........ogLLLmmoo........',
-    '.........ooLLmo..........',
-    '...........ooo...........'
-  ], HI_GEM_PAL);
+  const EMERALD_HI_SPR = fromMap(MENU_SPRITES.MENU_EMERALD_HI_ROWS || [], HI_GEM_PAL);
 
   // Turmalina Paraíba Primordial (Rio — encaixe direito em 640x360: x=460, y=175)
-  // Crina de onda espumante, gota elétrica iridescente, laços aquáticos com pérolas e concha dourada
   const PARAIBA_HI_POS = { x: 460, y: 175 };
-  const PARAIBA_HI_SPR = fromMap([
-    '...........GG..........',
-    '..........GBBGG........',
-    '..........GWWBBGG......',
-    '........GGWWWBBBBGG....',
-    '.......GtAAAWWBBBBBGG..',
-    '......GtCCCCtttBBBBBBu.',
-    '....GGtgggHHHGGGBBBBBu.',
-    '...GCCCCgggGGGGttttttu.',
-    '...GCCCggCCCCCGGtttttu.',
-    '...GCCggWCCBCCCGGttttu.',
-    '..GCCCggWtAAABCGGttttu.',
-    '..GCCCgWWAAAAACCGttttu.',
-    '.GCCCCCWAAAAAAtCtttttu.',
-    '.GAAAACWAAWWAttCtCCCCu.',
-    'GAAAAACtAAWWAttBCCWCu..',
-    'GAAAAACAAWWWAAttCCWCu..',
-    'GAAAAACAAAAAAAttBCCCCu.',
-    'GAAWWACAAAAAAAttBCCCCCu',
-    'GAAApACACCppptttBCCCCCu',
-    'GAAAAACCCCpppppBBCCCCCu',
-    'GBBBBBBCCCCCCppBbbbbbuu',
-    'GBBBBggCCCCCCpBBGGbbu..',
-    '.GBBBggBCCCCCBBbGGbbu..',
-    '.GBBBBggCCCBBBBGGbbbbu.',
-    '..uBBBBgggCBBGGGbbbbbu.',
-    '...uBBBgggHHHGGGbbbbu..',
-    '....uBBBggHHHGGbbbbbu..',
-    '.....uBBBApppAbbbbbu...',
-    '......uBBApppAbbbbbu...',
-    '.......uBCCCBBbbbbu....',
-    '........uCCCBBbbbu.....',
-    '.........uCCBBbuu......',
-    '..........uCBBu........',
-    '..........uuuu.........'
-  ], HI_GEM_PAL);
+  const PARAIBA_HI_SPR = fromMap(MENU_SPRITES.MENU_PARAIBA_HI_ROWS || [], HI_GEM_PAL);
 
   // Opala de Fogo Primordial (Caatinga — encaixe inferior em 640x360: x=426, y=210)
-  // Espiral de chama viva no topo, coração solar de 8 raios com iridescência e cálice de brasa
   const OPAL_HI_POS = { x: 426, y: 210 };
-  const OPAL_HI_SPR = fromMap([
-    '...........OOOR............',
-    '............OO.............',
-    '............OO.............',
-    '............OO.............',
-    '............OWR............',
-    '...........OfccR...........',
-    '.........ddffccfd..........',
-    '........dOOffccfRd.........',
-    '.......dOOOffccfRRdd.......',
-    '.....ddRRRaafffaaRRRd......',
-    '....dRRRRRaafWfaaRRRRr.....',
-    '...daaaaaaaaaOOOOOOOOOr....',
-    '...daaaaaaaaHHgOOOOOOOOr...',
-    '...daaaaaaGGHHgddOOOOOOr...',
-    '..daaaaaaGGaaaaaddOOOOOOr..',
-    '.daaaaaaHHaaaaaaaggOOOOOOr.',
-    '.daaaaaGHaaaacaaRRgdOOOOOr.',
-    'daaaaaaGGaacccccRRddOOOOOr.',
-    'daaaaaaGaavccWcfRRRdOOOOOr.',
-    'daaaffaHaaccWWWffRRgOaaOOOr',
-    'dfffffOHaacWWWWWcRRgRaaaaar',
-    'dfffffOgaaccWWWffRRgRaaaaar',
-    'dffOOOOGaaOffWffvRRdRRRRaar',
-    'dOOOOOOGGOOffcffRRddRRRRRRr',
-    'dOOOOOOGgOOiOcORRRgdRRRRRRr',
-    'dOOOOOOOggOOOOORRggRRRRRRRr',
-    'dOOOOOOOOGGOOOORddRRRRRRRr.',
-    '.dOOOOOOOOGGgggddRRRRRRRRr.',
-    '.dOOOOOOOOOOgggRRRRRRRRRRr.',
-    '.rRRRRRRRggHHHHHGGrrrrrrr..',
-    '..rRRRRRRRRHHHHHrrrrrrrr...',
-    '...rRRRRRROOfffOOrrrrrrr...',
-    '....rRRRRROOfcfOOrrrrrr....',
-    '.....rrRRROOfffOOrrrrr.....',
-    '.......rRRRaaaRRrrrr.......',
-    '........rrRaaaRRrr.........',
-    '..........raaaRrr..........',
-    '...........raar............',
-    '............rrr............'
-  ], HI_GEM_PAL);
-
-  // Pixel-art Menu Button Icons (11x11 crisp pixel grid: Novo Jogo, Continuar, Opções, Créditos, Sair)
-  const MENU_ICONS = [
-    fromMap([
-      '.....o.....',
-      '....oGo....',
-      '....oLo....',
-      '..ooLWLoo..',
-      '.oGLLWLLGo.',
-      'oGLWWWWWLo.',
-      '.oGLLWLLGo.',
-      '..ooLWLoo..',
-      '....oLo....',
-      '....oGo....',
-      '.....o.....'
-    ], { o: '#143818', G: '#5ec93a', L: '#a8ff66', W: '#ecffd8' }),
-    fromMap([
-      '.oo..oGo...',
-      'oCCo.oGLo..',
-      'oCWooGLLo..',
-      'oCWooGLLWo.',
-      'oCWooGLLLWo',
-      'oCWooGLLLLW',
-      'oCWooGLLLWo',
-      'oCWooGLLWo.',
-      'oCWooGLLo..',
-      'oCCo.oGLo..',
-      '.oo..oGo...'
-    ], { o: '#10303a', G: '#28b8d8', C: '#40d8f8', L: '#7ef4ff', W: '#e4ffff' }),
-    fromMap([
-      '....ooo....',
-      '...oCCCo...',
-      '.ooCLLLCoo.',
-      '.oCLoooLCo.',
-      'oCLo...oLCo',
-      'oCLo...oLCo',
-      'oCLo...oLCo',
-      '.oCLoooLCo.',
-      '.ooCLLLCoo.',
-      '...oCCCo...',
-      '....ooo....'
-    ], { o: '#182448', C: '#6898e8', L: '#b8dcff' }),
-    fromMap([
-      '.ooo...ooo.',
-      'oPPPo.oPPPo',
-      'oPWWPoPWWPo',
-      'oPWWWPWWPpo',
-      'oPPPPPPPPpo',
-      '.oPPPPPPpo.',
-      '..oPPPPpo..',
-      '...oPPpo...',
-      '....opo....',
-      '.....o.....',
-      '...........'
-    ], { o: '#3a1028', P: '#ff5a8a', W: '#ffc4d8', p: '#c42b5a' }),
-    fromMap([
-      '....ooo....',
-      '...oCCCo...',
-      '..oCWWCo...',
-      '.oCWWCoo...',
-      'oCWWWWCCCCo',
-      'oCWWWWCCCCo',
-      '.oCWWCoo...',
-      '..oCWWCo...',
-      '...oCCCo...',
-      '....ooo....',
-      '...........'
-    ], { o: '#182238', C: '#8ca8c8', W: '#d8eeff' })
-  ];
+  const OPAL_HI_SPR = fromMap(MENU_SPRITES.MENU_OPAL_HI_ROWS || [], HI_GEM_PAL);
 
   // Crystal tips across menu-aprovado.png in 320x180 coordinates
   const CRYSTAL_TIPS = [
@@ -327,6 +145,51 @@
     }
   }
 
+  // Hook hover & focus interactions on the 5 menu buttons with immediate visual & audio feedback
+  const buttons = [...frame.querySelectorAll('.menu-choice')];
+  let cachedFrameRect = null;
+  let cachedCanvasRect = null;
+  const cachedButtonRects = new Map();
+  let menuRectsDirty = true;
+
+  function invalidateMenuRects() {
+    menuRectsDirty = true;
+    cachedFrameRect = null;
+    cachedCanvasRect = null;
+    cachedButtonRects.clear();
+  }
+
+  function ensureMenuRects() {
+    if (!menuRectsDirty && cachedCanvasRect && cachedCanvasRect.width > 0 && cachedCanvasRect.height > 0) {
+      return true;
+    }
+    const cRect = canvas.getBoundingClientRect();
+    if (!cRect || cRect.width < 2 || cRect.height < 2) {
+      menuRectsDirty = true;
+      return false;
+    }
+    cachedCanvasRect = { left: cRect.left, top: cRect.top, width: cRect.width, height: cRect.height };
+    const fRect = frame.getBoundingClientRect();
+    cachedFrameRect = { left: fRect.left, top: fRect.top, width: fRect.width, height: fRect.height };
+    cachedButtonRects.clear();
+    buttons.forEach((btn, idx) => {
+      const targetEl = btn.querySelector('.menu-btn-art') || btn;
+      const bRect = targetEl.getBoundingClientRect();
+      if (bRect && bRect.width > 0 && bRect.height > 0) {
+        cachedButtonRects.set(idx, { left: bRect.left, top: bRect.top, width: bRect.width, height: bRect.height });
+      }
+    });
+    menuRectsDirty = false;
+    return true;
+  }
+
+  buttons.forEach((btn) => {
+    const art = btn.querySelector('.menu-btn-art');
+    if (art && !art.complete) {
+      art.addEventListener('load', invalidateMenuRects, { once: true });
+    }
+  });
+
   function fit() {
     const w = home.clientWidth || innerWidth, h = home.clientHeight || innerHeight;
     const fw = Math.max(w, h * 1672 / 941), fh = fw * 941 / 1672;
@@ -339,14 +202,9 @@
     canvas.height = H * 2;
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
-    frame.querySelectorAll('.menu-choice:not(.menu-exit)').forEach(button => {
-      button.style.setProperty('--crop-x', -button.offsetLeft + 'px');
-      button.style.setProperty('--crop-y', -button.offsetTop + 'px');
-    });
+    invalidateMenuRects();
   }
 
-  // Hook hover & focus interactions on the 5 menu buttons with immediate visual & audio feedback
-  const buttons = [...frame.querySelectorAll('.menu-choice')];
   function activateMenuHover(idx) {
     if (hoveredChoice === idx) return;
     hoveredChoice = idx;
@@ -373,7 +231,8 @@
   frame.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
     window.CrystalMenuAudio?.play?.();
-    const rect = frame.getBoundingClientRect();
+    if (!ensureMenuRects() || !cachedFrameRect || !cachedFrameRect.width || !cachedFrameRect.height) return;
+    const rect = cachedFrameRect;
     const px = ((e.clientX - rect.left) / rect.width) * W;
     const py = ((e.clientY - rect.top) / rect.height) * H;
     // Check if clicked on the Monumental Ancient Door (x = 170..268, y = 24..145)
@@ -461,12 +320,15 @@
 
   function drawMenuSelector(f12) {
     if (hoveredChoice < 0 || hoveredChoice >= buttons.length) return;
-    const btn = buttons[hoveredChoice];
-    if (!btn) return;
-    const targetEl = btn.querySelector('.menu-btn-art') || btn;
-    const cRect = canvas.getBoundingClientRect();
-    const bRect = targetEl.getBoundingClientRect();
-    if (!cRect.width || !cRect.height || !bRect.width || !bRect.height) return;
+    if (!ensureMenuRects()) return;
+    const cRect = cachedCanvasRect;
+    let bRect = cachedButtonRects.get(hoveredChoice);
+    if (!bRect) {
+      invalidateMenuRects();
+      if (!ensureMenuRects()) return;
+      bRect = cachedButtonRects.get(hoveredChoice);
+    }
+    if (!cRect || !cRect.width || !cRect.height || !bRect || !bRect.width || !bRect.height) return;
 
     const scaleX = W / cRect.width;
     const scaleY = H / cRect.height;
@@ -524,73 +386,129 @@
     const reduced = document.body.classList.contains('reduce-motion') || motion.matches;
 
     if (!home.hidden && !document.hidden) {
-      if (reduced) {
-        renderStaticFrame();
-      } else {
-        time += dt;
-        doorPulse = Math.max(0, doorPulse - dt * 1.4);
+      const trackPerf = !window.CaveChapter1?.running && !window.TruePixelWorlds?.running;
+      const perfStart = trackPerf ? (window.CrystalPerformance?.begin?.(now, true) || 0) : 0;
+      try {
+        if (reduced) {
+          renderStaticFrame();
+        } else {
+          time += dt;
+          doorPulse = Math.max(0, doorPulse - dt * 1.4);
 
-        const f12 = Math.floor(time * 12);
-        const f8 = Math.floor(time * 8);
+          const f12 = Math.floor(time * 12);
+          const f8 = Math.floor(time * 8);
 
-        // GPU-composited light pulsation via opacity (avoids expensive full-screen filter recalculations)
-        lamps.forEach((el, i) => {
-          const boost = (hoveredChoice === 0 || hoveredChoice === 1) && (i === 3 || i === 4) ? 0.35 : 0;
-          const osc = 0.5 + 0.5 * Math.sin(time * (0.55 + i * 0.07) + i * 1.8);
-          el.style.opacity = (0.2 + boost + osc * 0.7).toFixed(2);
-        });
+          // GPU-composited light pulsation via opacity (avoids expensive full-screen filter recalculations)
+          lamps.forEach((el, i) => {
+            const boost = (hoveredChoice === 0 || hoveredChoice === 1) && (i === 3 || i === 4) ? 0.35 : 0;
+            const osc = 0.5 + 0.5 * Math.sin(time * (0.55 + i * 0.07) + i * 1.8);
+            el.style.opacity = (0.2 + boost + osc * 0.7).toFixed(2);
+          });
 
-        ctx.setTransform(2, 0, 0, 2, 0, 0);
-        ctx.clearRect(0, 0, W, H);
-        drawAncientDoorEnhancements(f12, f8);
-        drawMenuSelector(f12);
+          ctx.setTransform(2, 0, 0, 2, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          drawAncientDoorEnhancements(f12, f8);
+          drawMenuSelector(f12);
 
-        // Crystal tip glints at 12 FPS
-        CRYSTAL_TIPS.forEach((tp, i) => {
-          const phase = (f12 + Math.floor(hash(i + 77) * 36)) % 36;
-          if (phase < 3) {
-            const tipCol = tp.k === 'G' ? '#ffe478' : tp.k === 'B' ? '#ffc6f2' : '#9ef0ff';
-            star(tp.x, tp.y, [1, 2, 1][phase], '#ffffff', tipCol);
-          }
-        });
+          // Crystal tip glints at 12 FPS
+          CRYSTAL_TIPS.forEach((tp, i) => {
+            const phase = (f12 + Math.floor(hash(i + 77) * 36)) % 36;
+            if (phase < 3) {
+              const tipCol = tp.k === 'G' ? '#ffe478' : tp.k === 'B' ? '#ffc6f2' : '#9ef0ff';
+              star(tp.x, tp.y, [1, 2, 1][phase], '#ffffff', tipCol);
+            }
+          });
 
-        // Ascending True Pixel Art particles (smooth 60 FPS float, organic drift & soft alpha breathing)
-        for (const p of particles) {
-          p.y -= dt * p.speed;
-          if (p.y < -0.04) {
-            p.y = 1.04;
-            p.x = hash(p.phase * 1000 + Math.floor(time * 12));
-          }
-          const drift = Math.sin(time * p.freq + p.phase) * p.amp;
-          const px = R((p.x + drift) * W);
-          const py = R(p.y * H);
+          // Ascending True Pixel Art particles (smooth 60 FPS float, organic drift & soft alpha breathing)
+          for (const p of particles) {
+            p.y -= dt * p.speed;
+            if (p.y < -0.04) {
+              p.y = 1.04;
+              p.x = hash(p.phase * 1000 + Math.floor(time * 12));
+            }
+            const drift = Math.sin(time * p.freq + p.phase) * p.amp;
+            const px = R((p.x + drift) * W);
+            const py = R(p.y * H);
 
-          // Smooth vertical envelope: gentle fade-in near bottom, fade-out near top
-          const vEnvelope = Math.sin(clamp(p.y, 0, 1) * Math.PI);
-          // Harmonic breathing twinkle (gentle luminescence without harsh 8 FPS strobing)
-          const breathing = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * p.twinkle + p.phase));
-          const alpha = vEnvelope * breathing;
+            // Smooth vertical envelope: gentle fade-in near bottom, fade-out near top
+            const vEnvelope = Math.sin(clamp(p.y, 0, 1) * Math.PI);
+            // Harmonic breathing twinkle (gentle luminescence without harsh 8 FPS strobing)
+            const breathing = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * p.twinkle + p.phase));
+            const alpha = vEnvelope * breathing;
 
-          if (alpha > 0.02) {
-            const col = p.kind === 'gold' ? '#ffd35a' : p.kind === 'pink' ? '#ff8ae2' : '#9ef0ff';
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = col;
-            ctx.fillRect(px, py, p.s, p.s);
-            if (p.s > 1) {
-              // Glowing soft core for fairy motes
-              ctx.globalAlpha = alpha * 0.85;
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(px, py, 1, 1);
+            if (alpha > 0.02) {
+              const col = p.kind === 'gold' ? '#ffd35a' : p.kind === 'pink' ? '#ff8ae2' : '#9ef0ff';
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = col;
+              ctx.fillRect(px, py, p.s, p.s);
+              if (p.s > 1) {
+                // Glowing soft core for fairy motes
+                ctx.globalAlpha = alpha * 0.85;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(px, py, 1, 1);
+              }
             }
           }
+          ctx.globalAlpha = 1.0;
         }
-        ctx.globalAlpha = 1.0;
+      } finally {
+        if (perfStart) window.CrystalPerformance?.end?.(perfStart);
       }
     }
-    requestAnimationFrame(tick);
+    _rafId = requestAnimationFrame(tick);
   }
+
+  let _rafId = null;
+  function isHomeActive() {
+    const home = document.getElementById('home');
+    if (!home) return false;
+    const screen = document.documentElement?.dataset?.screen;
+    if (screen && screen !== 'home') return false;
+    return !home.hidden && home.getAttribute('aria-hidden') !== 'true' && !document.hidden;
+  }
+  function stopMenuLoop() {
+    if (_rafId !== null) {
+      cancelAnimationFrame(_rafId);
+      _rafId = null;
+    }
+  }
+  function startMenuLoop() {
+    if (_rafId !== null || !isHomeActive()) return;
+    invalidateMenuRects();
+    _rafId = requestAnimationFrame(tick);
+  }
+  const origTick = tick;
+  tick = function guardedTick(t) {
+    if (!isHomeActive()) {
+      _rafId = null;
+      return;
+    }
+    origTick(t);
+  };
+
+  if (typeof MutationObserver === 'function') {
+    const homeEl = document.getElementById('home');
+    const obs = new MutationObserver(() => {
+      if (isHomeActive()) startMenuLoop();
+      else stopMenuLoop();
+    });
+    if (homeEl) obs.observe(homeEl, { attributes: true, attributeFilter: ['hidden', 'aria-hidden'] });
+    if (document.documentElement) obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-screen'] });
+  }
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => invalidateMenuRects());
+    ro.observe(frame);
+    ro.observe(canvas);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (isHomeActive()) startMenuLoop();
+    else stopMenuLoop();
+  });
+
   addEventListener('resize', fit);
+  addEventListener('orientationchange', fit);
+  document.addEventListener('fullscreenchange', fit);
   frame.classList.add('video-ready');
   fit();
-  requestAnimationFrame(tick);
+  startMenuLoop();
 })();

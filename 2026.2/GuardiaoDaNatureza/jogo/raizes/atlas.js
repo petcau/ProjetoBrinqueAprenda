@@ -1,6 +1,6 @@
 window.GuardiaoRaizesAtlas = {
   kai: {
-    file: "assets/kai.webp",
+    file: "../../assets/jogo/raizes/kai.webp",
     width: 1268,
     height: 1241,
     referenceHeight: 260.0,
@@ -24,7 +24,7 @@ window.GuardiaoRaizesAtlas = {
     ],
   },
   mangueira: {
-    file: "assets/mangueira.webp",
+    file: "../../assets/jogo/raizes/mangueira.webp",
     width: 1268,
     height: 1241,
     referenceHeight: 263.5,
@@ -112,7 +112,7 @@ window.GuardiaoRaizesAtlas = {
     ],
   },
   flora: {
-    file: "assets/flora.webp",
+    file: "../../assets/jogo/raizes/flora.webp",
     width: 1448,
     height: 1086,
     referenceHeight: 232.0,
@@ -132,7 +132,7 @@ window.GuardiaoRaizesAtlas = {
     ],
   },
   npcs: {
-    file: "assets/npcs.webp",
+    file: "../../assets/jogo/raizes/npcs.webp",
     width: 1983,
     height: 793,
     referenceHeight: 375.5,
@@ -150,7 +150,7 @@ window.GuardiaoRaizesAtlas = {
     ],
   },
   acoes: {
-    file: "assets/acoes.webp",
+    file: "../../assets/jogo/raizes/acoes.webp",
     width: 1774,
     height: 887,
     referenceHeight: 420.0,

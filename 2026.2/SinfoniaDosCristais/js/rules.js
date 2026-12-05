@@ -22,7 +22,28 @@
   return stack.reduce((sum,q)=>sum.add(q),new Quantity(0));
  }
  function signature(terms){return terms.map(p=>p.terms?`(${signature(p.terms)})`:`${p.kind}:${Quantity.from(p.value).n}/${Quantity.from(p.value).d}:${p.op||(p.kind==='opal'?'subtract':'add')}`).join('|');}
+ const KIND_ALIASES=Object.freeze({white:'quartz',rose:'quartz',quartz:'quartz',opal:'opal',aqua:'aqua',citrine:'citrine',emerald:'emerald',topaz:'topaz',tourmaline:'tourmaline',rubellite:'rubellite',diamond:'diamond'});
  class Board {
+  static normalizeKind(raw){return KIND_ALIASES[String(raw||'quartz').toLowerCase()]||'quartz';}
+  static fromLevel(level){
+   const b=new Board(),groups=new Map();
+   for(const spec of (level?.pieces||[])){
+    const p=b.add({...spec,kind:Board.normalizeKind(spec.kind||spec.type)});
+    if(spec.seedGroup){if(!groups.has(spec.seedGroup))groups.set(spec.seedGroup,[]);groups.get(spec.seedGroup).push(p.id);}
+   }
+   for(const ids of groups.values())if(ids.length>=2)b.group(ids);
+   return b;
+  }
+  static fromRuntimePieces(pieces){
+   const b=new Board(),groups=new Map();
+   for(const raw of (pieces||[])){
+    if(!raw||raw.broken||!(raw.value>0))continue;
+    const p=b.add({id:raw.id,kind:Board.normalizeKind(raw.type||raw.kind),value:raw.value,dark:Boolean(raw.shadow),boosted:Boolean(raw.boosted),x:raw.x,y:raw.y});
+    if(raw.inEquation){if(!groups.has(raw.inEquation))groups.set(raw.inEquation,[]);groups.get(raw.inEquation).push(p.id);}
+   }
+   for(const ids of groups.values())if(ids.length>=2)b.group(ids);
+   return b;
+  }
   constructor(){this.pieces=new Map();this.groups=new Map();this.next=1;this.selected=null;this.diamonds=0;this.diamondsIntroduced=false;}
   add(spec){const id=spec.id||'p'+this.next++;if(this.pieces.has(id))throw Error('Cristal duplicado');const p={...spec,id,value:Quantity.from(spec.value),dark:!!spec.dark,boosted:!!spec.boosted,group:null};this.pieces.set(id,p);return p;}
   get(id){const p=this.pieces.get(id);if(!p)throw Error('Cristal inexistente');return p;}
@@ -54,7 +75,7 @@
   boost(id){const p=this.get(id);if(p.dark||p.boosted)return false;p.value=p.value.multiply(2);p.boosted=true;return true;}
   introduceDiamonds(){if(!this.diamondsIntroduced){this.diamondsIntroduced=true;this.diamonds+=10;return true;}return false;}
   reward(){this.diamonds++;}
-  fractionDivide(topIds,bottomIds){if(!Array.isArray(topIds)||!Array.isArray(bottomIds)||topIds.length===0||bottomIds.length===0)return{type:'invalid',reason:'empty'};const top=topIds.map(id=>this.pieces.get(id)),bottom=bottomIds.map(id=>this.pieces.get(id));if(top.some(p=>!p||p.dark)||bottom.some(p=>!p||p.dark))return{type:'invalid',reason:'invalid_piece'};const sumTop=top.reduce((acc,p)=>acc.add(p.value),new Quantity(0)),sumBottom=bottom.reduce((acc,p)=>acc.add(p.value),new Quantity(0));if(!sumTop.equals(sumBottom)||sumTop.n<=0)return{type:'invalid',reason:'mismatch'};const allIds=[...topIds,...bottomIds],kind=top[0]?.kind||'aqua',res=this.replace(allIds,[{kind,value:new Quantity(1),x:.5,y:.5}]);return{type:'divided',piece:res[0],pieces:res};}
+  fractionDivide(topIds,bottomIds,targetRatio=1){if(!Array.isArray(topIds)||!Array.isArray(bottomIds)||topIds.length===0||bottomIds.length===0)return{type:'invalid',reason:'empty'};const top=topIds.map(id=>this.pieces.get(id)),bottom=bottomIds.map(id=>this.pieces.get(id));if(top.some(p=>!p||p.dark)||bottom.some(p=>!p||p.dark))return{type:'invalid',reason:'invalid_piece'};const sumTop=top.reduce((acc,p)=>acc.add(p.value),new Quantity(0)),sumBottom=bottom.reduce((acc,p)=>acc.add(p.value),new Quantity(0)),expected=Quantity.from(targetRatio);if(sumTop.n<=0||sumBottom.n<=0||expected.n<=0||!sumTop.divide(sumBottom).equals(expected))return{type:'invalid',reason:'mismatch'};const allIds=[...topIds,...bottomIds],kind=top[0]?.kind||'aqua',res=this.replace(allIds,[{kind,value:expected,x:.5,y:.5}]);return{type:'divided',piece:res[0],pieces:res};}
   dissolve(id){const p=this.get(id);if(!p.group||p.dark||this.diamonds<1)return{type:'invalid',reason:'diamond'};const ids=[...this.groups.get(p.group)];this.groups.delete(p.group);ids.forEach(id=>this.get(id).group=null);this.diamonds--;return{type:'dissolved',ids};}
   get solved(){return this.pieces.size===0;}
  }

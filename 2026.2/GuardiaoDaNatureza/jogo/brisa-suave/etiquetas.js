@@ -1,6 +1,7 @@
 "use strict";
 (() => {
   let rectangles = [],
+    hudRectangle = null,
     measured = -999,
     observer;
   const invalidate = () => {
@@ -9,18 +10,33 @@
   function bounds() {
     const now = performance.now();
     if (now - measured > 120) {
+      hudRectangle = null;
       rectangles = [
         ...document.querySelectorAll(
           "#jogo .mission,#jogo .missions,#jogo .top-actions,#jogo .joystick,#jogo .actions,#jogo #ajuda,#jogo #jump-action",
         ),
       ]
-        .map((el) => el.getBoundingClientRect())
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          if (el.matches(".mission,.missions")) hudRectangle = rect;
+          return rect;
+        })
         .filter((r) => r.width && r.height);
       measured = now;
     }
     return rectangles;
   }
   window.GuardiaoEtiquetas = Object.freeze({
+    occludesHud(x, y, halfWidth, height) {
+      bounds();
+      return (
+        !!hudRectangle &&
+        x + halfWidth > hudRectangle.left &&
+        x - halfWidth < hudRectangle.right &&
+        y > hudRectangle.top &&
+        y - height < hudRectangle.bottom
+      );
+    },
     position(x, y, w, view, width, height) {
       const { s, ox, oy } = view;
       const screenX = Math.max(
@@ -54,7 +70,7 @@
       trash: "Lixo",
       key: "Chave",
       bed: "Plantas",
-      recycle: "Reciclagem",
+      recycle: "Reciclar",
       solar: "Energia",
       garden: "Jardins",
     };

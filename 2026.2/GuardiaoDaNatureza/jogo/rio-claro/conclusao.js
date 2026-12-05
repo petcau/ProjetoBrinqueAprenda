@@ -98,9 +98,12 @@
         ...new Set([...(Array.isArray(earned) ? earned : []), phase]),
       ].filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
       reward.innerHTML =
+        (phase === 3
+          ? '<p class="fauna-colar-label">COLAR DO GUARDIÃO</p>'
+          : "") +
         (window.ConquistaViva?.necklace(earned) ||
           GuardiaoRelicario.necklace(earned, "summary")) +
-        `<figcaption><strong>${earned.length} de 5</strong> cristais conquistados</figcaption>` +
+        `<figcaption><strong>${earned.length} de 5</strong> ${phase === 3 ? "cristais" : "cristais conquistados"}</figcaption>` +
         `<div class="resumo-cristais" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => GuardiaoRelicario.fragment(i, earned.includes(i + 1))).join("")}</div>`;
     }
     update();

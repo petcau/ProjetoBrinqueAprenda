@@ -11,17 +11,69 @@
   if (!E) return;
 
   const {
-    W, H, SPRITE_FPS, SIM_HZ, bay, mulberry, c32, fromMap, silhouette,
+    W, H, SPRITE_FPS, SIM_HZ, bay, mulberry, c32, mk, fromMap, silhouette, bakeBufferToCanvas, ensureSpriteModules,
     P1, drawRing, drawStar, measurePixelText, drawPixelChar, drawPixelText, drawPixelTextCentered, drawParchmentBox,
     TextOverlay,
     ActorAnimator, IrisTransition, DialogueBox, TutorialModal, GameHUD, VictoryChoreography, StandardTutorialCards
   } = E;
+  const WORLD_SPRITES = (typeof ensureSpriteModules === 'function'
+    ? ensureSpriteModules(
+        ['SHARD_ROWS', 'SHARD_PALETTES', 'WORLD_GEM_PALETTES', 'EXTERNAL_ORB_ARCS_WORLDS', 'SHAPE_COLOR_MAP', 'SHAPE_BANNERS', 'BIOME_PALETTES'],
+        ['world-sprites.js']
+      )
+    : global.TruePixelSprites) || {};
 
   const R = Math.round;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
   const HW = 640, HH = 360;
   const RH = (v) => Math.round(v * 2) * 0.5;
+
+  function gcdInt(a, b) {
+    let x = Math.abs(Math.round(a));
+    let y = Math.abs(Math.round(b));
+    while (y !== 0) {
+      const t = x % y;
+      x = y;
+      y = t;
+    }
+    return x || 1;
+  }
+
+  function toExactRational(v) {
+    if (v && typeof v === 'object' && Number.isFinite(v.n) && Number.isFinite(v.d) && v.d !== 0) {
+      let n = Math.round(v.n);
+      let d = Math.round(v.d);
+      if (d < 0) { n = -n; d = -d; }
+      const g = gcdInt(n, d);
+      return { n: n / g, d: d / g };
+    }
+    const num = Number(v);
+    if (!Number.isFinite(num)) return { n: 0, d: 1 };
+    if (Number.isInteger(num)) return { n: num, d: 1 };
+    const scale = 1000000;
+    const n = Math.round(num * scale);
+    const g = gcdInt(n, scale);
+    return { n: n / g, d: scale / g };
+  }
+
+  function addRationals(a, b) {
+    const qa = toExactRational(a);
+    const qb = toExactRational(b);
+    const n = qa.n * qb.d + qb.n * qa.d;
+    const d = qa.d * qb.d;
+    const g = gcdInt(n, d);
+    return { n: n / g, d: d / g };
+  }
+
+  function areFractionsEquivalent(numA, denA, numB = 1, denB = 1) {
+    const a = toExactRational(numA);
+    const b = toExactRational(denA);
+    const c = toExactRational(numB);
+    const d = toExactRational(denB);
+    if (a.n <= 0 || b.n <= 0 || c.n <= 0 || d.n <= 0) return false;
+    return (a.n * b.d * d.n * c.d) === (b.n * a.d * c.n * d.d);
+  }
 
   // ============================================================================
   // 1. SPRITES HI-BIT DE CRISTAIS, ALTAR DE ESMERALDA E FRAGMENTOS (34x42 FÍSICOS)
@@ -104,47 +156,7 @@
     return c;
   }
 
-  const GEM_PALETTES = {
-    white_pure: {
-      W: '#ffffff', H: '#e3f4f7', L: '#a8d8e6', M: '#6caac4', D: '#437794', K: '#294c66'
-    },
-    white_shadow: {
-      W: '#d8f3fa', H: '#9ad0e3', L: '#5b9bb8', M: '#386c8a', D: '#1f425c', K: '#2a123d'
-    },
-    rose_pure: {
-      W: '#fff2f5', H: '#f7cad8', L: '#e396b1', M: '#bf6588', D: '#8c3f60', K: '#59223b'
-    },
-    rose_shadow: {
-      W: '#ffe0eb', H: '#eba0bc', L: '#c45e86', M: '#8f355b', D: '#591936', K: '#2d0b2e'
-    },
-    opal_pure: {
-      W: '#fff6cc', H: '#f7c97e', L: '#e68a49', M: '#c45131', D: '#8c2d1f', K: '#541812'
-    },
-    opal_shadow: {
-      W: '#ffe8b8', H: '#e89e54', L: '#c45e28', M: '#8c3314', D: '#54180b', K: '#2b0924'
-    },
-    citrine_pure: {
-      W: '#fffbe0', H: '#f7df86', L: '#e6b84c', M: '#c48a2b', D: '#8c5a18', K: '#54320b'
-    },
-    citrine_shadow: {
-      W: '#fff3ba', H: '#e6c34c', L: '#bf9024', M: '#875e12', D: '#523408', K: '#291230'
-    },
-    aqua_pure: {
-      W: '#edffff', H: '#b8f5f2', L: '#6bd4db', M: '#3ca1b0', D: '#236c7a', K: '#133f4a'
-    },
-    aqua_shadow: {
-      W: '#c9faf7', H: '#6cd4d0', L: '#399ca1', M: '#1f6970', D: '#103e45', K: '#221038'
-    },
-    emerald_core: {
-      W: '#ecffea', H: '#b2f09e', L: '#7ec456', M: '#4b943b', D: '#2c6324', K: '#183b14'
-    },
-    emerald_pure: {
-      W: '#ecffea', H: '#b2f09e', L: '#7ec456', M: '#4b943b', D: '#2c6324', K: '#183b14'
-    },
-    shadow_bomb: {
-      W: '#6d2e82', H: '#451859', L: '#2c0c3b', M: '#1e0529', D: '#12021c', K: '#0a0010'
-    }
-  };
+  const GEM_PALETTES = WORLD_SPRITES.WORLD_GEM_PALETTES || {};
 
   const GEM_SPRITES = {
     white_pure: buildHiBitWorldGem('quartz', GEM_PALETTES.white_pure),
@@ -162,21 +174,17 @@
     shadow_bomb: buildHiBitWorldGem('quartz', GEM_PALETTES.shadow_bomb)
   };
 
-  const SHARD_ROWS = [
-    ['..W..', '.LWM.', 'LLMMD', '.MDD.', '..D..'],
-    ['.LW..', 'LLMMD', '.MDDD', '..D..'],
-    ['.LW.', 'WMMD', 'MDDD', '.DD.'],
-    ['..WW.', '.LMMM', 'DDDD.']
-  ];
+  const SHARD_ROWS = WORLD_SPRITES.SHARD_ROWS || [];
+  const SHARD_PALETTES = WORLD_SPRITES.SHARD_PALETTES || {};
   const SHARD_SPR = {
-    pure: SHARD_ROWS.map((r) => fromMap(r, { W: '#ffffff', L: '#dff4ff', M: '#6caac4', D: '#437794' })),
-    rose: SHARD_ROWS.map((r) => fromMap(r, { W: '#ffffff', L: '#f7cad8', M: '#bf6588', D: '#8c3f60' })),
-    opal: SHARD_ROWS.map((r) => fromMap(r, { W: '#fff6cc', L: '#e68a49', M: '#c45131', D: '#8c2d1f' })),
-    citrine: SHARD_ROWS.map((r) => fromMap(r, { W: '#fffbe0', L: '#f7df86', M: '#c48a2b', D: '#8c5a18' })),
-    aqua: SHARD_ROWS.map((r) => fromMap(r, { W: '#edffff', L: '#6bd4db', M: '#3ca1b0', D: '#236c7a' })),
-    emerald: SHARD_ROWS.map((r) => fromMap(r, { W: '#ecffea', L: '#8ed46a', M: '#4b943b', D: '#2c6324' })),
-    shadow: SHARD_ROWS.map((r) => fromMap(r, { W: '#b8a6d9', L: '#5e4d82', M: '#413361', D: '#2a1f42' })),
-    rock: SHARD_ROWS.map((r) => fromMap(r, { W: '#6e635f', L: '#524846', M: '#3b3332', D: '#262020' }))
+    pure: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.pure)),
+    rose: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.rose)),
+    opal: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.opal)),
+    citrine: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.citrine)),
+    aqua: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.aqua)),
+    emerald: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.emerald)),
+    shadow: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.shadow)),
+    rock: SHARD_ROWS.map((r) => fromMap(r, SHARD_PALETTES.rock))
   };
 
   const MAX_REGULAR_VALUE = 8;
@@ -189,24 +197,21 @@
     return MAX_REGULAR_VALUE;
   }
 
-  const EXTERNAL_ORB_ARCS = {
-    1: [[0, -14.5]],
-    2: [[-4.5, -14], [4.5, -14]],
-    3: [[-7.5, -12.5], [0, -15], [7.5, -12.5]],
-    4: [[-9.5, -11], [-3.5, -14.5], [3.5, -14.5], [9.5, -11]],
-    5: [[-11, -9.5], [-6, -13.5], [0, -15.5], [6, -13.5], [11, -9.5]],
-    6: [[-12, -8.5], [-7.5, -12.5], [-2.5, -15], [2.5, -15], [7.5, -12.5], [12, -8.5]],
-    7: [
-      [-9.5, -10.5], [-3.5, -13.5], [3.5, -13.5], [9.5, -10.5],
-      [-6.5, -18], [0, -19.5], [6.5, -18]
-    ],
-    8: [
-      [-10, -10], [-3.5, -13.5], [3.5, -13.5], [10, -10],
-      [-10, -16], [-3.5, -19.5], [3.5, -19.5], [10, -16]
-    ]
-  };
+  const EXTERNAL_ORB_ARCS = WORLD_SPRITES.EXTERNAL_ORB_ARCS_WORLDS || {};
 
-  function drawExternalOrb(ctx, ox, oy, coreCol, midCol, rimCol, pulse = false, specCol = '#ffffff') {
+  function drawExternalOrb(ctx, ox, oy, coreCol, midCol, rimCol, pulse = false, specCol = '#ffffff', pieceType = 'white', isShadow = false) {
+    if (E.CanvasA11y && typeof E.CanvasA11y.drawCodedOrb === 'function') {
+      E.CanvasA11y.drawCodedOrb(ctx, ox, oy, {
+        type: pieceType,
+        shadow: isShadow,
+        coreCol,
+        midCol,
+        rimCol,
+        specCol,
+        pulse
+      });
+      return;
+    }
     ox = RH(ox);
     oy = RH(oy);
     const r = pulse ? 3.0 : 2.5;
@@ -249,96 +254,59 @@
     return { core: '#fffdf2', mid: '#7fd4e6', rim: '#1e3a4d', spec: '#ffffff', link: '#569bb0' };
   }
 
-  const SHAPE_COLOR_MAP = {
-    white:   { hi: '#ffffff', mid: '#e2e8f0', lo: '#64748b', rim: '#1e293b' },
-    rose:    { hi: '#ffe4ef', mid: '#ff6ba8', lo: '#b82562', rim: '#4a0d26' },
-    opal:    { hi: '#fff0b8', mid: '#ff7b24', lo: '#b83209', rim: '#4a1204' },
-    citrine: { hi: '#fffbd1', mid: '#ffd426', lo: '#b87d00', rim: '#422c00' },
-    aqua:    { hi: '#d9fffb', mid: '#1ad1c2', lo: '#0d7a73', rim: '#06373a' },
-    emerald: { hi: '#e3ffe8', mid: '#38d968', lo: '#197a38', rim: '#0a3618' },
-    shadow:  { hi: '#e2d4f7', mid: '#6e5794', lo: '#392a54', rim: '#171026' }
-  };
-
-  const SHAPE_BANNERS = {
-    circle:    'CÍRCULO!',
-    square:    'QUADRADO!',
-    rectangle: 'RETÂNGULO!',
-    triangle:  'TRIÂNGULO!',
-    trapezoid: 'TRAPÉZIO!',
-    rhombus:   'LOSANGO!',
-    pentagon:  'PENTÁGONO!',
-    hexagon:   'HEXÁGONO!'
-  };
+  const SHAPE_COLOR_MAP = WORLD_SPRITES.SHAPE_COLOR_MAP || {};
+  const SHAPE_BANNERS = WORLD_SPRITES.SHAPE_BANNERS || {};
 
   function getShapeTone(typeKey, isShadow = false) {
-    const base = SHAPE_COLOR_MAP[typeKey] || SHAPE_COLOR_MAP.white;
-    if (!isShadow) return base;
+    let base = SHAPE_COLOR_MAP[typeKey] || SHAPE_COLOR_MAP.white;
+    if (E.CanvasA11y?.isColorblind?.() && typeKey !== 'shadow') {
+      const prof = E.CanvasA11y.getGemAccessibilityProfile(typeKey, false);
+      if (prof && prof.mid) {
+        base = { hi: prof.core, mid: prof.mid, lo: prof.rim, rim: E.CanvasA11y.isHighContrast() ? '#ffffff' : prof.rim };
+      }
+    }
+    if (!isShadow) {
+      return E.CanvasA11y?.isHighContrast?.() ? { ...base, rim: '#ffffff' } : base;
+    }
     // Mantém as cores reais da borda e do núcleo 100% legíveis mesmo nas peças sombrias,
     // adicionando contorno violeta profundo (e halo sombrio externo na renderização).
     return {
       hi: base.hi,
       mid: base.mid,
       lo: base.lo,
-      rim: '#2e1065'
+      rim: E.CanvasA11y?.isHighContrast?.() ? '#ffea31' : '#2e1065'
     };
   }
 
-  function drawOrbsForValue(ctx, x, y, rawVal, pal, recentlyChanged) {
+  function drawOrbsForValue(ctx, x, y, rawVal, pal, recentlyChanged, pieceType = 'white') {
     const total = clamp(Math.round(rawVal || 1), 1, MAX_SPLITTABLE_EVEN_VALUE);
-    if (total <= 8) {
-      const arcs = EXTERNAL_ORB_ARCS[total] || EXTERNAL_ORB_ARCS[1];
-      const splitIdx = total >= 7 ? 4 : arcs.length;
-      const drawArcLinks = (list) => {
-        ctx.fillStyle = pal.link;
-        for (let i = 0; i < list.length; i++) {
-          const [ox, oy] = list[i];
-          ctx.fillRect(RH(x + ox * 0.65), RH(y + oy * 0.72), 1, 1);
-          if (pal.isShadow) {
-            ctx.fillRect(RH(x + ox * 0.45), RH(y + oy * 0.55), 1, 1);
-          }
-          if (i < list.length - 1) {
-            const [nx, ny] = list[i + 1];
-            ctx.fillRect(RH(x + (ox + nx) * 0.5), RH(y + (oy + ny) * 0.5), 1, 1);
-          }
+    const arcs = EXTERNAL_ORB_ARCS[total] || EXTERNAL_ORB_ARCS[1];
+    const splitIdx = total <= 6 ? arcs.length : Math.ceil(total / 2);
+    const minOrbY = (E.SAFE_ZONES?.CONTENT_MIN_Y || 24) + 2;
+    const linkCol = (E.CanvasA11y?.getGemAccessibilityProfile?.(pieceType, Boolean(pal.isShadow))?.link) || pal.link;
+    const drawArcLinks = (list) => {
+      ctx.fillStyle = linkCol;
+      for (let i = 0; i < list.length; i++) {
+        const [ox, oy] = list[i];
+        const py = Math.max(minOrbY, y + oy);
+        ctx.fillRect(RH(x + ox * 0.65), RH(y + (py - y) * 0.72), 1, 1);
+        if (pal.isShadow) {
+          ctx.fillRect(RH(x + ox * 0.45), RH(y + (py - y) * 0.55), 1, 1);
         }
-      };
-      drawArcLinks(arcs.slice(0, splitIdx));
-      if (splitIdx < arcs.length) {
-        drawArcLinks(arcs.slice(splitIdx));
+        if (i < list.length - 1) {
+          const [nx, ny] = list[i + 1];
+          const npy = Math.max(minOrbY, y + ny);
+          ctx.fillRect(RH(x + (ox + nx) * 0.5), RH((py + npy) * 0.5), 1, 1);
+        }
       }
-      for (let i = 0; i < arcs.length; i++) {
-        const [ox, oy] = arcs[i];
-        drawExternalOrb(ctx, x + ox, y + oy, pal.core, pal.mid, pal.rim, recentlyChanged, pal.spec || '#ffffff');
-      }
-      return;
+    };
+    drawArcLinks(arcs.slice(0, splitIdx));
+    if (splitIdx < arcs.length) {
+      drawArcLinks(arcs.slice(splitIdx));
     }
-
-    const row1 = Math.min(6, Math.ceil(total / 2));
-    const row2 = Math.max(0, total - row1);
-    const arcs1 = EXTERNAL_ORB_ARCS[row1] || EXTERNAL_ORB_ARCS[1];
-
-    ctx.fillStyle = pal.link;
-    for (let i = 0; i < arcs1.length; i++) {
-      const [ox, oy] = arcs1[i];
-      ctx.fillRect(RH(x + ox * 0.65), RH(y + oy * 0.72), 1, 1);
-      if (pal.isShadow) {
-        ctx.fillRect(RH(x + ox * 0.45), RH(y + oy * 0.55), 1, 1);
-      }
-      if (i < arcs1.length - 1) {
-        const [nx, ny] = arcs1[i + 1];
-        ctx.fillRect(RH(x + (ox + nx) * 0.5), RH(y + (oy + ny) * 0.5), 1, 1);
-      }
-    }
-    for (let i = 0; i < arcs1.length; i++) {
-      const [ox, oy] = arcs1[i];
-      drawExternalOrb(ctx, x + ox, y + oy, pal.core, pal.mid, pal.rim, recentlyChanged, pal.spec || '#ffffff');
-    }
-    if (row2 > 0) {
-      const arcs2 = EXTERNAL_ORB_ARCS[row2] || EXTERNAL_ORB_ARCS[1];
-      for (let i = 0; i < arcs2.length; i++) {
-        const [ox, oy] = arcs2[i];
-        drawExternalOrb(ctx, x + ox, y + oy - 5.5, pal.core, pal.mid, pal.rim, recentlyChanged, pal.spec || '#ffffff');
-      }
+    for (let i = 0; i < arcs.length; i++) {
+      const [ox, oy] = arcs[i];
+      drawExternalOrb(ctx, x + ox, Math.max(minOrbY, y + oy), pal.core, pal.mid, pal.rim, recentlyChanged, pal.spec || '#ffffff', pieceType, Boolean(pal.isShadow));
     }
   }
 
@@ -718,6 +686,10 @@
       ActorAnimator.drawShadowCrystalAura(ctx, x, y, t, idle.phase, piece.shape ? 13 : 11.5);
     }
 
+    if (E.CanvasA11y?.isHighContrast?.()) {
+      drawRing(ctx, R(x), R(y), piece.shape ? 13 : 11, piece.shadow ? '#ffea31' : '#ffffff');
+    }
+
     if (isTutorialHighlight && !piece.shadow) {
       const pulseR = 14 + (Math.floor(t * 8) & 1) * 2;
       drawRing(ctx, R(x), R(y), pulseR, '#FBBF24');
@@ -752,7 +724,34 @@
 
     const recentlyChanged = Boolean(piece.lastValChangeAt && (t - piece.lastValChangeAt) < 0.28);
     const pal = getOrbPalette(piece);
-    drawOrbsForValue(ctx, x, y - (piece.shape ? 2 : 0), piece.value || 1, pal, recentlyChanged);
+    const rawVal = Number(piece.value || 0);
+    if (!piece.shape && rawVal > 0 && rawVal < 1) {
+      // Representação visual DragonBox para frações menores que 1 (ex: 1/2, 1/4, 3/4) sem algarismos
+      const gaugeW = 14, gaugeH = 5;
+      const gx = R(x - gaugeW / 2), gy = R(y - 15);
+      const qVal = toExactRational(rawVal);
+      const parts = clamp(qVal.d <= 4 ? qVal.d : 4, 2, 4);
+      const filledParts = clamp(Math.round((rawVal) * parts), 1, parts);
+      ctx.fillStyle = piece.shadow ? '#1e1035' : '#0f1d2e';
+      ctx.fillRect(gx - 1, gy - 1, gaugeW + 2, gaugeH + 2);
+      const segW = Math.floor((gaugeW - (parts - 1)) / parts);
+      let cxSeg = gx;
+      for (let s = 0; s < parts; s++) {
+        const isLit = s < filledParts;
+        ctx.fillStyle = isLit ? (piece.shadow ? '#a855f7' : '#67e8f9') : (piece.shadow ? '#2b194d' : '#1b3147');
+        ctx.fillRect(cxSeg, gy, segW, gaugeH);
+        if (isLit) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(cxSeg, gy, segW, 1);
+        }
+        cxSeg += segW + 1;
+      }
+    } else {
+      drawOrbsForValue(ctx, x, y - (piece.shape ? 2 : 0), piece.value || 1, pal, recentlyChanged, piece.type || 'white');
+    }
+    if (!piece.shape) {
+      E.CanvasA11y?.drawGemTypeBadge?.(ctx, x, y + 9, piece.type || 'white', Boolean(piece.shadow));
+    }
   }
 
   function drawEmeraldAltar(ctx, altar, t) {
@@ -760,17 +759,18 @@
     const f12 = Math.floor(t * SPRITE_FPS);
     const ax = R(altar.x), ay = R(altar.y);
     const bob = (f12 & 2) ? -1 : 0;
+    const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
 
     // Pedestal de pedra esculpida com musgo
-    ctx.fillStyle = '#262020';
+    ctx.fillStyle = hc ? '#000000' : '#262020';
     ctx.fillRect(ax - 11, ay + 6, 22, 8);
-    ctx.fillStyle = '#524846';
+    ctx.fillStyle = hc ? '#111827' : '#524846';
     ctx.fillRect(ax - 10, ay + 7, 20, 6);
-    ctx.fillStyle = '#539e43';
+    ctx.fillStyle = hc ? '#52ff9b' : '#539e43';
     ctx.fillRect(ax - 10, ay + 6, 20, 2);
 
     // Aura de duplicação em anel esmeralda
-    drawRing(ctx, ax, ay - 2, 14 + (f12 & 1), '#7ec456');
+    drawRing(ctx, ax, ay - 2, 14 + (f12 & 1), hc ? '#52ff9b' : '#7ec456');
     const spr = GEM_SPRITES.emerald_core;
     const gw = spr.width * 0.5, gh = spr.height * 0.5;
     ctx.drawImage(spr, RH(ax - gw / 2), RH(ay - 4 + bob - gh / 2), gw, gh);
@@ -788,13 +788,14 @@
     const halfW = R(fw * 0.5), halfH = R(fh * 0.5);
     const isGlowing = Boolean(fp.glowing);
     const glowWave = Math.sin(t * 8) * 0.5 + 0.5;
+    const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
 
     // Fundo da plataforma: pedra cristalina esculpida do rio
-    ctx.fillStyle = '#101724';
+    ctx.fillStyle = hc ? '#ffea31' : '#101724';
     ctx.fillRect(fx - halfW - 2, fy - halfH - 2, fw + 4, fh + 4);
 
     // Corpo interno texturizado
-    ctx.fillStyle = isGlowing ? '#24142a' : '#182436';
+    ctx.fillStyle = hc ? '#050814' : (isGlowing ? '#24142a' : '#182436');
     ctx.fillRect(fx - halfW, fy - halfH, fw, fh);
 
     // Bordas de cantos em relevo
@@ -822,21 +823,123 @@
 
     // Receptores / slots para Topo e Fundo (em cima e embaixo)
     const topHov = Boolean(fp.topHover);
+    const hasTop = Array.isArray(fp.topPieces) && fp.topPieces.length > 0;
+    const hasBot = Array.isArray(fp.bottomPieces) && fp.bottomPieces.length > 0;
+    const topSlotY = fy - halfH + 4;
+    const topSlotH = halfH - 10;
+    const botSlotY = fy + 7;
+    const botSlotH = halfH - 11;
+
     ctx.fillStyle = topHov ? '#2c425e' : (isGlowing ? '#381c3e' : '#1c2838');
-    ctx.fillRect(fx - halfW + 4, fy - halfH + 4, fw - 8, halfH - 10);
+    ctx.fillRect(fx - halfW + 4, topSlotY, fw - 8, topSlotH);
     if (topHov) {
       ctx.strokeStyle = '#6fe4f5';
       ctx.lineWidth = 1;
-      ctx.strokeRect(fx - halfW + 4.5, fy - halfH + 4.5, fw - 9, halfH - 11);
+      ctx.strokeRect(fx - halfW + 4.5, topSlotY + 0.5, fw - 9, topSlotH - 1);
     }
 
     const botHov = Boolean(fp.bottomHover);
     ctx.fillStyle = botHov ? '#2c425e' : (isGlowing ? '#381c3e' : '#1c2838');
-    ctx.fillRect(fx - halfW + 4, fy + 7, fw - 8, halfH - 11);
+    ctx.fillRect(fx - halfW + 4, botSlotY, fw - 8, botSlotH);
     if (botHov) {
       ctx.strokeStyle = '#6fe4f5';
       ctx.lineWidth = 1;
-      ctx.strokeRect(fx - halfW + 4.5, fy + 7.5, fw - 9, halfH - 12);
+      ctx.strokeRect(fx - halfW + 4.5, botSlotY + 0.5, fw - 9, botSlotH - 1);
+    }
+
+    // Colunas de preenchimento cristalino proporcional nas laterais internas de TOPO e BASE
+    const topVal = Number(fp.topSum || 0);
+    const botVal = Number(fp.bottomSum || 0);
+    const refScale = Math.max(1, topVal, botVal, Number(fp.targetNum || 1), Number(fp.targetDen || 1));
+    const drawGaugeBar = (bx, by, bh, ratio, fillCol, hiCol) => {
+      ctx.fillStyle = '#0c131f';
+      ctx.fillRect(bx, by, 3, bh);
+      const fillH = clamp(Math.round(bh * ratio), 0, bh);
+      if (fillH > 0) {
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(bx, by + bh - fillH, 3, fillH);
+        ctx.fillStyle = hiCol;
+        ctx.fillRect(bx, by + bh - fillH, 3, 1);
+      }
+    };
+    drawGaugeBar(fx - halfW + 5, topSlotY + 2, topSlotH - 4, topVal / refScale, isGlowing ? '#ff69b4' : '#38bdf8', '#ffffff');
+    drawGaugeBar(fx + halfW - 8, topSlotY + 2, topSlotH - 4, topVal / refScale, isGlowing ? '#ff69b4' : '#38bdf8', '#ffffff');
+    drawGaugeBar(fx - halfW + 5, botSlotY + 2, botSlotH - 4, botVal / refScale, isGlowing ? '#4ade80' : '#fbbf24', '#ffffff');
+    drawGaugeBar(fx + halfW - 8, botSlotY + 2, botSlotH - 4, botVal / refScale, isGlowing ? '#4ade80' : '#fbbf24', '#ffffff');
+
+    // Guias visuais intuitivas de TOPO e BASE (silhueta pontilhada quando vazio + rótulo claro sem sobrepor cristais)
+    if (!hasTop) {
+      const sy = topSlotY + Math.round(topSlotH * 0.5) - 2;
+      ctx.fillStyle = topHov ? '#92e8ff' : '#3f627d';
+      ctx.fillRect(fx - 5, sy - 4, 10, 1);
+      ctx.fillRect(fx - 5, sy + 4, 10, 1);
+      ctx.fillRect(fx - 5, sy - 4, 1, 9);
+      ctx.fillRect(fx + 4, sy - 4, 1, 9);
+      drawPixelTextCentered(ctx, 'TOPO', fx, topSlotY + topSlotH - 10, '#67e8f9', '#0f172a', 46, 7);
+    } else {
+      const topLblY = Math.max(24, fy - halfH - 8);
+      drawPixelTextCentered(ctx, 'TOPO', fx, topLblY, '#67e8f9', '#0f172a', 40, 7);
+    }
+
+    if (!hasBot) {
+      const sy = botSlotY + Math.round(botSlotH * 0.5) - 2;
+      ctx.fillStyle = botHov ? '#fde68a' : '#6b5a34';
+      ctx.fillRect(fx - 5, sy - 4, 10, 1);
+      ctx.fillRect(fx - 5, sy + 4, 10, 1);
+      ctx.fillRect(fx - 5, sy - 4, 1, 9);
+      ctx.fillRect(fx + 4, sy - 4, 1, 9);
+      drawPixelTextCentered(ctx, 'BASE', fx, botSlotY + botSlotH - 10, '#fbbf24', '#0f172a', 46, 7);
+    } else {
+      drawPixelTextCentered(ctx, 'BASE', fx, fy + halfH + 2, '#fbbf24', '#0f172a', 40, 7);
+    }
+
+    // Marcador '=' + indicador visual proporcional do alvo à direita da barra (estilo DragonBox sem álgebra pesada)
+    const tNum = Math.max(1, Math.round(fp.targetNum || 1));
+    const tDen = Math.max(1, Math.round(fp.targetDen || 1));
+    const eqX = fx + halfW + 4;
+    const eqCol = isGlowing ? '#ff85c8' : '#8ce8f5';
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(eqX - 1, fy - 4, 9, 9);
+    ctx.fillStyle = eqCol;
+    ctx.fillRect(eqX, fy - 2, 7, 2);
+    ctx.fillRect(eqX, fy + 1, 7, 2);
+
+    const badgeX = eqX + 9;
+    const badgeW = 14;
+    const badgeH = 22;
+    const badgeY = fy - Math.round(badgeH * 0.5);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(badgeX - 1, badgeY - 1, badgeW + 2, badgeH + 2);
+    ctx.fillStyle = isGlowing ? '#2c1336' : '#182638';
+    ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+    ctx.fillStyle = isGlowing ? '#ff79c6' : '#57d1de';
+    ctx.fillRect(badgeX, badgeY, badgeW, 1);
+    ctx.fillRect(badgeX, badgeY + badgeH - 1, badgeW, 1);
+
+    if (tNum === tDen) {
+      // Alvo 1:1 (mesmo valor no TOPO e na BASE -> 1 cristal inteiro)
+      const mini = GEM_SPRITES[fp.resultType === 'white' ? 'white_pure' : 'aqua_pure'];
+      if (mini) {
+        ctx.drawImage(mini, badgeX + 1, badgeY + 4, 12, 15);
+      }
+      P1(ctx, badgeX + 7, badgeY + 2, '#ffffff');
+    } else {
+      // Alvo proporcional (ex: 1/2 -> metade do vaso cristalino acesa)
+      const segCount = clamp(tDen, 2, 6);
+      const litCount = clamp(tNum, 1, segCount);
+      const innerH = badgeH - 4;
+      const segH = Math.max(2, Math.floor((innerH - (segCount - 1)) / segCount));
+      let curY = badgeY + badgeH - 2 - segH;
+      for (let s = 0; s < segCount; s++) {
+        const lit = s < litCount;
+        ctx.fillStyle = lit ? (isGlowing ? '#ff79c6' : '#67e8f9') : '#24364d';
+        ctx.fillRect(badgeX + 2, curY, badgeW - 4, segH);
+        if (lit) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(badgeX + 2, curY, badgeW - 4, 1);
+        }
+        curY -= (segH + 1);
+      }
     }
 
     // Barra de fração centralizada
@@ -903,13 +1006,14 @@
     const isReceptive = Boolean(eq.expanded || eq.dropHover || eq.removeHover);
     const { rx, ry } = getDynamicEquationRadius(eq, members);
     const cx = R(eq.x), cy = R(eq.y);
+    const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
 
-    if (isReceptive) {
-      const fillCol = eq.dropHover ? '#243c4a' : (eq.shadow ? '#241836' : '#1c2c3d');
+    if (isReceptive || hc) {
+      const fillCol = hc ? '#050814' : (eq.dropHover ? '#243c4a' : (eq.shadow ? '#241836' : '#1c2c3d'));
       ctx.fillStyle = fillCol;
       for (let dy = -ry + 2; dy <= ry - 2; dy++) {
         for (let dx = -rx + 2; dx <= rx - 2; dx++) {
-          if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 0.92 && bay(cx + dx, cy + dy) < (eq.dropHover ? 9 : 6)) {
+          if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 0.92 && (hc || bay(cx + dx, cy + dy) < (eq.dropHover ? 9 : 6))) {
             ctx.fillRect(cx + dx, cy + dy, 1, 1);
           }
         }
@@ -920,12 +1024,12 @@
       ? '#f2cc6b'
       : eq.removeHover
         ? '#e68a49'
-        : (eq.shadow ? '#b8a6d9' : (eq.expanded ? '#a8d8e6' : '#d9c398'));
+        : (hc ? (eq.shadow ? '#ffea31' : '#ffffff') : (eq.shadow ? '#b8a6d9' : (eq.expanded ? '#a8d8e6' : '#d9c398')));
     const rimB = eq.dropHover
       ? '#a8d8e6'
       : eq.removeHover
         ? '#c45131'
-        : (eq.shadow ? '#5e4d82' : (eq.expanded ? '#5e96ab' : '#8c7248'));
+        : (hc ? (eq.shadow ? '#c084fc' : '#92e8ff') : (eq.shadow ? '#5e4d82' : (eq.expanded ? '#5e96ab' : '#8c7248')));
 
     const numDots = Math.max(76, Math.round(rx * 1.8));
     for (let a = 0; a < numDots; a++) {
@@ -1040,7 +1144,12 @@
     const actorSet = E.SpriteBank && E.SpriteBank[guardianKey];
     if (!flashMode && actorSet && actorSet.back_silhouette) {
       const silSpr = actorSet.back_silhouette[0];
-      x.globalAlpha = 0.85;
+      if (biomeKey === 'river') {
+        // Realce luminoso interno atrás da silhueta da Irecê para máximo contraste no cristal turquesa
+        x.fillStyle = 'rgba(215, 255, 255, 0.28)';
+        x.fillRect(cx - 24, 18, 48, 56);
+      }
+      x.globalAlpha = 0.96;
       x.drawImage(silSpr, cx - Math.round(silSpr.width / 2), 14);
       x.globalAlpha = 1.0;
 
@@ -1072,7 +1181,7 @@
     const cfg = biomeKey === 'forest'
       ? { actor: 'araci', pal: { W: '#ebffe6', H: '#9be884', L: '#63b54d', M: '#3a7a2c', D: '#24521c', K: '#143310' } }
       : biomeKey === 'river'
-        ? { actor: 'irece', pal: { W: '#ebffff', H: '#9ef0f5', L: '#57bbc9', M: '#318091', D: '#1f5563', K: '#11333d' } }
+        ? { actor: 'irece', pal: { W: '#ebffff', H: '#aef5fa', L: '#6dd0de', M: '#42a3b8', D: '#2a7587', K: '#154454' } }
         : { actor: 'jurema', pal: { W: '#fff6d9', H: '#f7c272', L: '#d97a41', M: '#9e4724', D: '#6b2914', K: '#3d1409' } };
     GIANT_BIOME_CRYSTAL_CACHE[biomeKey] = [
       buildGiantBiomeCrystal(biomeKey, cfg.actor, cfg.pal, 0, false),
@@ -1090,9 +1199,10 @@
     const stage = clamp(Math.floor(crackRatio * 3), 0, 3);
     const spr = flashMode ? frames[4] : frames[stage];
     const w = spr.width * 0.5, h = spr.height * 0.5;
-    ctx.drawImage(spr, RH(176 - w / 2), 20, w, h);
+    const crystalY = Math.max(22, E.SAFE_ZONES?.HUD_TOP_MAX_Y || 22);
+    ctx.drawImage(spr, RH(176 - w / 2), crystalY, w, h);
     if (!flashMode && (Math.floor(t * SPRITE_FPS) & 1) === 0) {
-      P1(ctx, 176, 40, '#ffffff');
+      P1(ctx, 176, crystalY + 20, '#ffffff');
     }
   }
 
@@ -1103,26 +1213,197 @@
     if (maxH <= 2) return;
     const baseX = 282, baseY = 142;
 
-    const pal = biomeKey === 'forest'
-      ? { k0: '#211814', k1: '#3b2a21', k2: '#573f31', vein: '#7ec456' }
-      : biomeKey === 'river'
-        ? { k0: '#18222e', k1: '#2a3b4f', k2: '#435b75', vein: '#6bd4db' }
-        : { k0: '#2b1914', k1: '#4d2c22', k2: '#734535', vein: '#e68a49' };
+    if (biomeKey === 'forest') {
+      // Muralha de raízes entrelaçadas, tronco musgoso e cipós (Mundo 2 — Floresta)
+      const barkDark = '#1a110d', barkMid = '#362319', barkHi = '#543928';
+      const mossDark = '#21471f', mossMid = '#3d7a36', mossHi = '#78c958';
+      const vineCol = '#4ca13f', sapCol = '#8ff582';
 
+      for (let dy = 0; dy < maxH; dy++) {
+        const y = baseY - dy;
+        const flare = dy < 18 ? (18 - dy) * 0.45 : 0;
+        const tap = 1 - (dy / 110) * 0.35;
+        const hw = Math.max(5, R(16 * tap + flare + Math.sin(dy * 0.19) * 2.2));
+        for (let dx = -hw; dx <= hw; dx++) {
+          const x = baseX + dx;
+          const groove = Math.abs((dx + Math.round(Math.sin(dy * 0.14) * 3)) % 7);
+          let col = barkMid;
+          if (Math.abs(dx) >= hw - 1 || dy === maxH - 1 || groove === 0) col = barkDark;
+          else if (dx < -hw * 0.2 && groove >= 3) col = barkHi;
+
+          // Musgo orgânico agarrado à casca e no topo
+          const mossWave = Math.sin(dx * 0.35 + dy * 0.22);
+          if (dy > maxH - 6 || (mossWave > 0.68 && dx < hw * 0.45)) {
+            col = dy > maxH - 3 ? mossHi : (dx < 0 ? mossMid : mossDark);
+          }
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, 1, 1);
+        }
+        // Cipós entrelaçados e folhinhas saindo dos flancos
+        if (dy > 8 && dy < maxH - 6 && (dy % 11 === 0)) {
+          const vx = baseX + Math.round(Math.sin(dy * 0.15) * 11);
+          ctx.fillStyle = vineCol;
+          ctx.fillRect(vx - 3, y, 7, 2);
+          P1(ctx, vx - 4, y + 1, mossHi);
+          P1(ctx, vx + 4, y - 1, mossDark);
+        }
+        if (decayRatio > 0.15 && dy % 8 === 0) {
+          P1(ctx, baseX + ((dy * 3) % 11) - 5, y, (f12 & 1) ? '#ffffff' : sapCol);
+        }
+      }
+      return;
+    }
+
+    if (biomeKey === 'river') {
+      // Barragem de pedras de rio polidas/arredondadas com musgo úmido e filetes d'água (Mundo 3 — Rio)
+      const stones = [
+        { ox: -8, oy: 7, rx: 13, ry: 8 },
+        { ox: 9, oy: 6, rx: 12, ry: 7 },
+        { ox: 0, oy: 17, rx: 16, ry: 8 },
+        { ox: -10, oy: 28, rx: 11, ry: 7 },
+        { ox: 8, oy: 29, rx: 12, ry: 7 },
+        { ox: -1, oy: 40, rx: 14, ry: 8 },
+        { ox: -8, oy: 52, rx: 10, ry: 7 },
+        { ox: 7, oy: 53, rx: 10, ry: 7 },
+        { ox: 0, oy: 65, rx: 12, ry: 7 },
+        { ox: -3, oy: 77, rx: 10, ry: 6 },
+        { ox: 2, oy: 87, rx: 8, ry: 5 }
+      ];
+      const stRim = '#162330', stDark = '#293e52', stMid = '#46647d', stHi = '#7398b5', stWet = '#bcecf5';
+      const mossCol = '#2c7d6b', foamCol = '#d9fcff';
+
+      for (let idx = 0; idx < stones.length; idx++) {
+        const s = stones[idx];
+        if (s.oy - s.ry >= maxH) continue;
+        const cx = baseX + s.ox;
+        const cy = baseY - s.oy;
+        for (let py = -s.ry; py <= s.ry; py++) {
+          const wy = cy + py;
+          if (wy < baseY - maxH) continue;
+          for (let px = -s.rx; px <= s.rx; px++) {
+            const d = (px * px) / (s.rx * s.rx) + (py * py) / (s.ry * s.ry);
+            if (d > 1) continue;
+            let col = stMid;
+            if (d > 0.78) col = stRim;
+            else if (px < -s.rx * 0.25 && py < -s.ry * 0.2) col = d < 0.35 ? stWet : stHi;
+            else if (px > s.rx * 0.2 || py > s.ry * 0.3) col = stDark;
+            else if (py < -s.ry * 0.45 && ((px + idx) & 3) === 0) col = mossCol;
+            P1(ctx, cx + px, wy, col);
+          }
+        }
+      }
+      // Filetes d'água escorrendo pelas frestas das pedras polidas
+      for (let stream = 0; stream < 2; stream++) {
+        const sx = baseX + (stream === 0 ? -5 : 6);
+        for (let dy = 2; dy < Math.min(maxH - 4, 72); dy += 4) {
+          const dropY = baseY - dy + (f12 % 4);
+          if (dropY <= baseY) {
+            P1(ctx, sx, dropY, ((dy + f12) & 2) ? foamCol : '#57d1de');
+          }
+        }
+      }
+      if (decayRatio > 0.15) {
+        for (let dy = 6; dy < maxH; dy += 10) {
+          P1(ctx, baseX + ((dy * 5) % 13) - 6, baseY - dy, (f12 & 1) ? '#ffffff' : '#6bd4db');
+        }
+      }
+      return;
+    }
+
+    // Rocha sertaneja estratificada em ocre/terracota com mandacaru lateral (Mundo 4 — Caatinga)
+    const sandRim = '#301912', sandDark = '#613020', sandMid = '#8f4c31', sandOchre = '#bd7042', sandHi = '#e39c62';
     for (let dy = 0; dy < maxH; dy++) {
       const y = baseY - dy;
-      const tap = 1 - (dy / 104) * 0.45;
-      const hw = Math.max(4, R(20 * tap + Math.sin(dy * 0.25) * 2));
+      const ledge = (dy % 18) < 3 ? 2 : 0;
+      const tap = 1 - (dy / 108) * 0.38;
+      const hw = Math.max(5, R(19 * tap + ledge + (Math.sin(dy * 0.22) > 0.3 ? 1 : -1)));
+      const stratum = Math.floor(dy / 7) % 3;
       for (let dx = -hw; dx <= hw; dx++) {
         const x = baseX + dx;
-        let col = pal.k1;
-        if (Math.abs(dx) > hw - 2 || dy === maxH - 1) col = pal.k0;
-        else if (dx < -hw * 0.25) col = pal.k2;
+        let col = stratum === 0 ? sandMid : (stratum === 1 ? sandOchre : sandDark);
+        if (Math.abs(dx) >= hw - 1 || dy === maxH - 1 || dy % 18 === 0) col = sandRim;
+        else if (dx < -hw * 0.28) col = stratum === 1 ? sandHi : sandOchre;
+        else if (dx > hw * 0.32) col = sandDark;
         ctx.fillStyle = col;
         ctx.fillRect(x, y, 1, 1);
       }
       if (decayRatio > 0.15 && dy % 9 === 0) {
-        P1(ctx, baseX + ((dy * 3) % 9) - 4, y, (f12 & 1) ? '#ffffff' : pal.vein);
+        P1(ctx, baseX + ((dy * 3) % 11) - 5, y, (f12 & 1) ? '#ffffff' : '#ff9100');
+      }
+    }
+    // Mandacaru estilizado acoplado ao flanco esquerdo da rocha sertaneja
+    if (maxH > 32) {
+      const cx = baseX - 21;
+      const ch = Math.min(34, maxH - 12);
+      ctx.fillStyle = '#244a1c';
+      ctx.fillRect(cx - 2, baseY - ch, 5, ch);
+      ctx.fillStyle = '#4f8f38';
+      ctx.fillRect(cx - 1, baseY - ch + 1, 3, ch - 2);
+      ctx.fillStyle = '#8ed46a';
+      ctx.fillRect(cx - 1, baseY - ch + 2, 1, ch - 4);
+      // Braço esquerdo do mandacaru
+      ctx.fillStyle = '#244a1c';
+      ctx.fillRect(cx - 7, baseY - 22, 5, 4);
+      ctx.fillRect(cx - 7, baseY - 30, 4, 10);
+      ctx.fillStyle = '#4f8f38';
+      ctx.fillRect(cx - 6, baseY - 29, 2, 8);
+      // Flor sertaneja no topo
+      P1(ctx, cx, baseY - ch - 1, '#fff8db');
+      P1(ctx, cx - 1, baseY - ch, '#ffb35c');
+    }
+  }
+
+  function drawBiomeAmbientFX(ctx, biomeKey, tq, isLit = false, reducedMotion = false) {
+    const f12 = reducedMotion ? 0 : Math.floor(tq * SPRITE_FPS);
+    if (biomeKey === 'river') {
+      // Reflexos d'água animados em grade inteira na superfície do rio (y = 152..177)
+      const streakCols = isLit ? ['#ffffff', '#aef5fa', '#6dd0de'] : ['#76b8c4', '#4a8594', '#335d6e'];
+      for (let i = 0; i < 14; i++) {
+        const rowY = 153 + (i % 6) * 4;
+        const speed = (i % 3) + 1;
+        const rawX = (i * 29 + f12 * speed * ((i & 1) ? 1 : -1)) % (W + 16);
+        const rx = rawX < -8 ? rawX + W + 16 : rawX;
+        const rw = 4 + (i % 4) * 2;
+        ctx.fillStyle = streakCols[i % streakCols.length];
+        ctx.fillRect(R(rx), rowY, rw, 1);
+      }
+      // Espuma animada nas duas cachoeiras laterais (x = 40..58 e x = 258..278)
+      const foamCol = isLit ? '#ffffff' : '#9ee5ed';
+      for (const baseFx of [44, 264]) {
+        for (let k = 0; k < 5; k++) {
+          const fx = baseFx + ((k * 5) % 14);
+          const fy = 46 + ((k * 17 + f12 * 3) % 90);
+          ctx.fillStyle = foamCol;
+          ctx.fillRect(fx, fy, 1, 3);
+        }
+        // Borrifo na base da queda
+        ctx.fillStyle = isLit ? '#e6ffff' : '#6caac4';
+        ctx.fillRect(baseFx + (f12 & 1), 139, 10, 1);
+      }
+    } else if (biomeKey === 'forest') {
+      // Pontos suaves de luz filtrada no dossel e no musgo (fora do miolo das gemas)
+      const moteCol = isLit ? '#d4ff9e' : '#7ec456';
+      const coords = [
+        [28, 30], [74, 34], [254, 32], [292, 36],
+        [46, 138], [148, 140], [232, 139]
+      ];
+      for (let i = 0; i < coords.length; i++) {
+        const [bx, by] = coords[i];
+        const dx = reducedMotion ? 0 : ((f12 + i * 3) % 5) - 2;
+        const dy = reducedMotion ? 0 : (((f12 >> 1) + i) & 1) * -1;
+        if (((f12 + i) % 3) !== 0 || reducedMotion) {
+          P1(ctx, bx + dx, by + dy, (i & 1) ? moteCol : '#fff6cc');
+        }
+      }
+    } else if (biomeKey === 'caatinga') {
+      // Cintilação solar dourada no topo direito e pedrinhas quentes na borda do solo
+      const glintCol = isLit ? '#fff8db' : '#d9964e';
+      const glints = [[254, 32], [268, 38], [246, 40], [64, 140], [184, 141], [238, 139]];
+      for (let i = 0; i < glints.length; i++) {
+        const [gx, gy] = glints[i];
+        if (reducedMotion || ((f12 + i) % 4) < 2) {
+          P1(ctx, gx, gy, (i < 3 && isLit) ? '#ffffff' : glintCol);
+        }
       }
     }
   }
@@ -1147,10 +1428,10 @@
   });
 
   const SANCTUARY_DOOR_SOCKETS = Object.freeze({
-    forest:   { x: 256, y: 33, col: '#69f0ae', hi: '#b9f6ca', dark: '#1b5e20', label: 'Esmeralda', threshold: 0.25 },
-    river:    { x: 268, y: 32, col: '#40c4ff', hi: '#b3e5fc', dark: '#01579b', label: 'Turmalina Paraíba', threshold: 0.50 },
-    caatinga: { x: 280, y: 32, col: '#ff9100', hi: '#ffe082', dark: '#bf360c', label: 'Opala de Fogo', threshold: 0.75 },
-    fairy:    { x: 292, y: 33, col: '#e040fb', hi: '#f3e5f5', dark: '#6a1b9a', label: 'Gema da Ordem', threshold: 0.99 }
+    forest:   { x: 256, y: 33, col: '#69f0ae', hi: '#b9f6ca', dark: '#1b5e20', label: 'Esmeralda Primordial', threshold: 0.25 },
+    river:    { x: 268, y: 32, col: '#40c4ff', hi: '#b3e5fc', dark: '#01579b', label: 'Turmalina Paraíba Primordial', threshold: 0.50 },
+    caatinga: { x: 280, y: 32, col: '#ff9100', hi: '#ffe082', dark: '#bf360c', label: 'Opala de Fogo Primordial', threshold: 0.75 },
+    fairy:    { x: 292, y: 33, col: '#e040fb', hi: '#f3e5f5', dark: '#6a1b9a', label: 'Gema da Fada', threshold: 0.99 }
   });
 
   function drawBeginningCaveInteriorClipped(ctx, t) {
@@ -1188,15 +1469,85 @@
       innerX, innerY, innerW, innerH
     } = SANCTUARY_GATE;
 
-    // Moldura monumental simétrica do Portão das Gemas (x = 244..304, y = 26..142)
-    ctx.fillStyle = '#1f1816';
-    ctx.fillRect(frameX, frameY, frameW, frameH);
-    // Pilares laterais esculpidos
-    ctx.fillStyle = '#3d302a';
-    ctx.fillRect(frameX + 1, innerY, 3, innerH);
-    ctx.fillRect(frameX + frameW - 4, innerY, 3, innerH);
+    // Paleta monumental índigo + dourado alinhada à arte do Menu e do Mapa
+    const INDIGO_DEEP = '#090e26';
+    const INDIGO_DARK = '#132052';
+    const INDIGO_MID = '#1f367d';
+    const INDIGO_LIGHT = '#3154b0';
+    const INDIGO_HI = '#5c88e6';
+    const GOLD_DARK = '#7d5010';
+    const GOLD_MID = '#c98d22';
+    const GOLD_HI = '#f7c948';
+    const GOLD_CREAM = '#fff3b0';
 
-    // Se o portão está se abrindo, revela o interior exatamente recortado ao vão interno da porta
+    const clampFill = (x, y, w, h, col) => {
+      const x0 = Math.max(frameX, R(x));
+      const y0 = Math.max(frameY, R(y));
+      const x1 = Math.min(frameX + frameW, R(x + w));
+      const y1 = Math.min(frameY + frameH, R(y + h));
+      if (x1 > x0 && y1 > y0) {
+        ctx.fillStyle = col;
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+    };
+
+    const socketEntries = Object.entries(SANCTUARY_DOOR_SOCKETS);
+    const socketState = {};
+    let litCount = 0;
+    for (const [key, s] of socketEntries) {
+      const isLit = customSockets ? Boolean(customSockets[key]) : (sealRatio >= s.threshold);
+      socketState[key] = isLit;
+      if (isLit) litCount++;
+    }
+
+    // 1. Silhueta arqueada escalonada do Arco Monumental (substitui o bloco marrom plano)
+    for (let row = 0; row < 13; row++) {
+      const y = frameY + row;
+      const inset = row < 2 ? 12 - row * 3 : (row < 6 ? Math.max(2, 7 - row) : (row < 10 ? 1 : 0));
+      const rowX = frameX + inset;
+      const rowW = frameW - inset * 2;
+      clampFill(rowX, y, rowW, 1, row === 0 ? GOLD_DARK : INDIGO_DEEP);
+      if (row >= 1 && rowW > 4) {
+        clampFill(rowX + 1, y, rowW - 2, 1, row <= 2 ? INDIGO_LIGHT : INDIGO_DARK);
+      }
+      // Filete dourado acompanhando a curvatura externa do arco
+      if (row >= 1 && row <= 11) {
+        clampFill(rowX + 1, y, 1, 1, row < 5 ? GOLD_HI : GOLD_MID);
+        clampFill(rowX + rowW - 2, y, 1, 1, row < 5 ? GOLD_HI : GOLD_MID);
+      }
+    }
+    // Corpo principal dos pilares laterais + soleira monumental (y = 39..142)
+    clampFill(frameX, innerY, 4, innerH, INDIGO_DEEP);
+    clampFill(frameX + frameW - 4, innerY, 4, innerH, INDIGO_DEEP);
+    clampFill(frameX, frameY + frameH - 6, frameW, 6, INDIGO_DEEP);
+    clampFill(frameX + 1, frameY + frameH - 5, frameW - 2, 4, INDIGO_DARK);
+    clampFill(frameX + 2, frameY + frameH - 5, frameW - 4, 1, INDIGO_LIGHT);
+    clampFill(frameX + 6, frameY + frameH - 6, frameW - 12, 1, GOLD_MID);
+
+    // Pilares laterais esculpidos com capitéis dourados, folhas/runas em relevo e cristais na base
+    for (const px of [frameX + 1, frameX + frameW - 4]) {
+      clampFill(px, innerY, 3, innerH - 5, INDIGO_MID);
+      clampFill(px + 1, innerY + 2, 1, innerH - 9, INDIGO_LIGHT);
+      // Capitel dourado superior
+      clampFill(px, innerY, 3, 4, GOLD_MID);
+      clampFill(px, innerY, 3, 1, GOLD_HI);
+      clampFill(px + 1, innerY + 1, 1, 1, GOLD_CREAM);
+      // Relevos rúnicos ao longo da coluna
+      for (let ry = innerY + 10; ry < innerY + innerH - 22; ry += 11) {
+        clampFill(px, ry, 3, 1, INDIGO_HI);
+        clampFill(px + 1, ry + 1, 1, 3, INDIGO_HI);
+        clampFill(px + 1, ry + 2, 1, 1, GOLD_MID);
+      }
+      // Pequenos cristais luminosos nos pedestais dos pilares (como no Menu)
+      const baseCryY = innerY + innerH - 13;
+      clampFill(px, baseCryY, 3, 7, INDIGO_DARK);
+      clampFill(px + 1, baseCryY + 1, 1, 5, '#40c4ff');
+      clampFill(px + 1, baseCryY + 1, 1, 2, '#ffffff');
+      clampFill(px, baseCryY + 3, 1, 3, '#e040fb');
+      clampFill(px + 2, baseCryY + 4, 1, 2, '#69f0ae');
+    }
+
+    // 2. Interior revelado quando o portão desliza ao abrir (clipado estritamente ao vão interno)
     const clampedOpen = clamp(openRatio, 0, 1);
     if (clampedOpen > 0.02) {
       ctx.save();
@@ -1211,55 +1562,115 @@
       ctx.restore();
     }
 
-    // Folhas duplas de pedra ancestral que deslizam para os lados ao abrir (sempre dentro do vão)
+    // 3. Folhas duplas monumentais índigo & dourado com insígnia da Fada e runas cristalinas
     const split = R(easeInOut(clampedOpen) * 24);
     const leafW = Math.max(2, 26 - split);
+    const runeCols = [
+      socketState.forest ? '#69f0ae' : INDIGO_LIGHT,
+      socketState.river ? '#40c4ff' : INDIGO_LIGHT,
+      socketState.caatinga ? '#ff9100' : INDIGO_LIGHT,
+      socketState.fairy ? '#e040fb' : INDIGO_LIGHT
+    ];
+
     for (const side of [-1, 1]) {
       const lx = side < 0 ? innerX : (innerX + innerW - leafW);
-      ctx.fillStyle = '#382d29';
-      ctx.fillRect(lx, innerY, leafW, innerH);
-      ctx.fillStyle = '#574740';
-      ctx.fillRect(lx + 1, innerY + 1, Math.max(1, leafW - 2), innerH - 2);
-      ctx.fillStyle = '#bfa36f';
-      ctx.fillRect(side < 0 ? lx + leafW - 2 : lx, innerY, 2, innerH);
+      clampFill(lx, innerY, leafW, innerH - 6, INDIGO_DARK);
+      if (leafW > 4) {
+        clampFill(lx + 1, innerY + 1, leafW - 2, innerH - 8, INDIGO_MID);
+      }
+      // Moldura interna em filigrana dourada
+      if (leafW > 6) {
+        clampFill(lx + 2, innerY + 2, leafW - 4, 1, GOLD_MID);
+        clampFill(lx + 2, innerY + innerH - 9, leafW - 4, 1, GOLD_MID);
+        clampFill(side < 0 ? lx + 2 : lx + leafW - 3, innerY + 2, 1, innerH - 10, GOLD_DARK);
+      }
+
+      // Asas da Fada/Borboleta em filigrana dourada no alto de cada folha (separam ao abrir!)
+      if (leafW >= 12) {
+        const seamX = side < 0 ? (lx + leafW - 2) : (lx + 1);
+        const wingDir = side;
+        for (let wy = 0; wy < 14; wy++) {
+          const span = wy < 4 ? wy + 3 : (wy < 9 ? 7 - (wy - 4) : (wy < 12 ? 4 : 2));
+          for (let wx = 1; wx <= span; wx++) {
+            const px = seamX + wingDir * wx;
+            const py = innerY + 8 + wy;
+            const isEdge = wx === span || wy === 0 || wy === 13;
+            const col = isEdge ? GOLD_HI : (socketState.fairy ? '#e040fb' : INDIGO_HI);
+            clampFill(px, py, 1, 1, col);
+          }
+        }
+        // Núcleo central da insígnia dividido na junção
+        clampFill(seamX, innerY + 11, 1, 8, socketState.fairy ? GOLD_CREAM : GOLD_MID);
+
+        // Medalhões rúnicos verticais abaixo da asa (acendem conforme os 4 encaixes!)
+        const runeCx = side < 0 ? lx + R(leafW * 0.45) : lx + R(leafW * 0.55);
+        const topRuneCol = side < 0 ? runeCols[0] : runeCols[1];
+        const botRuneCol = side < 0 ? runeCols[2] : runeCols[3];
+        const topLit = side < 0 ? socketState.forest : socketState.river;
+        const botLit = side < 0 ? socketState.caatinga : socketState.fairy;
+
+        for (const [ry, rCol, rLit] of [[innerY + 36, topRuneCol, topLit], [innerY + 62, botRuneCol, botLit]]) {
+          // Moldura losango dourada
+          clampFill(runeCx - 4, ry - 4, 9, 9, GOLD_DARK);
+          clampFill(runeCx - 3, ry - 3, 7, 7, GOLD_MID);
+          clampFill(runeCx - 2, ry - 2, 5, 5, INDIGO_DEEP);
+          clampFill(runeCx - 1, ry - 1, 3, 3, rLit ? rCol : INDIGO_DARK);
+          if (rLit) {
+            clampFill(runeCx, ry, 1, 1, '#ffffff');
+            clampFill(runeCx - 3, ry - 3, 1, 1, GOLD_CREAM);
+            // Linha energética rúnica vertical ligando ao arco
+            clampFill(runeCx, ry - 9, 1, 4, rCol);
+            clampFill(runeCx, ry + 6, 1, 4, rCol);
+          }
+        }
+      }
+
+      // Fenda central dourada entre as duas folhas
+      const seamCol = litCount >= 4 ? ((f12 & 1) ? GOLD_CREAM : GOLD_HI) : (litCount > 0 ? GOLD_HI : GOLD_MID);
+      clampFill(side < 0 ? lx + leafW - 2 : lx, innerY, 2, innerH - 6, seamCol);
     }
 
-    // Verga superior do Portão (desenhada acima das folhas, abrigando os 4 relicários)
-    ctx.fillStyle = '#4a3a31';
-    ctx.fillRect(lintelX, lintelY, lintelW, lintelH);
-    ctx.fillStyle = '#635045';
-    ctx.fillRect(lintelX, lintelY, lintelW, 1);
-    ctx.fillStyle = '#2c221e';
-    ctx.fillRect(lintelX, lintelY + lintelH - 1, lintelW, 1);
+    // 4. Verga superior em Arco Índigo e Dourado abrigando os 4 Relicários Primordiais
+    clampFill(lintelX, lintelY, lintelW, lintelH, INDIGO_DARK);
+    clampFill(lintelX + 2, lintelY, lintelW - 4, 1, GOLD_HI);
+    clampFill(lintelX + 1, lintelY + 1, lintelW - 2, 1, INDIGO_HI);
+    clampFill(lintelX, lintelY + lintelH - 2, lintelW, 1, GOLD_MID);
+    clampFill(lintelX, lintelY + lintelH - 1, lintelW, 1, GOLD_DARK);
 
-    // Único conjunto dos 4 Relicários Primordiais perfeitamente cravados na verga superior
-    const entries = Object.entries(SANCTUARY_DOOR_SOCKETS);
-    for (let i = 0; i < entries.length; i++) {
-      const [key, s] = entries[i];
+    // Crista central no topo da verga (estritamente dentro de frameY..frameY+frameH)
+    clampFill(gx - 2, frameY + 1, 5, 2, GOLD_HI);
+    clampFill(gx - 1, frameY + 1, 3, 1, GOLD_CREAM);
+
+    // 4 Encaixes das Gemas Primordiais cravados na verga superior
+    for (let i = 0; i < socketEntries.length; i++) {
+      const [key, s] = socketEntries[i];
       const rx = s.x;
       const ry = s.y;
-      const unlocked = customSockets ? Boolean(customSockets[key]) : (sealRatio >= s.threshold);
+      const unlocked = socketState[key];
 
-      ctx.fillStyle = '#241a17';
-      ctx.fillRect(rx - 4, ry - 4, 9, 9);
-      ctx.fillStyle = '#d9bf86';
-      ctx.fillRect(rx - 3, ry - 3, 7, 7);
-      P1(ctx, rx - 3, ry - 3, '#fff3c4');
+      // Engaste octogonal dourado
+      clampFill(rx - 4, ry - 4, 9, 9, INDIGO_DEEP);
+      clampFill(rx - 3, ry - 4, 7, 9, GOLD_DARK);
+      clampFill(rx - 4, ry - 3, 9, 7, GOLD_DARK);
+      clampFill(rx - 3, ry - 3, 7, 7, unlocked ? GOLD_HI : GOLD_MID);
+      clampFill(rx - 3, ry - 3, 1, 1, GOLD_CREAM);
 
       if (unlocked) {
-        ctx.fillStyle = s.dark;
-        ctx.fillRect(rx - 2, ry - 2, 5, 5);
-        ctx.fillStyle = s.col;
-        ctx.fillRect(rx - 2, ry - 2, 4, 4);
-        ctx.fillStyle = s.hi;
-        ctx.fillRect(rx - 2, ry - 2, 2, 2);
-        P1(ctx, rx - 1, ry - 1, '#ffffff');
-        if (((f12 + i) & 3) === 0) drawStar(ctx, rx, ry - 5, 2, '#ffffff', s.col);
+        clampFill(rx - 2, ry - 2, 5, 5, s.dark);
+        clampFill(rx - 2, ry - 2, 4, 4, s.col);
+        clampFill(rx - 2, ry - 2, 2, 2, s.hi);
+        clampFill(rx - 1, ry - 1, 1, 1, '#ffffff');
+        // Brilho cintilante estritamente contido dentro da moldura (y >= frameY)
+        if (((f12 + i) & 3) === 0) {
+          clampFill(rx, Math.max(frameY, ry - 4), 1, 1, '#ffffff');
+          clampFill(rx - 4, ry, 1, 1, s.hi);
+          clampFill(rx + 4, ry, 1, 1, s.hi);
+        }
       } else {
-        ctx.fillStyle = '#2b211d';
-        ctx.fillRect(rx - 2, ry - 2, 5, 5);
-        ctx.fillStyle = '#1a1310';
-        ctx.fillRect(rx - 2, ry - 2, 5, 1);
+        // Cavidade vazia com leve runa indicativa da cor aguardada
+        clampFill(rx - 2, ry - 2, 5, 5, INDIGO_DEEP);
+        clampFill(rx - 2, ry - 2, 5, 1, '#050814');
+        clampFill(rx, ry, 1, 1, s.dark);
       }
     }
   }
@@ -1267,106 +1678,399 @@
   // ============================================================================
   // 3. CENÁRIOS HI-BIT 640x360 PROCEDURAIS (CACHE LAZY POR BIOMA)
   // ============================================================================
-  const BIOME_PALETTES = {
-    forest: {
-      seed: 3102,
-      dark: {
-        sky: ['#1d2424', '#293332', '#394745', '#52635f'],
-        far: '#18211f', mid: '#121917', midHi: '#283632',
-        rock: ['#1a1715', '#292320', '#3d342f', '#52463f'],
-        moss: ['#233b22', '#31542f', '#447040', '#5a8f54'],
-        cA: '#3d7a47', cHi: '#a8e6b0', cLo: '#214728'
-      },
-      cinematic: {
-        sky: ['#07100c', '#0d1c15', '#142b20', '#1e3d2e'],
-        far: '#09140f', mid: '#060d0a', midHi: '#162e22',
-        rock: ['#0c0a09', '#171311', '#241e1b', '#332b27'],
-        moss: ['#132b16', '#1e4222', '#2c5e31', '#3f8045'],
-        cA: '#68c958', cHi: '#ffffff', cLo: '#275920'
-      },
-      lit: {
-        sky: ['#35634d', '#548c68', '#84ba86', '#cae6b5'],
-        far: '#2a523d', mid: '#1f3f2e', midHi: '#467856',
-        rock: ['#29201b', '#403129', '#59453a', '#755c4e'],
-        moss: ['#2f6e2b', '#4ca13f', '#7ac754', '#a8eb75'],
-        cA: '#68cf57', cHi: '#f2ffeb', cLo: '#2d6e26'
-      }
-    },
-    river: {
-      seed: 4203,
-      dark: {
-        sky: ['#1c2433', '#283447', '#384961', '#516782'],
-        far: '#18202e', mid: '#121824', midHi: '#28364d',
-        rock: ['#181b21', '#252a33', '#373e4a', '#4c5666'],
-        moss: ['#1e4247', '#2c5e63', '#3e7d82', '#569ea3'],
-        cA: '#3d8799', cHi: '#a8eef5', cLo: '#1f4c59'
-      },
-      cinematic: {
-        sky: ['#070e17', '#0d1929', '#14263d', '#1e3854'],
-        far: '#09121f', mid: '#050b14', midHi: '#172b45',
-        rock: ['#0a0c10', '#14181f', '#202630', '#2e3745'],
-        moss: ['#102b30', '#1a444a', '#266169', '#38838c'],
-        cA: '#57d1de', cHi: '#ffffff', cLo: '#215963'
-      },
-      lit: {
-        sky: ['#386c8a', '#5896b5', '#87c4de', '#ccf0fa'],
-        far: '#2d5873', mid: '#214459', midHi: '#497d99',
-        rock: ['#222830', '#343e4a', '#4b5869', '#67788c'],
-        moss: ['#286b5c', '#3ea188', '#68cfad', '#9ef0ce'],
-        cA: '#54d2e0', cHi: '#ebffff', cLo: '#256c78'
-      }
-    },
-    caatinga: {
-      seed: 5304,
-      dark: {
-        sky: ['#2b2220', '#3d302d', '#54433e', '#705a52'],
-        far: '#241c1a', mid: '#1a1412', midHi: '#382b27',
-        rock: ['#241a16', '#382822', '#4f3930', '#694d41'],
-        moss: ['#423d24', '#5c5432', '#786e42', '#948854'],
-        cA: '#9e5031', cHi: '#ffd7b8', cLo: '#542414'
-      },
-      cinematic: {
-        sky: ['#120a0c', '#1f1114', '#301a1d', '#452629'],
-        far: '#170d0e', mid: '#0d0708', midHi: '#2e1a1c',
-        rock: ['#120b09', '#211410', '#33201a', '#472d24'],
-        moss: ['#292414', '#3d361e', '#574d2b', '#736639'],
-        cA: '#e6783e', cHi: '#ffffff', cLo: '#662812'
-      },
-      lit: {
-        sky: ['#6e3d2c', '#a66238', '#d9964e', '#fae09e'],
-        far: '#593224', mid: '#45251a', midHi: '#854e35',
-        rock: ['#362017', '#543324', '#784a35', '#9c6449'],
-        moss: ['#3b6e28', '#59993b', '#82c255', '#b4e67a'],
-        cA: '#f0803c', cHi: '#fff8db', cLo: '#823415'
-      }
-    },
-    sanctuary: {
-      seed: 6405,
-      dark: {
-        sky: ['#1a2133', '#25314a', '#354666', '#4d6487'],
-        far: '#161d2e', mid: '#101521', midHi: '#273552',
-        rock: ['#1c1719', '#2b2326', '#403438', '#59494f'],
-        moss: ['#244a3d', '#356b59', '#4b917a', '#6bc2a6'],
-        cA: '#5eb8cf', cHi: '#e6fcff', cLo: '#2b5d6e'
-      },
-      cinematic: {
-        sky: ['#090c17', '#101629', '#18223d', '#243357'],
-        far: '#0c1020', mid: '#070a14', midHi: '#1c2845',
-        rock: ['#0d0b0c', '#171316', '#241e22', '#362d33'],
-        moss: ['#142b24', '#1f4237', '#2e6151', '#428772'],
-        cA: '#6ad8eb', cHi: '#ffffff', cLo: '#296373'
-      },
-      lit: {
-        sky: ['#395b80', '#5884ab', '#84b4d4', '#caebfa'],
-        far: '#2c4969', mid: '#20364f', midHi: '#496e94',
-        rock: ['#261f22', '#3b3136', '#54464d', '#736069'],
-        moss: ['#2e6e49', '#479e68', '#6ec98c', '#a1f0b8'],
-        cA: '#70deed', cHi: '#ffffff', cLo: '#327282'
-      }
-    }
-  };
+  const BIOME_PALETTES = WORLD_SPRITES.BIOME_PALETTES || {};
 
   const BIOME_BG_CACHE = {};
+
+  function paintBackgroundSkyBands(put, skyBands, maxSkyY = 290) {
+    for (let y = 0; y < HH; y++) {
+      const t = clamp(y / maxSkyY, 0, 0.999) * 3;
+      const b0 = Math.floor(t);
+      const frac = t - b0;
+      for (let x = 0; x < HW; x++) {
+        let b = b0;
+        if (b < 3 && bay(x, y) / 16 < frac) b++;
+        put(x, y, skyBands[b]);
+      }
+    }
+  }
+
+  function renderForestBg(put, P, mode, rnd) {
+    paintBackgroundSkyBands(put, P.sky, 285);
+
+    // 1. Raios diagonais suaves de dossel luminoso (baixo ruído atrás das gemas)
+    for (const [rayX, rayW] of [[170, 26], [340, 34], [486, 24]]) {
+      for (let y = 20; y < 284; y++) {
+        const cx = rayX + Math.round((y - 20) * 0.22);
+        for (let dx = -rayW; dx <= rayW; dx++) {
+          const edge = 1 - Math.abs(dx) / rayW;
+          if (edge > 0.25 && bay(cx + dx, y) / 16 < edge * (mode === 'lit' ? 0.34 : 0.18)) {
+            put(cx + dx, y, P.sky[3]);
+          }
+        }
+      }
+    }
+
+    // 2. Troncos gigantes com raízes sapopemas alargadas na base
+    for (const [cx, hw] of [[68, 26], [202, 22], [434, 24], [556, 28]]) {
+      for (let y = 26; y < 286; y++) {
+        const rootFlare = y > 224 ? Math.round(Math.pow((y - 224) / 62, 1.5) * 26) : 0;
+        const sway = Math.round(Math.sin(y * 0.03 + cx) * 2);
+        const curHW = hw + rootFlare;
+        for (let dx = -curHW; dx <= curHW; dx++) {
+          const px = cx + dx + sway;
+          const mistFade = (y - 228) / 58;
+          if (mistFade > 0 && y < 268 && bay(px, y) / 16 < mistFade * 0.45) continue;
+          const isLitEdge = dx < -curHW * 0.38 && ((px + y) & 1) === 0;
+          put(px, y, isLitEdge ? P.midHi : P.far);
+        }
+      }
+    }
+
+    // 3. Troncos médios enquadrando as bordas laterais + casca vertical
+    for (const [cx, hw] of [[18, 22], [622, 22]]) {
+      for (let y = 0; y < 292; y++) {
+        const flare = y > 236 ? Math.round((y - 236) * 0.35) : 0;
+        for (let dx = -(hw + flare); dx <= hw + flare; dx++) {
+          const px = cx + dx;
+          const grain = Math.abs((dx * 3 + Math.round(Math.sin(y * 0.09) * 2)) % 9);
+          const col = grain < 2 ? P.bark[0] : (dx < 0 && grain > 5 ? P.bark[2] : P.bark[1]);
+          put(px, y, col);
+        }
+      }
+    }
+
+    // 4. Dossel frondoso superior e cipós pendentes principalmente nas laterais
+    for (let x = 0; x < HW; x++) {
+      const sideArch = (x < 118 || x > 522) ? 26 : 0;
+      const archH = Math.round(24 + sideArch + Math.sin(x * 0.035) * 6 + Math.cos(x * 0.09) * 3);
+      for (let y = 0; y < archH; y++) {
+        const d = (archH - y) / Math.max(1, archH);
+        const leafBunch = ((Math.floor(x / 10) + Math.floor(y / 6)) & 1) === 0;
+        let col = P.canopy[1];
+        if (d < 0.22) col = leafBunch ? P.canopy[3] : P.canopy[2];
+        else if (d < 0.55) col = P.canopy[2];
+        else if (d > 0.85) col = P.canopy[0];
+        put(x, y, col);
+      }
+      if ((x < 134 || x > 506) && (x % 13) < 2) {
+        const vLen = 10 + ((x * 7) % 24);
+        for (let vy = 0; vy < vLen; vy++) {
+          const swayX = x + Math.round(Math.sin(vy * 0.25) * 2);
+          put(swayX, archH + vy, vy < vLen - 4 ? P.vine[1] : P.vine[2]);
+          if (vy % 6 === 2) put(swayX + ((vy & 1) ? 1 : -1), archH + vy, P.moss[3]);
+        }
+      }
+    }
+
+    // 5. Solo florestal orgânico (terra/húmus + raízes entrelaçadas, SEM tijolos de pedra!)
+    for (let y = 284; y < HH; y++) {
+      const depth = (y - 284) / (HH - 284);
+      for (let x = 0; x < HW; x++) {
+        const wave = Math.sin(x * 0.035) * 4 + Math.cos(x * 0.09) * 2;
+        const d = clamp(depth + wave * 0.025, 0, 1);
+        let col = P.soil[2];
+        if (d > 0.78) col = P.soil[0];
+        else if (d > 0.42) col = bay(x, y) < 8 ? P.soil[1] : P.soil[2];
+        else col = bay(x, y) < 6 ? P.soil[3] : P.soil[2];
+        put(x, y, col);
+      }
+    }
+    // Raízes entrelaçadas atravessando o solo florestal
+    for (const [phase, amp, baseY, thick] of [[0, 10, 306, 4], [2.1, 12, 326, 5], [4.3, 8, 342, 3]]) {
+      for (let x = 0; x < HW; x++) {
+        const ry = Math.round(baseY + Math.sin(x * 0.022 + phase) * amp + Math.cos(x * 0.051) * 3);
+        for (let dy = -thick; dy <= thick; dy++) {
+          const col = dy <= -thick + 1 ? P.root[2] : (dy >= thick - 1 ? P.root[0] : P.root[1]);
+          put(x, ry + dy, col);
+        }
+      }
+    }
+    // Tapete de musgo denso, samambaias e pequenas flores no topo (y = 277..295)
+    for (let x = 0; x < HW; x++) {
+      const topY = 280 - Math.round(Math.sin(x * 0.11) * 2.5 + ((x * 5) % 3));
+      const botY = 290 + Math.round(Math.cos(x * 0.08) * 3);
+      for (let y = topY; y <= botY; y++) {
+        const t = (y - topY) / Math.max(1, botY - topY);
+        const col = t < 0.25 ? (((x + y) & 1) ? P.moss[3] : P.moss[2]) : (t < 0.65 ? P.moss[2] : (t < 0.88 ? P.moss[1] : P.moss[0]));
+        put(x, y, col);
+      }
+      if (mode === 'lit' && x > 40 && x < HW - 40 && (x % 37 === 0)) {
+        put(x, topY - 1, P.bloom);
+        put(x + 1, topY - 1, '#ffffff');
+      }
+    }
+    void rnd;
+  }
+
+  function renderRiverBg(put, P, mode, rnd) {
+    paintBackgroundSkyBands(put, P.sky, 278);
+
+    // 1. Encostas / margens distantes ao longo dos flancos (centro aberto e limpo)
+    for (const [cx, hw, topY] of [[64, 58, 72], [178, 36, 128], [462, 38, 124], [574, 62, 68]]) {
+      for (let y = topY; y < 284; y++) {
+        const stepW = hw + Math.round((y - topY) * 0.14);
+        for (let dx = -stepW; dx <= stepW; dx++) {
+          const px = cx + dx;
+          const mistFade = (y - 220) / 64;
+          if (mistFade > 0 && bay(px, y) / 16 < mistFade * 0.55) continue;
+          put(px, y, (dx < -stepW * 0.3 && ((px + y) & 1) === 0) ? P.midHi : P.far);
+        }
+      }
+    }
+
+    // 2. Duas cachoeiras laterais (fora do miolo das gemas/frações)
+    for (const [fx, fw] of [[96, 18], [538, 20]]) {
+      for (let y = 76; y < 280; y++) {
+        for (let dx = -fw; dx <= fw; dx++) {
+          const edge = Math.abs(dx) / fw;
+          if (edge < 0.9 || bay(fx + dx, y) < 10) {
+            const streak = ((dx * 2 + Math.floor(y / 6)) % 5) === 0;
+            put(fx + dx, y, streak ? P.fallHi : P.fallCol);
+          }
+        }
+      }
+      // Espuma na base da queda
+      for (let dy = 0; dy < 12; dy++) {
+        for (let dx = -fw - 8; dx <= fw + 8; dx++) {
+          if (bay(fx + dx, 274 + dy) < 9) put(fx + dx, 274 + dy, P.fallHi);
+        }
+      }
+    }
+
+    // 3. Vegetação ribeirinha nas bordas externas (taboas e folhas nas extremidades)
+    for (const [rx, count] of [[18, 5], [588, 5]]) {
+      for (let i = 0; i < count; i++) {
+        const bx = rx + i * 7;
+        const h = 34 + (i % 3) * 14;
+        for (let dy = 0; dy < h; dy++) {
+          put(bx + Math.round(Math.sin(dy * 0.12) * 2), 282 - dy, dy > h - 10 ? P.reed[2] : P.reed[1]);
+        }
+        if (i % 2 === 0) {
+          for (let cy = 0; cy < 7; cy++) {
+            put(bx - 1, 282 - h + 6 + cy, P.reed[0]);
+            put(bx, 282 - h + 6 + cy, P.reed[0]);
+          }
+        }
+      }
+    }
+
+    // 4. Margem úmida + pedras de rio polidas/arredondadas (y = 278..304)
+    for (let y = 278; y < 306; y++) {
+      for (let x = 0; x < HW; x++) {
+        const bankRim = 282 + Math.round(Math.sin(x * 0.06) * 2);
+        if (y < bankRim) continue;
+        const t = (y - bankRim) / 22;
+        put(x, y, t < 0.28 ? P.moss[2] : (t < 0.62 ? P.bank[2] : P.bank[1]));
+      }
+    }
+    // Seixos e pedras de rio ovais polidas ao longo da margem
+    for (let sx = 12; sx < HW - 12; sx += 26) {
+      const rx = 10 + ((sx * 7) % 8);
+      const ry = 5 + ((sx * 3) % 3);
+      const cy = 287 + ((sx >> 3) % 5);
+      for (let py = -ry; py <= ry; py++) {
+        for (let px = -rx; px <= rx; px++) {
+          const d = (px * px) / (rx * rx) + (py * py) / (ry * ry);
+          if (d > 1) continue;
+          let col = P.pebble[2];
+          if (d > 0.78) col = P.pebble[0];
+          else if (px < -rx * 0.25 && py < -ry * 0.2) col = P.pebble[3];
+          else if (px > rx * 0.25 || py > ry * 0.3) col = P.pebble[1];
+          put(sx + px, cy + py, col);
+        }
+      }
+    }
+
+    // 5. Espelho d'água e leito do rio (y = 302..360) com pedras submersas e reflexos
+    for (let y = 302; y < HH; y++) {
+      const band = clamp((y - 302) / (HH - 302), 0, 0.999) * 3;
+      const b0 = Math.floor(band);
+      const frac = band - b0;
+      for (let x = 0; x < HW; x++) {
+        let b = b0;
+        if (b < 3 && bay(x, y) / 16 < frac) b++;
+        put(x, y, P.water[3 - b]);
+      }
+    }
+    // Borda de espuma/linha d'água onde a margem encontra o rio
+    for (let x = 0; x < HW; x++) {
+      const wy = 302 + Math.round(Math.sin(x * 0.08) * 1.5);
+      put(x, wy, (x % 7 < 4) ? P.fallHi : P.water[3]);
+    }
+    void rnd;
+  }
+
+  function renderCaatingaBg(put, P, mode, rnd) {
+    paintBackgroundSkyBands(put, P.sky, 276);
+
+    // 1. Sol dourado sertanejo no quadrante superior direito (x = 524, y = 70)
+    const sunX = 524, sunY = 70;
+    for (let dy = -34; dy <= 34; dy++) {
+      for (let dx = -34; dx <= 34; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d <= 15) put(sunX + dx, sunY + dy, P.sunCore);
+        else if (d <= 32 && bay(sunX + dx, sunY + dy) / 16 < (1 - (d - 15) / 17) * 0.72) {
+          put(sunX + dx, sunY + dy, P.sunHalo);
+        }
+      }
+    }
+
+    // 2. Chapadas e serras sertanejas de topo plano ao fundo
+    const mesas = [
+      [82, 74, 166], [234, 62, 188], [416, 68, 178], [558, 72, 162]
+    ];
+    for (const [cx, topHW, topY] of mesas) {
+      for (let y = topY; y < 284; y++) {
+        const slope = Math.round((y - topY) * 0.36);
+        const hw = topHW + slope;
+        for (let dx = -hw; dx <= hw; dx++) {
+          const px = cx + dx;
+          const mistFade = (y - 236) / 48;
+          if (mistFade > 0 && bay(px, y) / 16 < mistFade * 0.45) continue;
+          const strata = ((y - topY) % 16) < 2;
+          put(px, y, strata ? P.mid : (dx < -hw * 0.25 ? P.midHi : P.far));
+        }
+      }
+    }
+
+    // 3. Lajedos sertanejos nas extremidades + Mandacarus estilizados em pixel art
+    for (const [lx, lw, lh] of [[24, 34, 46], [612, 36, 52]]) {
+      for (let dy = 0; dy < lh; dy++) {
+        const hw = Math.round(lw * (1 - (dy / lh) * 0.42));
+        for (let dx = -hw; dx <= hw; dx++) {
+          const strata = (dy % 10) < 2;
+          put(lx + dx, 284 - dy, strata ? P.rock[0] : (dx < -hw * 0.2 ? P.rock[3] : P.rock[1]));
+        }
+      }
+    }
+    for (const [mx, my, mh] of [[68, 284, 64], [122, 284, 46], [504, 284, 56], [576, 284, 68]]) {
+      for (let dy = 0; dy < mh; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
+          const rib = Math.abs(dx) === 2;
+          put(mx + dx, my - dy, dx < -1 ? P.cactus[2] : (rib ? P.cactus[0] : P.cactus[1]));
+        }
+      }
+      for (const side of [-1, 1]) {
+        const armY = side < 0 ? 22 : 16;
+        for (let ay = armY; ay < armY + 20; ay++) {
+          for (let dx = 0; dx < 12; dx++) {
+            if (ay < armY + 6 || dx >= 7) {
+              put(mx + side * (5 + dx), my - ay, dx === 8 ? P.cactus[2] : P.cactus[1]);
+            }
+          }
+        }
+        if (mode === 'lit') {
+          put(mx + side * 14, my - (armY + 21), '#ffffff');
+          put(mx + side * 15, my - (armY + 21), P.flower);
+        }
+      }
+      if (mode === 'lit') {
+        put(mx, my - mh - 1, '#ffffff');
+        put(mx - 1, my - mh, P.flower);
+      }
+    }
+
+    // 4. Solo árido rachado em ocre/terracota (células orgânicas de barro seco — SEM tijolos!)
+    const crackSeeds = [];
+    for (let gy = 0; gy < 4; gy++) {
+      for (let gx = 0; gx < 18; gx++) {
+        crackSeeds.push([
+          gx * 36 + 8 + Math.floor(rnd() * 20),
+          286 + gy * 20 + Math.floor(rnd() * 14)
+        ]);
+      }
+    }
+    for (let y = 284; y < HH; y++) {
+      const depth = (y - 284) / (HH - 284);
+      const gyCenter = Math.floor((y - 284) / 20);
+      for (let x = 0; x < HW; x++) {
+        const gxCenter = Math.floor(x / 36);
+        let d1 = 1e9, d2 = 1e9;
+        for (let sy = Math.max(0, gyCenter - 1); sy <= Math.min(3, gyCenter + 1); sy++) {
+          for (let sx = Math.max(0, gxCenter - 1); sx <= Math.min(17, gxCenter + 1); sx++) {
+            const [px, py] = crackSeeds[sy * 18 + sx];
+            const dist = Math.hypot(x - px, y - py);
+            if (dist < d1) { d2 = d1; d1 = dist; }
+            else if (dist < d2) { d2 = dist; }
+          }
+        }
+        const isCrack = (d2 - d1) < 1.5;
+        let col = P.soil[2];
+        if (isCrack || y > 350) col = P.crack;
+        else if (depth < 0.28) col = bay(x, y) < 8 ? P.soil[3] : P.soil[2];
+        else if (depth > 0.65) col = P.soil[1];
+        put(x, y, col);
+      }
+    }
+    // Borda superior do solo árido + moitas baixas da Caatinga
+    for (let x = 0; x < HW; x++) {
+      const edgeY = 284 + Math.round(Math.sin(x * 0.07) * 1.5);
+      put(x, edgeY, P.soil[3]);
+      put(x, edgeY + 1, P.soil[2]);
+      if (x % 44 === 12) {
+        for (let bx = -5; bx <= 5; bx++) {
+          put(x + bx, edgeY - Math.max(0, 3 - Math.abs(bx)), P.moss[mode === 'lit' ? 2 : 1]);
+        }
+        if (mode === 'lit') put(x, edgeY - 4, P.flower);
+      }
+    }
+  }
+
+  function renderSanctuaryBg(put, P, mode, rnd) {
+    paintBackgroundSkyBands(put, P.sky, 290);
+    for (const [cx, hw, maxH] of [[56, 36, 290], [156, 46, 286], [282, 50, 292], [418, 46, 288], [542, 38, 290]]) {
+      for (let y = 22; y < maxH; y++) {
+        const curHW = hw + Math.round(Math.sin(y * 0.04) * 3);
+        for (let x = cx - curHW; x <= cx + curHW; x++) {
+          const mistFade = (y - 212) / 78;
+          if (mistFade > 0 && bay(x, y) / 16 < mistFade) continue;
+          put(x, y, P.far);
+        }
+      }
+    }
+    for (const [cx, hw, maxH] of [[26, 28, 298], [104, 24, 294], [608, 34, 302]]) {
+      for (let y = 16; y < maxH; y++) {
+        for (let dx = -hw; dx <= hw; dx++) {
+          const px = cx + dx;
+          const mistFade = (y - 236) / 66;
+          if (mistFade > 0 && bay(px, y) / 16 < mistFade) continue;
+          put(px, y, (dx < -hw * 0.35 && ((px + y) & 1) === 0) ? P.midHi : P.mid);
+        }
+      }
+    }
+    for (let x = 0; x < HW; x++) {
+      const archH = Math.round(30 + Math.sin(x * 0.028) * 7 + (x < 84 || x > 556 ? 18 : 0));
+      for (let y = 0; y < archH; y++) {
+        const d = (archH - y) / archH;
+        put(x, y, d < 0.22 ? P.rock[0] : (d < 0.55 ? P.rock[1] : P.rock[2]));
+      }
+    }
+    for (let y = 284; y < HH; y++) {
+      for (let x = 0; x < HW; x++) {
+        const fx = ((x + Math.sin(y * 0.06) * 4) % 44 + 44) % 44;
+        const fy = (y - 284) % 24;
+        const seam = fx < 2 || fy < 2;
+        let col = P.rock[1];
+        if (seam || y > 348) col = P.rock[0];
+        else if (fx + fy < 22) col = ((x + y) & 1) === 0 ? P.rock[3] : P.rock[2];
+        put(x, y, col);
+      }
+    }
+    for (const [cx, cy, ch] of [[16, 284, 16], [626, 284, 16]]) {
+      for (let dy = 0; dy < ch; dy++) {
+        const hw = Math.max(1, Math.round((1 - dy / ch) * 6));
+        for (let dx = -hw; dx <= hw; dx++) {
+          put(cx + dx, cy - dy, dx < 0 ? P.cHi : (dx === 0 ? P.cA : P.cLo));
+        }
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      const sx = Math.floor(rnd() * HW);
+      const sy = i < 5 ? (42 + Math.floor(rnd() * 24)) : (252 + Math.floor(rnd() * 26));
+      if (mode !== 'dark') put(sx, sy, P.cA);
+    }
+  }
 
   function buildBiomeBackgroundMode(biomeKey, mode) {
     const cfg = BIOME_PALETTES[biomeKey] || BIOME_PALETTES.forest;
@@ -1380,160 +2084,39 @@
       buf[y * HW + x] = c32(h);
     };
 
-    // 1. Céu / Atmosfera em bandas com dithering Bayer 4x4
-    for (let y = 0; y < HH; y++) {
-      const t = clamp(y / 290, 0, 0.999) * 3;
-      const b0 = Math.floor(t);
-      const frac = t - b0;
-      for (let x = 0; x < HW; x++) {
-        let b = b0;
-        if (b < 3 && bay(x, y) / 16 < frac) b++;
-        put(x, y, P.sky[b]);
-      }
-    }
-
-    // 2. Silhuetas distantes em paralaxe (troncos gigantes na Floresta, quedas no Rio, chapadas na Caatinga)
-    const pillars = [
-      [56, 36, 290], [156, 46, 286], [282, 50, 292], [418, 46, 288], [542, 38, 290]
-    ];
-    for (const [cx, hw, maxH] of pillars) {
-      const startY = biomeKey === 'caatinga' ? 88 : 22;
-      for (let y = startY; y < maxH; y++) {
-        const wobble = biomeKey === 'caatinga' ? Math.round((y - startY) * 0.08) : Math.round(Math.sin(y * 0.06 + cx) * 4);
-        const curHW = hw + (biomeKey === 'caatinga' ? wobble : Math.round(Math.sin(y * 0.04) * 3));
-        for (let x = cx - curHW; x <= cx + curHW; x++) {
-          const mistFade = (y - 212) / 78;
-          if (mistFade > 0 && bay(x, y) / 16 < mistFade) continue;
-          put(x, y, P.far);
-        }
-      }
-    }
-
-    // Cachoeiras luminosas ao fundo no bioma do Rio quando restaurado
-    if (biomeKey === 'river') {
-      const fallCol = mode === 'lit' ? '#ccf5fc' : (mode === 'cinematic' ? '#296373' : '#3d5066');
-      const fallHi = mode === 'lit' ? '#ffffff' : '#6bd4db';
-      for (const [fx, fw] of [[112, 18], [348, 24]]) {
-        for (let y = 34; y < 278; y++) {
-          for (let dx = -fw; dx <= fw; dx++) {
-            if (bay(fx + dx, y) < 11) {
-              put(fx + dx, y, ((dx + y) % 5 === 0) ? fallHi : fallCol);
-            }
-          }
-        }
-      }
-    }
-
-    // 3. Camada média esculpida + mandacarus na Caatinga
-    const midCols = [[26, 28, 298], [104, 24, 294], [488, 30, 298], [608, 34, 302]];
-    for (const [cx, hw, maxH] of midCols) {
-      const topY = biomeKey === 'caatinga' ? 118 : 16;
-      for (let y = topY; y < maxH; y++) {
-        for (let dx = -hw; dx <= hw; dx++) {
-          const px = cx + dx;
-          const mistFade = (y - 236) / 66;
-          if (mistFade > 0 && bay(px, y) / 16 < mistFade) continue;
-          const isLit = dx < -hw * 0.35 && ((px + y) & 1) === 0;
-          put(px, y, isLit ? P.midHi : P.mid);
-        }
-      }
-    }
-
-    if (biomeKey === 'caatinga') {
-      const cactCol = mode === 'lit' ? '#4f8f38' : '#3b3828';
-      const cactHi = mode === 'lit' ? '#8ed46a' : '#57523a';
-      for (const [mx, my, mh] of [[86, 280, 62], [452, 280, 70], [568, 280, 54]]) {
-        for (let dy = 0; dy < mh; dy++) {
-          for (let dx = -5; dx <= 5; dx++) {
-            put(mx + dx, my - dy, dx < -1 ? cactHi : cactCol);
-          }
-        }
-        for (const side of [-1, 1]) {
-          for (let ay = 18; ay < 38; ay++) {
-            for (let dx = 0; dx < 12; dx++) {
-              if (ay < 24 || dx >= 7) put(mx + side * (5 + dx), my - ay, cactCol);
-            }
-          }
-          if (mode === 'lit') {
-            put(mx + side * 14, my - 39, '#ffffff');
-            put(mx + side * 15, my - 39, '#ffb35c');
-          }
-        }
-      }
-    }
-
-    // 4. Moldura superior (copa de folhas na Floresta, arco mineral nos demais)
-    for (let x = 0; x < HW; x++) {
-      const archH = Math.round(34 + Math.sin(x * 0.028) * 8 + (x < 84 || x > 556 ? 20 : 0));
-      for (let y = 0; y < archH; y++) {
-        const cSet = biomeKey === 'forest' ? P.moss : P.rock;
-        const d = (archH - y) / archH;
-        put(x, y, d < 0.22 ? cSet[0] : (d < 0.55 ? cSet[1] : cSet[2]));
-      }
-      if (biomeKey === 'forest' && (x % 9) < 3) {
-        const vLen = 6 + ((x * 5) % 14);
-        for (let vy = 0; vy < vLen; vy++) put(x, archH + vy, vy < vLen - 3 ? P.moss[1] : P.moss[3]);
-      }
-    }
-
-    // 5. Plataforma de Pedra Esculpida + Cobertura Orgânica e Cristais Ambientais (y = 284..360)
-    for (let y = 284; y < HH; y++) {
-      for (let x = 0; x < HW; x++) {
-        const fx = ((x + Math.sin(y * 0.08) * 6) % 34 + 34) % 34;
-        const fy = (y - 284) % 22;
-        const seam = fx < 2 || fy < 2;
-        let col = P.rock[1];
-        if (seam || y > 346) col = P.rock[0];
-        else if (fx + fy < 18) col = ((x + y) & 1) === 0 ? P.rock[3] : P.rock[2];
-        else if (fx + fy < 34) col = P.rock[2];
-        put(x, y, col);
-      }
-    }
-
-    for (let x = 0; x < HW; x++) {
-      const mH = 4 + Math.round((Math.sin(x * 0.09) + 1) * 2.5);
-      for (let dy = -3; dy < mH; dy++) {
-        const py = 284 + dy;
-        const col = dy < -1 ? P.moss[3] : (dy < 1 ? P.moss[2] : (dy < 3 ? P.moss[1] : P.moss[0]));
-        put(x, py, col);
-      }
-    }
-
-    // Afloramentos cristalinos acesos do ambiente (iluminação da Parte 1 do musical!)
-    const ambientClusters = biomeKey === 'sanctuary'
-      ? [[16, 284, 16], [626, 284, 16]]
-      : [[38, 282, 22], [62, 284, 15], [586, 282, 20], [608, 284, 14]];
-    for (const [cx, cy, ch] of ambientClusters) {
-      for (let dy = 0; dy < ch; dy++) {
-        const hw = Math.max(1, Math.round((1 - dy / ch) * 6));
-        for (let dx = -hw; dx <= hw; dx++) {
-          put(cx + dx, cy - dy, dx < 0 ? P.cHi : (dx === 0 ? P.cA : P.cLo));
-        }
-      }
-    }
-
-    // Poeira luminosa sutil no modo lit/cinematic
-    for (let i = 0; i < 40; i++) {
-      const sx = Math.floor(rnd() * HW);
-      const sy = 44 + Math.floor(rnd() * 210);
-      if (mode !== 'dark') put(sx, sy, P.cHi);
-    }
+    if (biomeKey === 'forest') renderForestBg(put, P, mode, rnd);
+    else if (biomeKey === 'river') renderRiverBg(put, P, mode, rnd);
+    else if (biomeKey === 'caatinga') renderCaatingaBg(put, P, mode, rnd);
+    else renderSanctuaryBg(put, P, mode, rnd);
 
     return buf;
   }
 
   function getBiomeBgSet(biomeKey) {
-    if (!BIOME_BG_CACHE[biomeKey]) {
-      const compositeImage = new ImageData(HW, HH);
-      BIOME_BG_CACHE[biomeKey] = {
-        dark: buildBiomeBackgroundMode(biomeKey, 'dark'),
-        cinematic: buildBiomeBackgroundMode(biomeKey, 'cinematic'),
-        lit: buildBiomeBackgroundMode(biomeKey, 'lit'),
-        image: compositeImage,
-        u32: new Uint32Array(compositeImage.data.buffer)
+    const key = BIOME_PALETTES[biomeKey] ? biomeKey : 'forest';
+    if (!BIOME_BG_CACHE[key]) {
+      BIOME_BG_CACHE[key] = {
+        biomeKey: key,
+        buffers: {},
+        canvases: new Map()
       };
     }
-    return BIOME_BG_CACHE[biomeKey];
+    return BIOME_BG_CACHE[key];
+  }
+
+  function getBiomeBgCanvas(bgSet, mode, highContrast = false) {
+    const cacheKey = `${mode}|hc:${highContrast ? 1 : 0}`;
+    let cv = bgSet.canvases.get(cacheKey);
+    if (!cv) {
+      if (!bgSet.buffers[mode]) {
+        bgSet.buffers[mode] = buildBiomeBackgroundMode(bgSet.biomeKey, mode);
+      }
+      cv = typeof bakeBufferToCanvas === 'function'
+        ? bakeBufferToCanvas(bgSet.buffers[mode], HW, HH, highContrast, 0.52)
+        : mk(HW, HH)[0];
+      bgSet.canvases.set(cacheKey, cv);
+    }
+    return cv;
   }
 
   // ============================================================================
@@ -1683,20 +2266,25 @@
   // ============================================================================
   // 5. DADOS COMPLETOS DOS MUNDOS 2, 3, 4 E PORTÃO FINAL (NÓS 6..21)
   // ============================================================================
+  const WORLD_META = (key) => (E.getWorldMeta ? E.getWorldMeta(key) : null);
+
   const WORLD_SPECS = {
     forest: {
       key: 'forest',
       worldIndex: 2,
-      hudLabel: 'Floresta',
+      worldName: WORLD_META('forest')?.name || 'Floresta',
+      worldTitle: WORLD_META('forest')?.title || 'Mundo 2 — Floresta',
+      worldSubtitle: WORLD_META('forest')?.subtitle || 'O coração da terra',
+      hudLabel: WORLD_META('forest')?.hudLabel || 'Floresta',
       guardianKey: 'araci',
       guardianName: 'Araci',
       guardianPortrait: 'portrait_araci',
       socketKey: 'forest',
       nextBiome: 'river',
       nextWorldButton: 'Ir ao Rio >',
-      worldClearedTitle: 'Mundo 2 Restaurado!',
-      worldClearedLine1: 'Araci despertou a Esmeralda da Floresta!',
-      worldClearedLine2: 'Rumo ao Rio das Águas Claras!',
+      worldClearedTitle: 'Floresta Restaurada!',
+      worldClearedLine1: 'Araci despertou a Esmeralda Primordial!',
+      worldClearedLine2: 'Rumo ao Rio!',
       phaseClearedLine: 'As raízes da Floresta abriram passagem!',
       nodeSyncByLevel: {
         1: { ids: [6], next: 7 },
@@ -1904,16 +2492,19 @@
     river: {
       key: 'river',
       worldIndex: 3,
-      hudLabel: 'Rio',
+      worldName: WORLD_META('river')?.name || 'Rio',
+      worldTitle: WORLD_META('river')?.title || 'Mundo 3 — Rio',
+      worldSubtitle: WORLD_META('river')?.subtitle || 'O canto das nascentes',
+      hudLabel: WORLD_META('river')?.hudLabel || 'Rio',
       guardianKey: 'irece',
       guardianName: 'Irecê',
       guardianPortrait: 'portrait_irece',
       socketKey: 'river',
       nextBiome: 'caatinga',
       nextWorldButton: 'Ir à Caatinga >',
-      worldClearedTitle: 'Mundo 3 Restaurado!',
-      worldClearedLine1: 'Irecê despertou a Turmalina do Rio!',
-      worldClearedLine2: 'Rumo ao Mundo da Caatinga!',
+      worldClearedTitle: 'Rio Restaurado!',
+      worldClearedLine1: 'Irecê despertou a Turmalina Paraíba Primordial!',
+      worldClearedLine2: 'Rumo à Caatinga!',
       phaseClearedLine: 'As águas claras abriram caminho!',
       nodeSyncByLevel: {
         1: { ids: [11], next: 12 },
@@ -1971,6 +2562,7 @@
       },
       tutorialsByLevel: {
         1: 'RIVER_FRACTION_PLATFORM',
+        2: 'RIVER_AQUA',
         5: 'RIVER_MELODY_SIMON'
       },
       musicalCaptions: [
@@ -2013,10 +2605,10 @@
             ]
           },
           {
-            fractionPlatform: { x: 154, y: 96, resultType: 'aqua', resultValue: 1 },
+            fractionPlatform: { x: 154, y: 96, resultType: 'aqua', resultValue: 1, targetNum: 1, targetDen: 2 },
             pieces: [
-              { id: 'ri2_2_top', type: 'aqua', value: 3, shadow: false, inFraction: 'top' },
-              { id: 'ri2_2_bot', type: 'aqua', value: 1, shadow: false, inFraction: 'bottom' },
+              { id: 'ri2_2_top', type: 'aqua', value: 2, shadow: false, inFraction: 'top' },
+              { id: 'ri2_2_bot', type: 'aqua', value: 2, shadow: false, inFraction: 'bottom' },
               { id: 'ri2_2_free', type: 'aqua', value: 2, shadow: false, x: 74, y: 96 },
               { id: 'ri2_2_s', type: 'aqua', value: 1, shadow: true, x: 236, y: 96 }
             ]
@@ -2099,17 +2691,20 @@
     caatinga: {
       key: 'caatinga',
       worldIndex: 4,
-      hudLabel: 'Caatinga',
+      worldName: WORLD_META('caatinga')?.name || 'Caatinga',
+      worldTitle: WORLD_META('caatinga')?.title || 'Mundo 4 — Caatinga',
+      worldSubtitle: WORLD_META('caatinga')?.subtitle || 'O florescer do sertão',
+      hudLabel: WORLD_META('caatinga')?.hudLabel || 'Caatinga',
       guardianKey: 'jurema',
       guardianName: 'Jurema',
       guardianPortrait: 'portrait_jurema',
       socketKey: 'caatinga',
       nextBiome: 'kingdom',
-      nextWorldButton: 'Ir ao Santuário >',
-      worldClearedTitle: 'Mundo 4 Restaurado!',
-      worldClearedLine1: 'Jurema acendeu a Opala da Caatinga!',
-      worldClearedLine2: 'As 4 Gemas estão prontas para o Portão!',
-      phaseClearedLine: 'A geometria solar abriu passagem no sertão!',
+      nextWorldButton: 'Ir à Porta Ancestral >',
+      worldClearedTitle: 'Caatinga Restaurada!',
+      worldClearedLine1: 'Jurema acendeu a Opala de Fogo Primordial!',
+      worldClearedLine2: 'As 4 Gemas abrem a Porta Ancestral!',
+      phaseClearedLine: 'As formas de luz abriram caminho no sertão!',
       nodeSyncByLevel: {
         1: { ids: [16], next: 17 },
         2: { ids: [16, 17], next: 18 },
@@ -2122,26 +2717,26 @@
           { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Bem, chegamos à Caatinga!' },
           { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Uf... uf... uf...', protagState: 'panting' },
           { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'QUE CALOR!!!', shake: true, protagState: 'shock' },
-          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Desde quando existe um Deserto do Saara no Brasil?! Não vejo uma planta ou árvore sequer aqui, só areia e rochas...' },
+          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Desde quando existe um Deserto do Saara no Brasil?! Só vejo areia e rochas aqui...' },
           { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Bem, na verdade a Caatinga não era assim...' },
-          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Mas eu explico no caminho... Veja só, tem uns cristais ali! Quebre eles!', pointRight: true }
+          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'No caminho eu explico... Olha aquele anel brilhante! Leve um cristal até ele!', pointRight: true }
         ],
         2: [
-          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Ei, aquelas pedras tão dando choque?! Que brilho doido é esse?!', protagState: 'shock' },
-          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Hehe, é energia pura do sertão! Vai lá, pequeno gafanhoto — testa encaixar os cristais!', pointRight: true }
+          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Ei, aqueles desenhos no chão tão dando faísca! Como eles funcionam?', protagState: 'shock' },
+          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Leve 2 cristais pra dentro do desenho: o 1º pinta a borda e o 2º pinta o miolo!', pointRight: true }
         ],
         3: [
-          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Espera aí... os cristais estão se encaixando igual quebra-cabeça?!' },
-          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Bingo! E quanto mais eles se juntam, mais forte fica o brilho do sertão!' }
+          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Uau! Os desenhos prontos se juntam igual peças de quebra-cabeça?!' },
+          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Isso mesmo! Encoste dois iguais ou encaixe o Triângulo no Trapézio!' }
         ],
         4: [
-          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Nossa, olha essa muralha de pedra... parece uma fortaleza antiga!' },
-          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Última parede antes do santuário! Mostra pra esse calor quem é que manda!' }
+          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Olha aquela muralha gigante... é a última parede antes do santuário!' },
+          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Junte os Triângulos iguais e leve as formas prontas pra roda brilhante!' }
         ],
         5: [
-          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Achei! A Opala de Fogo tá bem ali... espera, por que aquelas cúpulas estão mexendo?!', protagState: 'shock' },
-          { speaker: 'Voz Misteriosa', portrait: 'portrait_mystery_silhouette', text: 'Haha, o sertão não entrega seus tesouros de graça! Quero ver você acompanhar a areia!' },
-          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Olho vivo, pequeno gafanhoto! Se piscar, a Opala foge debaixo do nariz!' }
+          { speaker: 'Protagonista', portrait: 'portrait_protagonist', text: 'Achei a Opala de Fogo!! Ué... por que esses potinhos estão mexendo?!', protagState: 'shock' },
+          { speaker: 'Voz Misteriosa', portrait: 'portrait_mystery_silhouette', text: 'Haha, o sertão guarda seus tesouros! Quero ver você seguir os potinhos na areia!' },
+          { speaker: 'Ordem', portrait: 'portrait_ordem', text: 'Olho vivo! Acompanhe o potinho certo quando eles deslizarem!' }
         ]
       },
       postDialogues: {
@@ -2312,12 +2907,12 @@
           {
             // Etapa 1: Múltiplos triângulos conectados aos pares para formar Losangos e anular pares sombrios
             pieces: [
-              { id: 'ca4_1_t1', type: 'white', value: 3, shadow: false, shape: 'triangle', borderType: 'white', coreType: 'aqua', x: 88, y: 68 },
-              { id: 'ca4_1_t2', type: 'white', value: 3, shadow: false, shape: 'triangle', borderType: 'white', coreType: 'aqua', x: 122, y: 68 },
-              { id: 'ca4_1_t3', type: 'rose', value: 4, shadow: false, shape: 'triangle', borderType: 'rose', coreType: 'citrine', x: 88, y: 114 },
-              { id: 'ca4_1_t4', type: 'rose', value: 4, shadow: false, shape: 'triangle', borderType: 'rose', coreType: 'citrine', x: 122, y: 114 },
-              { id: 'ca4_1_sr1', type: 'white', value: 6, shadow: true, shape: 'rhombus', borderType: 'white', coreType: 'aqua', x: 216, y: 76 },
-              { id: 'ca4_1_sr2', type: 'rose', value: 8, shadow: true, shape: 'rhombus', borderType: 'rose', coreType: 'citrine', x: 216, y: 114 }
+              { id: 'ca4_1_t1', type: 'white', value: 3, shadow: false, shape: 'triangle', borderType: 'white', coreType: 'aqua', x: 88, y: 64 },
+              { id: 'ca4_1_t2', type: 'white', value: 3, shadow: false, shape: 'triangle', borderType: 'white', coreType: 'aqua', x: 122, y: 64 },
+              { id: 'ca4_1_t3', type: 'rose', value: 4, shadow: false, shape: 'triangle', borderType: 'rose', coreType: 'citrine', x: 88, y: 118 },
+              { id: 'ca4_1_t4', type: 'rose', value: 4, shadow: false, shape: 'triangle', borderType: 'rose', coreType: 'citrine', x: 122, y: 118 },
+              { id: 'ca4_1_sr1', type: 'white', value: 6, shadow: true, shape: 'rhombus', borderType: 'white', coreType: 'aqua', x: 216, y: 64 },
+              { id: 'ca4_1_sr2', type: 'rose', value: 8, shadow: true, shape: 'rhombus', borderType: 'rose', coreType: 'citrine', x: 216, y: 118 }
             ]
           },
           {
@@ -2363,8 +2958,11 @@
     sanctuary: {
       key: 'sanctuary',
       worldIndex: 5,
-      hudLabel: 'Porta',
-      customHudTitle: 'Porta - Final',
+      worldName: WORLD_META('sanctuary')?.name || 'Porta Ancestral',
+      worldTitle: WORLD_META('sanctuary')?.title || 'Porta Ancestral',
+      worldSubtitle: WORLD_META('sanctuary')?.subtitle || 'A sinfonia final',
+      hudLabel: WORLD_META('sanctuary')?.hudLabel || 'Porta Ancestral',
+      customHudTitle: WORLD_META('sanctuary')?.hudLabel || 'Porta Ancestral',
       guardianKey: 'ordem',
       guardianName: 'Ordem',
       guardianPortrait: 'portrait_ordem',
@@ -2372,9 +2970,9 @@
       nextBiome: 'kingdom',
       nextWorldButton: 'Voltar ao Mapa >',
       worldClearedTitle: 'Sinfonia Completa!',
-      worldClearedLine1: 'A Porta das Gemas abriu o Reino!',
+      worldClearedLine1: 'A Porta Ancestral abriu o Reino!',
       worldClearedLine2: 'Todos os quatro biomas cantam em paz!',
-      phaseClearedLine: 'O Portão Ancestral despertou!',
+      phaseClearedLine: 'A Porta Ancestral despertou!',
       nodeSyncByLevel: {
         1: { ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], next: 21 }
       },
@@ -2449,14 +3047,13 @@
   // ============================================================================
   // 6. CONTROLADOR DOS MUNDOS 2, 3, 4 E PORTÃO FINAL (`TruePixelWorlds`)
   // ============================================================================
-  const TruePixelWorlds = {
+  const TruePixelWorlds = global.CrystalWorldRuntime.createController({
+    runtimeName: 'TruePixelWorlds',
+    musicalDarkBgMode: 'cinematic',
+    rewindShatterSet: 'emerald'
+  }, {
     canvas: null,
     ctx: null,
-    running: false,
-    _inLoop: false,
-    _rafId: null,
-    t: 0,
-    lastNow: 0,
     phase: 'idle',
     phaseTime: 0,
     musicalTime: 0,
@@ -2469,8 +3066,8 @@
     totalSteps: 2,
     campaignNodeId: 6,
 
-    protag: { x: 34, y: 142, state: 'idle' },
-    ordemCompanion: { x: 52, y: 142, state: 'idle', visible: true, flipX: false },
+    protag: { x: 16, y: 142, state: 'idle' },
+    ordemCompanion: { x: 42, y: 142, state: 'idle', visible: true, flipX: false },
     guardianActor: { x: 160, y: 142, state: 'idle', visible: false, flipX: false },
 
     obstacleDecay: 0,
@@ -2490,9 +3087,9 @@
     disableOpalDrain: false,
     camPanY: 0,
     shellGame: null,
-    shellCalmBtnRect: { x: 8, y: 23, w: 98, h: 14 },
-    riverCalmBtnRect: { x: 6, y: 38, w: 88, h: 12 },
-    forestNinjaComboBadgeRect: { x: 228, y: 23, w: 66, h: 14 },
+    shellCalmBtnRect: { x: 6, y: 40, w: 92, h: 12 },
+    riverCalmBtnRect: { x: 6, y: 40, w: 88, h: 12 },
+    forestNinjaComboBadgeRect: { x: 262, y: 25, w: 52, h: 14 },
     emeraldAltar: null,
     pureEquation: null,
     shadowEquation: null,
@@ -2505,17 +3102,8 @@
     magneticAnim: null,
     equationShockEffect: null,
     ghostHandAnim: null,
-    shadowSmokePuffs: [],
-    actionHistory: [],
-    _gestureSnapshot: null,
-    _gestureCommitted: false,
-    _committingAction: false,
-    rewindAnim: null,
-    deadEndAutoRewindPending: false,
-    DEAD_END_REWIND_DELAY: 1.75,
     opalDrainTimer: 0,
     opalStepInterval: 0.42,
-    shards: [],
 
     SOLID_MIN_DIST: 18,
     ANNUL_CONTACT_DIST: 19,
@@ -2535,191 +3123,15 @@
     getSpec() {
       return WORLD_SPECS[this.worldKey] || WORLD_SPECS.forest;
     },
-
     isWorldFinale() {
       return this.worldKey === 'sanctuary' || this.currentLevel === 5;
     },
-
     init() {
       this.canvas = this.ensureCanvas();
       this.ctx = this.canvas.getContext('2d');
       this.ctx.imageSmoothingEnabled = false;
       this.bindInput();
     },
-
-    ensureCanvas() {
-      if (global.CaveChapter1 && typeof global.CaveChapter1.ensureCanvas === 'function') {
-        return global.CaveChapter1.ensureCanvas();
-      }
-      let cv = document.getElementById('truePixelScreen');
-      if (!cv) {
-        cv = document.createElement('canvas');
-        cv.id = 'truePixelScreen';
-        cv.width = HW;
-        cv.height = HH;
-        cv.style.cssText = [
-          'position:fixed', 'left:50%', 'top:50%', 'transform:translate(-50%,-50%)',
-          'display:block', 'z-index:40', 'image-rendering:pixelated', 'image-rendering:crisp-edges',
-          'background:#05030f', 'box-shadow:0 0 0 100vmax #05030f', 'cursor:pointer', 'touch-action:none',
-          '-webkit-tap-highlight-color:transparent', '-webkit-touch-callout:none', '-webkit-user-select:none', 'user-select:none'
-        ].join(';');
-        document.body.appendChild(cv);
-      }
-      this.fitCanvas(cv);
-      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !cv._resizeHooked) {
-        cv._resizeHooked = true;
-        window.addEventListener('resize', () => this.fitCanvas(cv));
-      }
-      return cv;
-    },
-
-    fitCanvas(cv) {
-      if (!cv || !cv.style) return;
-      const vw = typeof window !== 'undefined' && window.innerWidth ? Math.max(320, window.innerWidth) : 320;
-      const vh = typeof window !== 'undefined' && window.innerHeight ? Math.max(180, window.innerHeight) : 180;
-      const isMapIris = this.phase === 'map_iris_in' || global.CaveChapter1?.phase === 'map_iris_in';
-      const userFrameScale = isMapIris ? 1 : clamp(Number(global.CrystalFrameScale) || 1, 0.8, 1.2);
-      const scale = (isMapIris ? Math.max(vw / W, vh / H) : Math.min(vw / W, vh / H)) * userFrameScale;
-      const roundFn = isMapIris ? Math.ceil : Math.round;
-      cv.style.width = roundFn(W * scale) + 'px';
-      cv.style.height = roundFn(H * scale) + 'px';
-      cv.style.display = cv.hidden ? 'none' : 'block';
-      TextOverlay?.syncLayout?.(cv);
-    },
-
-    toLogicalCoords(clientX, clientY) {
-      const rect = this.canvas.getBoundingClientRect();
-      return {
-        x: clamp(R(((clientX - rect.left) / rect.width) * W), 0, W - 1),
-        y: clamp(R(((clientY - rect.top) / rect.height) * H), 0, H - 1)
-      };
-    },
-
-    isActiveGame() {
-      return Boolean(this.running && this.phase !== 'map_iris_in' && this.phase !== 'map_active');
-    },
-
-    deactivateCanvas() {
-      this.stopMusicAudio();
-      this.phase = 'map_active';
-      this.running = false;
-      this._inLoop = false;
-      this.shellGame = null;
-      this.riverMelody = null;
-      this.forestNinja = null;
-      if (this._rafId) {
-        if (typeof cancelAnimationFrame === 'function') {
-          cancelAnimationFrame(this._rafId);
-        }
-        this._rafId = null;
-      }
-      IrisTransition.active = false;
-      IrisTransition.onDone = null;
-      const mapSec = typeof document !== 'undefined' ? document.getElementById('map') : null;
-      if (mapSec) mapSec.classList.remove('iris-entering');
-      if (this.canvas) {
-        this.canvas.hidden = true;
-        if (this.canvas.style) {
-          this.canvas.style.display = 'none';
-          this.canvas.style.pointerEvents = 'none';
-          this.canvas.style.background = 'transparent';
-          this.canvas.style.boxShadow = 'none';
-        }
-        TextOverlay?.hide?.(this.canvas);
-      }
-    },
-
-    prepareCanvasForGame() {
-      global.CaveChapter1?.deactivateCanvas?.();
-      global.CaveChapter1?.stopMusicAudio?.();
-      global.CrystalMenuAudio?.pause?.();
-      global.CrystalAudio?.stopAllMusic?.(this.regularAudio || this.musicAudio);
-      if (!this.canvas) this.init();
-      this.canvas.hidden = false;
-      this.canvas.style.display = 'block';
-      this.canvas.style.pointerEvents = 'auto';
-      this.canvas.style.background = '#05030f';
-      this.canvas.style.boxShadow = '0 0 0 100vmax #05030f';
-      this.fitCanvas(this.canvas);
-
-      if (typeof document !== 'undefined') {
-        document.body.dataset.screen = 'game';
-        for (const secId of ['home', 'map', 'game']) {
-          const el = document.getElementById(secId);
-          if (el) el.hidden = true;
-        }
-      }
-
-      const spec = this.getSpec();
-      DialogueBox.sockets.fairy = true;
-      DialogueBox.syncSocketsFromCompleted?.(global.CrystalApp?.state?.completed);
-      if (this.worldKey === 'river' || this.worldKey === 'caatinga' || this.worldKey === 'sanctuary') {
-        DialogueBox.sockets.forest = true;
-      }
-      if (this.worldKey === 'caatinga' || this.worldKey === 'sanctuary') {
-        DialogueBox.sockets.river = true;
-      }
-      if (this.worldKey === 'sanctuary') {
-        DialogueBox.sockets.caatinga = true;
-      }
-
-      GameHUD.worldLabel = spec.hudLabel;
-      GameHUD.onRestart = () => {
-        this.restartCurrentPhase();
-      };
-      GameHUD.onGoMap = () => {
-        DialogueBox.close();
-        TutorialModal.close();
-        this.stopMusicAudio();
-        this.enterJourneyMapWithIrisIn(false);
-      };
-      GameHUD.onMuteChange = (muted, effMus) => {
-        const vol = effMus !== undefined ? effMus : (muted ? 0 : GameHUD.musicVol / 100);
-        const maxLvl = this.worldKey === 'sanctuary' ? 1 : 5;
-        const inSpecial = this.phase === 'musical_part1_shadows' || this.phase === 'musical_part2_bright' ||
-          Boolean(this.forestNinja) || Boolean(this.riverMelody) || Boolean(this.shellGame) ||
-          this.currentLevel === maxLvl;
-
-        if (this.musicAudio) {
-          this.musicAudio.muted = !!muted || vol <= 0;
-          this.musicAudio.volume = vol;
-          if (inSpecial) {
-            if (muted || vol <= 0 || GameHUD.paused || GameHUD.settingsOpen) {
-              try { this.musicAudio.pause(); } catch (_) {}
-            } else if (this.musicAudio.paused && this.running && this.phase !== 'map_active') {
-              try { this.musicAudio.play().catch(() => {}); } catch (_) {}
-            }
-          } else {
-            try { this.musicAudio.pause(); } catch (_) {}
-          }
-        }
-        if (this.regularAudio) {
-          this.regularAudio.muted = !!muted || vol <= 0;
-          this.regularAudio._fadeTargetVol = vol;
-          if (!this.regularAudio._fadingIn) {
-            this.regularAudio.volume = vol;
-          }
-          if (!inSpecial) {
-            if (muted || vol <= 0 || GameHUD.paused || GameHUD.settingsOpen) {
-              try { this.regularAudio.pause(); } catch (_) {}
-            } else if (this.regularAudio.paused && this.running && this.phase !== 'map_active') {
-              try { this.regularAudio.play().catch(() => {}); } catch (_) {}
-            }
-          } else {
-            try { this.regularAudio.pause(); } catch (_) {}
-          }
-        }
-      };
-
-      GameHUD.paused = false;
-      GameHUD.settingsOpen = false;
-      GameHUD.guideOpen = false;
-      GameHUD.onUseAbility1 = () => this.triggerGhostHandHint();
-      GameHUD.onUseAbility2 = () => this.triggerTimeRewind(this.phase === 'defeat_pause');
-      if (typeof GameHUD.resetAbilityCharges === 'function') GameHUD.resetAbilityCharges();
-      GameHUD.syncAudio();
-    },
-
     // ==========================================================================
     // ROTEAMENTO POR NÓ DO MAPA (6..21) OU POR MUNDO + FASE
     // ==========================================================================
@@ -2736,18 +3148,18 @@
       }
       return { worldKey: 'sanctuary', levelNum: 1, nodeId: 21 };
     },
-
     startByCampaignNode(nodeId) {
       const target = this.resolveNodeToWorldLevel(nodeId);
       this.startWorldLevel(target.worldKey, target.levelNum, target.nodeId);
     },
-
     startFinalGate() {
       this.startWorldLevel('sanctuary', 1, 21);
     },
-
     startWorldLevel(worldKey, levelNum = 1, nodeId = null) {
+      const startHook = this.runStageHookUntilHandled('onStageStart', worldKey, levelNum, nodeId);
+      if (startHook.handled) return startHook.result;
       this.worldKey = WORLD_SPECS[worldKey] ? worldKey : 'forest';
+      global.AssetPreloader?.preloadWorldAudio?.(this.worldKey);
       const spec = this.getSpec();
       const maxLvl = this.worldKey === 'sanctuary' ? 1 : 5;
       this.currentLevel = clamp(levelNum, 1, maxLvl);
@@ -2755,8 +3167,10 @@
       this.totalSteps = stepList.length;
       this.currentStep = 1;
       this.campaignNodeId = nodeId || (spec.nodeSyncByLevel[this.currentLevel]?.ids?.slice(-1)[0] || 6);
+      this.syncCampaignLevel(this.campaignNodeId);
 
       this.prepareCanvasForGame();
+      this.clearSceneTimers();
       DialogueBox.close();
       TutorialModal.close();
       this.stopMusicAudio();
@@ -2777,6 +3191,7 @@
       this.selectedPiece = null;
       this.shellGame = null;
       this.riverMelody = null;
+      global.CrystalAudio?.setBgmDucking?.(false);
       this.forestNinja = null;
       this.fractionPlatform = null;
       this.equationShockEffect = null;
@@ -2808,11 +3223,11 @@
         this.ordemCompanion.state = 'walk';
         this.ordemCompanion.flipX = false;
       } else {
-        this.protag.x = 22;
+        this.protag.x = 16;
         this.protag.y = 142;
         this.protag.state = 'idle';
         this.ordemCompanion.visible = true;
-        this.ordemCompanion.x = 38;
+        this.ordemCompanion.x = 42;
         this.ordemCompanion.y = 142;
         this.ordemCompanion.state = 'idle';
         this.ordemCompanion.flipX = false;
@@ -2826,15 +3241,14 @@
         this.playSpecialBgm();
       }
 
-      if (!this.running) {
-        this.running = true;
-        this.lastNow = typeof performance !== 'undefined' ? performance.now() : 0;
-        requestAnimationFrame((now) => this.loop(now));
-      }
+      this.startLoop();
     },
-
     restartCurrentPhase() {
+      const restartHook = this.runStageHookUntilHandled('onStageRestart');
+      if (restartHook.handled) return restartHook.result;
       this.prepareCanvasForGame();
+      this.clearSceneTimers();
+      global.CrystalApp?.clearToast?.();
       DialogueBox.close();
       TutorialModal.close();
       this.stopMusicAudio();
@@ -2876,6 +3290,7 @@
       this.stopMusicAudio();
       this.shellGame = null;
       this.riverMelody = null;
+      global.CrystalAudio?.setBgmDucking?.(false);
       this.forestNinja = null;
       this.fractionPlatform = null;
       this.selectedPiece = null;
@@ -2898,11 +3313,11 @@
       this.floatingBanners = [];
       this.camPanY = 0;
       this.currentStep = 1;
-      this.protag.x = 22;
+      this.protag.x = 16;
       this.protag.y = 142;
       this.protag.state = 'idle';
       this.ordemCompanion.visible = true;
-      this.ordemCompanion.x = 38;
+      this.ordemCompanion.x = 42;
       this.ordemCompanion.y = 142;
       this.ordemCompanion.state = 'idle';
 
@@ -2919,13 +3334,8 @@
         this.playSpecialBgm();
       }
 
-      if (!this.running) {
-        this.running = true;
-        this.lastNow = typeof performance !== 'undefined' ? performance.now() : 0;
-        requestAnimationFrame((now) => this.loop(now));
-      }
+      this.startLoop();
     },
-
     setupStep(stepNum) {
       const spec = this.getSpec();
       const stepList = spec.levels[this.currentLevel] || spec.levels[1];
@@ -2947,6 +3357,11 @@
       this._gestureSnapshot = null;
       this._gestureCommitted = false;
       this._committingAction = false;
+      this.kbFocusId = null;
+      this.kbFocusActive = false;
+      this.kbSelectedPieceId = null;
+      this._lastGuardianThoughtKey = '';
+      E.VictoryChoreography?.resetAnnouncement?.();
       this.rewindAnim = null;
       this.deadEndAutoRewindPending = false;
       this.selectedPiece = null;
@@ -2965,6 +3380,12 @@
         h: stepDef.fractionPlatform.h || 78,
         resultType: stepDef.fractionPlatform.resultType || 'aqua',
         resultValue: stepDef.fractionPlatform.resultValue || 1,
+        targetNum: stepDef.fractionPlatform.targetNum ?? 1,
+        targetDen: stepDef.fractionPlatform.targetDen ?? 1,
+        autoDivide: stepDef.fractionPlatform.autoDivide !== false,
+        autoDividePending: false,
+        autoDivideTimer: 0,
+        autoDivideDelay: stepDef.fractionPlatform.autoDivideDelay ?? 0.42,
         glowing: false,
         broken: false,
         topHover: false,
@@ -2972,7 +3393,9 @@
         topPieces: [],
         bottomPieces: [],
         topSum: 0,
-        bottomSum: 0
+        bottomSum: 0,
+        topRational: { n: 0, d: 1 },
+        bottomRational: { n: 0, d: 1 }
       } : null;
       this.electricShapes = (stepDef.electricShapes || []).map((es) => ({
         id: es.id,
@@ -3049,7 +3472,6 @@
         }
       }
     },
-
     openIntroIfAny() {
       const spec = this.getSpec();
       const lines = spec.introDialogues && spec.introDialogues[this.currentLevel];
@@ -3097,106 +3519,421 @@
         launchTutorialOrPlay();
       }
     },
-
     // ==========================================================================
     // FÍSICA TÁTIL DE CRISTAIS, ALTAR DE ESMERALDA, DIVISÃO E EQUAÇÕES
     // ==========================================================================
-    spawnShadowSmokePuff(x, y) {
-      if (!Array.isArray(this.shadowSmokePuffs)) this.shadowSmokePuffs = [];
-      if (typeof ActorAnimator.spawnShadowSmokePuff === 'function') {
-        ActorAnimator.spawnShadowSmokePuff(this.shadowSmokePuffs, x, y, this.t);
+    _lastGuardianThoughtKey: '',
+
+    getKeyboardTargets() {
+      const targets = [];
+      if (this.phase === 'river_melody_game' && this.riverMelody?.phase === 'player_input') {
+        const list = this.riverMelody.crystals || [];
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          targets.push({
+            id: `rm:${i}`,
+            kind: 'river_crystal',
+            index: i,
+            ref: c,
+            x: c.x,
+            y: c.baseY - (c.liftY || 0),
+            r: 15,
+            label: `Cristal Musical ${i + 1}`
+          });
+        }
+        return targets;
       }
-    },
 
-    triggerShadowCrystalBlocked(piece) {
-      if (!piece) return;
-      piece.rejectUntil = this.t + 0.36;
-      this.spawnShadowSmokePuff(piece.x, piece.y);
-      GameHUD.playSfx('shadowBlocked');
-    },
+      if (this.phase === 'shell_game_pick' && this.shellGame?.cups) {
+        const cups = this.shellGame.cups || [];
+        for (let i = 0; i < cups.length; i++) {
+          const c = cups[i];
+          targets.push({
+            id: `cup:${i}`,
+            kind: 'shell_cup',
+            index: i,
+            ref: c,
+            x: c.x,
+            y: c.y - (c.liftY || 0),
+            r: 16,
+            label: `Cúpula de areia ${i + 1}`
+          });
+        }
+        return targets;
+      }
 
-    spawnShatter(cx, cy, setKey = 'pure', count = 10) {
-      for (let i = 0; i < count; i++) {
-        const ang = (i / count) * Math.PI * 2 + (i % 3) * 0.2;
-        const spd = 28 + (i % 4) * 18;
-        this.shards.push({
-          x0: cx,
-          y0: cy,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 48,
-          floorY: 138,
-          t0: this.t,
-          v: i & 3,
-          set: setKey
+      for (const p of this.pieces) {
+        if (!p || p.broken || p.value <= 0 || p.inMoldId) continue;
+        if (p.inEquation === 'pure' && this.pureEquation && !this.pureEquation.expanded) continue;
+        if (p.inEquation === 'shadow' && this.shadowEquation && !this.shadowEquation.expanded) continue;
+        targets.push({
+          id: `piece:${p.id}`,
+          kind: p.shadow ? 'shadow_piece' : 'pure_piece',
+          ref: p,
+          x: p.x,
+          y: p.y,
+          r: 14,
+          label: this.describePieceForA11y(p)
         });
       }
-      if (this.shards.length > 96) {
-        this.shards.splice(0, this.shards.length - 96);
-      }
-    },
 
-    getEquationRadius(eq, memberCountOrList) {
-      if (memberCountOrList === undefined) {
-        if (eq?.memberCount !== undefined && eq.memberCount > 0) {
-          memberCountOrList = eq.memberCount;
-        } else if (Array.isArray(this.pieces)) {
-          const piecesInEq = this.pieces.filter((p) => !p.broken && p.value > 0 && p.inEquation === (eq?.shadow ? 'shadow' : 'pure')).length;
-          memberCountOrList = piecesInEq || eq?.memberCount || 0;
-        } else {
-          memberCountOrList = eq?.memberCount || 0;
+      if (this.pureEquation && !this.pureEquation.broken) {
+        const mems = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation === 'pure');
+        const { rx, ry } = this.getEquationRadius(this.pureEquation, mems);
+        targets.push({
+          id: 'eq:pure',
+          kind: 'pure_equation',
+          ref: this.pureEquation,
+          x: this.pureEquation.x,
+          y: this.pureEquation.y,
+          rx: rx + 2,
+          ry: ry + 2,
+          label: `Equação Cristalina Pura (${this.pureEquation.expanded ? 'aberta' : 'fechada'}, ${mems.length} cristais)`
+        });
+      }
+      if (this.shadowEquation && !this.shadowEquation.broken) {
+        const mems = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation === 'shadow');
+        const { rx, ry } = this.getEquationRadius(this.shadowEquation, mems);
+        targets.push({
+          id: 'eq:shadow',
+          kind: 'shadow_equation',
+          ref: this.shadowEquation,
+          x: this.shadowEquation.x,
+          y: this.shadowEquation.y,
+          rx: rx + 2,
+          ry: ry + 2,
+          label: `Equação Sombria (${mems.length} cristais)`
+        });
+      }
+      if (this.emeraldAltar) {
+        targets.push({
+          id: 'altar:emerald',
+          kind: 'emerald_altar',
+          ref: this.emeraldAltar,
+          x: this.emeraldAltar.x,
+          y: this.emeraldAltar.y,
+          r: 16,
+          label: 'Altar de Esmeralda (dobra o valor de um cristal puro 1 vez)'
+        });
+      }
+      if (this.fractionPlatform && !this.fractionPlatform.broken) {
+        const fp = this.fractionPlatform;
+        const tNum = fp.targetNum ?? 1;
+        const tDen = fp.targetDen ?? 1;
+        const targetLabel = tNum === tDen ? 'topo igual à base' : `proporção ${tNum} para ${tDen}`;
+        targets.push({
+          id: 'frac:top',
+          kind: 'frac_top',
+          ref: fp,
+          x: fp.x,
+          y: fp.y - 16,
+          r: 15,
+          label: `Plataforma de Fração, topo (soma ${fp.topSum || 0})`
+        });
+        targets.push({
+          id: 'frac:bottom',
+          kind: 'frac_bottom',
+          ref: fp,
+          x: fp.x,
+          y: fp.y + 16,
+          r: 15,
+          label: `Plataforma de Fração, base (soma ${fp.bottomSum || 0})`
+        });
+        if (fp.glowing) {
+          targets.push({
+            id: 'frac:divide',
+            kind: 'frac_divide',
+            ref: fp,
+            x: fp.x,
+            y: fp.y,
+            r: 16,
+            label: `Botão Dividir da Plataforma de Fração (${targetLabel})`
+          });
         }
       }
-      return getDynamicEquationRadius(eq, memberCountOrList);
+      if (this.electricShapes && this.electricShapes.length > 0) {
+        for (const es of this.electricShapes) {
+          if (es.used) continue;
+          const shapeName = SHAPE_BANNERS[es.shape]?.replace('!', '') || es.shape;
+          targets.push({
+            id: `mold:${es.id}`,
+            kind: 'electric_mold',
+            ref: es,
+            x: es.x,
+            y: es.y,
+            r: 16,
+            label: `Molde elétrico ${shapeName}`
+          });
+        }
+      }
+      return targets;
     },
+    activateKeyboardTarget() {
+      const target = this.getFocusedTarget();
+      if (!target) return false;
+      this.kbFocusActive = true;
+      this.kbFocusId = target.id;
 
-    isInsideEquationAura(eq, x, y, allowReception = false) {
-      if (!eq || eq.broken) return false;
-      const testEq = allowReception ? { ...eq, expanded: true } : eq;
-      const { rx, ry } = this.getEquationRadius(testEq);
-      const dx = (x - eq.x) / rx, dy = (y - eq.y) / ry;
-      return dx * dx + dy * dy <= 1.08;
-    },
+      if (target.kind === 'river_crystal') {
+        const ok = this.clickRiverMelodyCrystal(target.index);
+        E.CanvasA11y?.announce?.(ok ? `Cristal Musical ${target.index + 1} ativado!` : `Nota incorreta no Cristal ${target.index + 1}.`, { speak: true });
+        return ok;
+      }
+      if (target.kind === 'shell_cup') {
+        const ok = this.pickShellCup(target.index);
+        if (ok) {
+          E.CanvasA11y?.announce?.(this.shellGame?.lastSuccess ? 'Acertou! A Opala estava nesta cúpula!' : 'Errou desta vez, tente novamente na próxima rodada.', { speak: true });
+        }
+        return ok;
+      }
+      if (this.phase !== 'gameplay') return false;
 
-    clearTrembleStates() {
-      this.opalDrainTimer = 0;
-      for (const p of this.pieces) p.trembling = false;
-    },
+      const sel = this.kbSelectedPieceId
+        ? this.pieces.find(p => p.id === this.kbSelectedPieceId && !p.broken && p.value > 0)
+        : null;
 
-    clampCrystalPos(x, y) {
-      return {
-        x: clamp(x, this.STAGE_MIN_X, this.STAGE_MAX_X),
-        y: clamp(y, this.STAGE_MIN_Y, this.STAGE_MAX_Y)
-      };
-    },
+      if (!sel) {
+        if (target.kind === 'pure_piece') {
+          this.kbSelectedPieceId = target.ref.id;
+          this.selectedPiece = target.ref;
+          GameHUD.playSfx(target.ref.type === 'opal' ? 'opalGrab' : (target.ref.type === 'rose' ? 'roseGrab' : 'quartzGrab'));
+          E.CanvasA11y?.announce?.(`${target.label} selecionado. Use Tab ou Setas e confirme com Espaço ou Enter.`, { speak: true });
+          return true;
+        }
+        if (target.kind === 'pure_equation') {
+          this.commitActionSnapshot();
+          this.pureEquation.expanded = !this.pureEquation.expanded;
+          GameHUD.playSfx(this.pureEquation.expanded ? 'equationExpand' : 'equationCollapse');
+          this.layoutEquationPieces(this.pureEquation, 'pure');
+          E.CanvasA11y?.announce?.(`Equação Cristalina ${this.pureEquation.expanded ? 'expandida' : 'recolhida'}.`, { speak: true });
+          return true;
+        }
+        if (target.kind === 'frac_divide') {
+          this.triggerFractionDivide();
+          E.CanvasA11y?.announce?.('Fração dividida com sucesso!', { speak: true });
+          return true;
+        }
+        if (target.kind === 'shadow_piece') {
+          this.triggerShadowCrystalBlocked(target.ref);
+          return true;
+        }
+        if (target.kind === 'shadow_equation') {
+          this.spawnShadowSmokePuff(this.shadowEquation.x, this.shadowEquation.y);
+          GameHUD.playSfx('shadowBlocked');
+          E.CanvasA11y?.announce?.('Equação Sombria bloqueada. Monte a equação equivalente no campo puro.', { speak: true });
+          return true;
+        }
+        E.CanvasA11y?.announce?.(`${target.label}. Selecione um cristal puro primeiro.`, { speak: true });
+        return false;
+      }
 
-    arePiecesEquivalent(purePiece, shadowPiece) {
-      if (!purePiece || !shadowPiece) return false;
-      if (purePiece.value !== shadowPiece.value) return false;
-      const pShape = purePiece.shape || null;
-      const sShape = shadowPiece.shape || null;
-      if (pShape !== sShape) return false;
-      if (sShape) {
-        const pBorder = purePiece.borderType || purePiece.type || 'white';
-        const sBorder = shadowPiece.borderType || shadowPiece.type || 'white';
-        const pCore = purePiece.coreType || purePiece.type || 'white';
-        const sCore = shadowPiece.coreType || shadowPiece.type || 'white';
-        if (pBorder !== sBorder || pCore !== sCore) return false;
-        if (sShape === 'pentagon') {
-          if (shadowPiece.triBorder && (purePiece.triBorder || purePiece.upperType || pCore) !== shadowPiece.triBorder) return false;
-          if (shadowPiece.triCore && (purePiece.triCore || purePiece.upperType || pCore) !== shadowPiece.triCore) return false;
-          if (shadowPiece.trapBorder && (purePiece.trapBorder || pBorder) !== shadowPiece.trapBorder) return false;
-          if (shadowPiece.trapCore && (purePiece.trapCore || purePiece.lowerType || pBorder) !== shadowPiece.trapCore) return false;
-          if (shadowPiece.upperType && shadowPiece.lowerType) {
-            const pUp = purePiece.upperType || pCore;
-            const pLow = purePiece.lowerType || pBorder;
-            if (pUp !== shadowPiece.upperType || pLow !== shadowPiece.lowerType) return false;
+      this.selectedPiece = null;
+      if (target.kind === 'pure_piece' && target.ref.id === sel.id) {
+        this.kbSelectedPieceId = null;
+        if ((sel.type === 'citrine' || sel.type === 'aqua') && sel.value >= 2 && sel.value % 2 === 0 && !sel.shape) {
+          if (this.trySplitCrystalOnTap(sel)) {
+            E.CanvasA11y?.announce?.('Cristal dividido em duas metades iguais!', { speak: true });
+            return true;
           }
         }
+        GameHUD.playSfx('click');
+        E.CanvasA11y?.announce?.('Seleção cancelada.', { speak: true });
         return true;
       }
-      return purePiece.type === shadowPiece.type;
-    },
 
+      if (target.kind === 'emerald_altar') {
+        const prevX = sel.x, prevY = sel.y;
+        sel.x = this.emeraldAltar.x;
+        sel.y = this.emeraldAltar.y;
+        const blessed = this.checkEmeraldAltarBlessing(sel);
+        this.kbSelectedPieceId = null;
+        if (!blessed) {
+          sel.x = prevX;
+          sel.y = prevY;
+          GameHUD.playSfx('error');
+          E.CanvasA11y?.announce?.('Este cristal não pode mais ser dobrado pelo Altar de Esmeralda.', { speak: true });
+          return false;
+        }
+        E.CanvasA11y?.announce?.(`Altar de Esmeralda dobrou o cristal para ${sel.value} unidades!`, { speak: true });
+        this.checkEquationSolved();
+        this.triggerDefeatIfImpossible();
+        return true;
+      }
+
+      if (target.kind === 'frac_top' || target.kind === 'frac_bottom') {
+        const fp = this.fractionPlatform;
+        if (!fp || fp.broken || sel.type === 'opal' || sel.shape) {
+          this.kbSelectedPieceId = null;
+          GameHUD.playSfx('error');
+          E.CanvasA11y?.announce?.('Este cristal não pode ser colocado na plataforma de fração.', { speak: true });
+          return false;
+        }
+        this.commitActionSnapshot();
+        this._removePieceFromFraction(sel);
+        sel.inEquation = null;
+        const slot = target.kind === 'frac_top' ? 'top' : 'bottom';
+        sel.inFraction = slot;
+        if (slot === 'top') fp.topPieces.push(sel);
+        else fp.bottomPieces.push(sel);
+        this.layoutFractionPieces();
+        this.updateFractionPlatformState();
+        this.kbSelectedPieceId = null;
+        GameHUD.playSfx('quartzDrop');
+        E.CanvasA11y?.announce?.(`Cristal colocado no ${slot === 'top' ? 'topo' : 'base'} da fração.${fp.glowing ? ' Topo e base iguais! Pronto para dividir.' : ''}`, { speak: true });
+        return true;
+      }
+
+      if (target.kind === 'frac_divide') {
+        this.kbSelectedPieceId = null;
+        this.triggerFractionDivide();
+        E.CanvasA11y?.announce?.('Fração dividida com sucesso!', { speak: true });
+        return true;
+      }
+
+      if (target.kind === 'electric_mold') {
+        this.kbSelectedPieceId = null;
+        const res = this.tryEnterElectricShapeNode(target.ref, [sel]);
+        if (res) {
+          E.CanvasA11y?.announce?.('Cristal encaixado no molde elétrico!', { speak: true });
+          this.checkEquationSolved();
+          this.triggerDefeatIfImpossible();
+        } else {
+          E.CanvasA11y?.announce?.('Entrada rejeitada no molde elétrico.', { speak: true });
+        }
+        return Boolean(res);
+      }
+
+      if (target.kind === 'pure_equation') {
+        this.commitActionSnapshot();
+        if (sel.inEquation === 'pure') {
+          sel.inEquation = null;
+          sel.x = clamp(this.pureEquation.x - 42, this.STAGE_MIN_X, this.STAGE_MAX_X);
+          sel.y = clamp(this.pureEquation.y + 30, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
+          GameHUD.playSfx('equationRemove');
+          this.layoutEquationPieces(this.pureEquation, 'pure');
+          E.CanvasA11y?.announce?.(`${this.describePieceForA11y(sel)} removido da equação.`, { speak: true });
+        } else {
+          if (sel.inFraction) {
+            this._removePieceFromFraction(sel);
+            this.layoutFractionPieces();
+            this.updateFractionPlatformState();
+          }
+          sel.inEquation = 'pure';
+          GameHUD.playSfx('equationInsert');
+          this.layoutEquationPieces(this.pureEquation, 'pure');
+          E.CanvasA11y?.announce?.(`${this.describePieceForA11y(sel)} conectado à equação.`, { speak: true });
+        }
+        this.kbSelectedPieceId = null;
+        this.checkEquationSolved();
+        this.triggerDefeatIfImpossible();
+        return true;
+      }
+
+      if (target.kind === 'pure_piece') {
+        const dst = target.ref;
+        this.kbSelectedPieceId = null;
+        if (sel.shape && dst.shape && this.tryTessellateShapes(sel, dst)) {
+          E.CanvasA11y?.announce?.('Formas geométricas combinadas!', { speak: true });
+          this.checkEquationSolved();
+          this.triggerDefeatIfImpossible();
+          return true;
+        }
+        if (sel.type === 'opal' || dst.type === 'opal') {
+          const opal = sel.type === 'opal' ? sel : dst;
+          const quartz = sel.type === 'opal' ? dst : sel;
+          if (quartz.type === 'opal') {
+            GameHUD.playSfx('error');
+            E.CanvasA11y?.announce?.('Duas Opalas de Fogo não podem subtrair entre si.', { speak: true });
+            return false;
+          }
+          this.commitActionSnapshot();
+          opal.value -= 1;
+          quartz.value -= 1;
+          opal.lastValChangeAt = this.t;
+          quartz.lastValChangeAt = this.t;
+          if (opal.value <= 0) opal.broken = true;
+          if (quartz.value <= 0) quartz.broken = true;
+          GameHUD.playSfx('opalTick');
+          const hitQ = !quartz.broken ? this.findTouchingCompatibleShadow(quartz, quartz.x, quartz.y) : null;
+          if (hitQ) this.triggerImmediateAnnulment(quartz, hitQ);
+          this.checkEquationSolved();
+          this.triggerDefeatIfImpossible();
+          E.CanvasA11y?.announce?.(`Subtração realizada! Cristal agora tem ${Math.max(0, quartz.value)} unidades.`, { speak: true });
+          return true;
+        }
+        if (this._mergeSameColorPieces(dst, sel)) {
+          this.kbFocusId = `piece:${dst.id}`;
+          this.checkEquationSolved();
+          this.triggerDefeatIfImpossible();
+          E.CanvasA11y?.announce?.(`Cristais fundidos! Novo valor: ${dst.value} unidades.`, { speak: true });
+          return true;
+        }
+        sel.rejectUntil = this.t + 0.35;
+        dst.rejectUntil = this.t + 0.35;
+        GameHUD.playSfx('error');
+        E.CanvasA11y?.announce?.('Cristais incompatíveis para fusão direta.', { speak: true });
+        return false;
+      }
+
+      if (target.kind === 'shadow_piece') {
+        const sp = target.ref;
+        this.kbSelectedPieceId = null;
+        if (sel.inFraction) {
+          this._removePieceFromFraction(sel);
+          this.layoutFractionPieces();
+          this.updateFractionPlatformState();
+        }
+        if (this.isCompatibleShadowTarget(sel, sp, sp.x, sp.y)) {
+          sel.x = sp.x;
+          sel.y = sp.y;
+          this.triggerImmediateAnnulment(sel, sp);
+          return true;
+        }
+        sel.rejectUntil = this.t + 0.35;
+        sp.rejectUntil = this.t + 0.35;
+        GameHUD.playSfx('error');
+        E.CanvasA11y?.announce?.('Valores ou tipos diferentes. Não foi possível anular o cristal sombrio.', { speak: true });
+        return false;
+      }
+
+      this.kbSelectedPieceId = null;
+      return false;
+    },
+    handleKeyboardSplit() {
+      if (this.phase !== 'gameplay') return false;
+      if (this.fractionPlatform?.glowing && !this.fractionPlatform.broken) {
+        this.triggerFractionDivide();
+        E.CanvasA11y?.announce?.('Fração dividida com sucesso!', { speak: true });
+        return true;
+      }
+      const focused = this.getFocusedTarget();
+      const sel = this.kbSelectedPieceId
+        ? this.pieces.find(p => p.id === this.kbSelectedPieceId && !p.broken && !p.shadow && p.value > 0)
+        : null;
+      const piece = sel || (focused?.kind === 'pure_piece' ? focused.ref : null);
+      if (piece) {
+        if (this.tryDisassembleShapeOnTap(piece)) {
+          this.kbSelectedPieceId = null;
+          this.selectedPiece = null;
+          E.CanvasA11y?.announce?.('Forma geométrica desmontada!', { speak: true });
+          return true;
+        }
+        if (this.trySplitCrystalOnTap(piece)) {
+          this.kbSelectedPieceId = null;
+          this.selectedPiece = null;
+          E.CanvasA11y?.announce?.('Cristal dividido em duas partes iguais!', { speak: true });
+          return true;
+        }
+      }
+      if (this.kbSelectedPieceId) {
+        this.kbSelectedPieceId = null;
+        this.selectedPiece = null;
+        GameHUD.playSfx('click');
+        E.CanvasA11y?.announce?.('Seleção cancelada.', { speak: true });
+        return true;
+      }
+      return false;
+    },
     _removePieceFromFraction(piece) {
       if (!piece) return false;
       const had = Boolean(piece.inFraction);
@@ -3207,79 +3944,6 @@
       }
       return had;
     },
-
-    isCompatibleShadowTarget(purePiece, candidate, px = purePiece.x, py = purePiece.y) {
-      if (this.phase !== 'gameplay') return false;
-      if (!purePiece || purePiece.shadow || purePiece.broken || purePiece.value <= 0 || purePiece.inMoldId || purePiece.inFraction) return false;
-      if (!candidate || !candidate.shadow || candidate.broken || candidate.value <= 0 || candidate.inEquation) return false;
-      if (
-        purePiece.inEquation === 'pure' &&
-        this.pureEquation &&
-        !this.pureEquation.broken &&
-        this.isInsideEquationAura(this.pureEquation, px, py, true)
-      ) {
-        return false;
-      }
-      return this.arePiecesEquivalent(purePiece, candidate);
-    },
-
-    findTouchingCompatibleShadow(purePiece, px = purePiece.x, py = purePiece.y) {
-      if (!purePiece || purePiece.shadow || purePiece.broken || purePiece.value <= 0) return null;
-      let best = null;
-      let bestDist = this.ANNUL_CONTACT_DIST;
-      for (let i = 0; i < this.pieces.length; i++) {
-        const k = this.pieces[i];
-        if (!this.isCompatibleShadowTarget(purePiece, k, px, py)) continue;
-        const d = Math.hypot(px - k.x, py - k.y);
-        if (d <= bestDist) {
-          bestDist = d;
-          best = k;
-        }
-      }
-      return best;
-    },
-
-    triggerImmediateAnnulment(purePiece, shadowTarget) {
-      if (!purePiece || !shadowTarget || purePiece.broken || shadowTarget.broken) return false;
-      this.commitActionSnapshot();
-      purePiece.dragging = false;
-      if (this.draggedPiece === purePiece) {
-        this.draggedPiece = null;
-        this.dragStartPos = null;
-      }
-
-      const wasInPureEq = purePiece.inEquation === 'pure';
-      purePiece.inEquation = null;
-      if (purePiece.inFraction) {
-        this._removePieceFromFraction(purePiece);
-        this.layoutFractionPieces();
-        this.updateFractionPlatformState();
-      }
-      if (this.pureEquation) {
-        this.pureEquation.dropHover = false;
-        this.pureEquation.removeHover = false;
-        if (wasInPureEq && !this.pureEquation.broken) {
-          this.layoutEquationPieces(this.pureEquation, 'pure');
-        }
-      }
-      this.clearTrembleStates();
-
-      purePiece.broken = true;
-      shadowTarget.broken = true;
-      GameHUD.playSfx('shatter');
-      GameHUD.playSfx('reward');
-      const shardSet = SHARD_SPR[purePiece.type] ? purePiece.type : 'pure';
-      this.spawnShatter(shadowTarget.x, shadowTarget.y, shardSet, 12);
-      this.spawnShatter(shadowTarget.x, shadowTarget.y, 'shadow', 12);
-
-      this.checkIfAllStepTargetsCleared(shadowTarget.x, shadowTarget.y);
-      if (this.phase === 'gameplay') {
-        this.checkEquationSolved();
-        this.triggerDefeatIfImpossible();
-      }
-      return true;
-    },
-
     checkEmeraldAltarBlessing(piece) {
       if (!this.emeraldAltar || !piece || piece.shadow || piece.broken || piece.value <= 0 || piece.inFraction) return false;
       const doubled = piece.value * 2;
@@ -3306,7 +3970,6 @@
       }
       return false;
     },
-
     trySplitCrystalOnTap(piece) {
       if (!piece || piece.shadow || piece.broken || piece.inMoldId || piece.shape || piece.value < 2 || piece.value % 2 !== 0) return false;
       if (piece.type !== 'citrine' && piece.type !== 'aqua') return false;
@@ -3371,257 +4034,6 @@
       }
       return true;
     },
-
-    moveDraggedPieceWithCollision(piece, rawX, rawY) {
-      if (!piece || piece.broken || piece.value <= 0) return { annulled: false };
-
-      const clampedTarget = this.clampCrystalPos(rawX, rawY);
-      let curX = clamp(piece.x, this.STAGE_MIN_X, this.STAGE_MAX_X);
-      let curY = clamp(piece.y, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-
-      const initialHit = this.findTouchingCompatibleShadow(piece, curX, curY);
-      if (initialHit) {
-        piece.x = curX;
-        piece.y = curY;
-        this.triggerImmediateAnnulment(piece, initialHit);
-        return { annulled: true };
-      }
-
-      const totalDx = clampedTarget.x - curX;
-      const totalDy = clampedTarget.y - curY;
-      const totalDist = Math.hypot(totalDx, totalDy);
-      if (totalDist < 1e-4) {
-        piece.x = curX;
-        piece.y = curY;
-        return { annulled: false };
-      }
-
-      const minD = this.SOLID_MIN_DIST;
-      const steps = Math.max(1, Math.ceil(totalDist / 1.25));
-      const stepDx = totalDx / steps;
-      const stepDy = totalDy / steps;
-
-      for (let s = 0; s < steps; s++) {
-        let nx = clamp(curX + stepDx, this.STAGE_MIN_X, this.STAGE_MAX_X);
-        let ny = clamp(curY + stepDy, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-
-        const shadowHit = this.findTouchingCompatibleShadow(piece, nx, ny);
-        if (shadowHit) {
-          piece.x = nx;
-          piece.y = ny;
-          this.triggerImmediateAnnulment(piece, shadowHit);
-          return { annulled: true };
-        }
-
-        let blockedDead = false;
-        for (let iter = 0; iter < 6; iter++) {
-          let anyOverlap = false;
-          for (let i = 0; i < this.pieces.length; i++) {
-            const other = this.pieces[i];
-            if (
-              other === piece ||
-              other.broken ||
-              other.value <= 0 ||
-              other.inFraction ||
-              other.inMoldId ||
-              this.isCompatibleShadowTarget(piece, other, nx, ny)
-            ) {
-              continue;
-            }
-            const canFormEq = !piece.shape && !other.shape && piece.type !== 'opal' && other.type !== 'opal' &&
-              !other.shadow && Boolean(this.pureEquation || this.shadowEquation);
-            const effMinD = ((piece.shape && other.shape && this.getTessellationMatch(other, piece)) || canFormEq) ? 10 : minD;
-            const dx = nx - other.x;
-            const dy = ny - other.y;
-            const d = Math.hypot(dx, dy);
-            if (d < effMinD) {
-              anyOverlap = true;
-              const ux = d > 1e-4 ? dx / d : 1;
-              const uy = d > 1e-4 ? dy / d : 0;
-              if (iter === 0) {
-                const mvX = nx - curX, mvY = ny - curY;
-                const vn = mvX * ux + mvY * uy;
-                if (vn < 0) {
-                  const vtX = mvX - vn * ux, vtY = mvY - vn * uy;
-                  if (Math.hypot(vtX, vtY) <= Math.abs(vn) * 0.25 && Math.hypot(curX - other.x, curY - other.y) <= effMinD + 0.05) {
-                    blockedDead = true;
-                    break;
-                  }
-                }
-              }
-              nx = other.x + ux * effMinD;
-              ny = other.y + uy * effMinD;
-            }
-          }
-          nx = clamp(nx, this.STAGE_MIN_X, this.STAGE_MAX_X);
-          ny = clamp(ny, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-          if (blockedDead || !anyOverlap) break;
-        }
-
-        if (blockedDead) break;
-
-        let valid = true;
-        for (let i = 0; i < this.pieces.length; i++) {
-          const other = this.pieces[i];
-          if (other === piece || other.broken || other.value <= 0 || other.inFraction || other.inMoldId || this.isCompatibleShadowTarget(piece, other, nx, ny)) {
-            continue;
-          }
-          const canFormEq = !piece.shape && !other.shape && piece.type !== 'opal' && other.type !== 'opal' &&
-            !other.shadow && Boolean(this.pureEquation || this.shadowEquation);
-          const effMinD = ((piece.shape && other.shape && this.getTessellationMatch(other, piece)) || canFormEq) ? 10 : minD;
-          if (Math.hypot(nx - other.x, ny - other.y) < effMinD - 0.04) {
-            valid = false;
-            break;
-          }
-        }
-        if (!valid) break;
-
-        curX = nx;
-        curY = ny;
-        piece.x = curX;
-        piece.y = curY;
-
-        if (piece.inFraction && this.fractionPlatform && !this.fractionPlatform.broken) {
-          const fp = this.fractionPlatform;
-          const stillInFrac = Math.abs(curX - fp.x) <= (fp.w * 0.5 + 8) && Math.abs(curY - fp.y) <= (fp.h * 0.5 + 10);
-          if (!stillInFrac) {
-            this.commitActionSnapshot();
-            this._removePieceFromFraction(piece);
-            this.layoutFractionPieces();
-            this.updateFractionPlatformState();
-            GameHUD.playSfx('equationRemove');
-          }
-        }
-
-        if (this.checkEmeraldAltarBlessing(piece)) {
-          if (piece.broken || this.phase !== 'gameplay') return { annulled: true };
-          this.triggerDefeatIfImpossible();
-          if (this.phase !== 'gameplay') return { annulled: true };
-        }
-
-        if (!piece.shape && !piece.inEquation && !piece.inFraction && this.electricShapes && this.electricShapes.length > 0) {
-          for (const es of this.electricShapes) {
-            if (!es.used && es.shape === 'circle' && Math.hypot(curX - es.x, curY - es.y) <= 14) {
-              this.tryEnterElectricShapeNode(es, [piece]);
-              curX = piece.x;
-              curY = piece.y;
-              if (piece.broken || this.phase !== 'gameplay') return { annulled: true };
-              break;
-            }
-          }
-        }
-
-        const postHit = this.findTouchingCompatibleShadow(piece, curX, curY);
-        if (postHit) {
-          this.triggerImmediateAnnulment(piece, postHit);
-          return { annulled: true };
-        }
-      }
-
-      piece.x = curX;
-      piece.y = curY;
-      return { annulled: false };
-    },
-
-    moveEquationWithCollision(rawEqX, rawEqY) {
-      const eq = this.pureEquation;
-      if (!eq || eq.broken) return;
-      const members = this.pieces.filter((p) => !p.broken && p.value > 0 && p.inEquation === 'pure');
-      const spacing = eq.expanded ? 24 : 18;
-      const halfSpan = members.length > 1 ? ((members.length - 1) * spacing) * 0.5 : 0;
-      const minEqX = Math.max(44, this.STAGE_MIN_X + halfSpan);
-      const maxEqX = Math.min(W - 44, this.STAGE_MAX_X - halfSpan);
-      const targetX = clamp(rawEqX, minEqX, maxEqX);
-      const targetY = clamp(rawEqY, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-
-      const totalDx = targetX - eq.x;
-      const totalDy = targetY - eq.y;
-      const totalDist = Math.hypot(totalDx, totalDy);
-      if (totalDist < 1e-4) return;
-
-      const minD = this.SOLID_MIN_DIST;
-      const others = this.pieces.filter((p) => !p.broken && p.value > 0 && p.inEquation !== 'pure');
-      const canShiftBy = (dx, dy) => {
-        for (let m = 0; m < members.length; m++) {
-          const mx = members[m].x + dx, my = members[m].y + dy;
-          if (mx < this.STAGE_MIN_X || mx > this.STAGE_MAX_X || my < this.STAGE_MIN_Y || my > this.STAGE_MAX_Y) return false;
-          for (let o = 0; o < others.length; o++) {
-            if (Math.hypot(mx - others[o].x, my - others[o].y) < minD - 0.04) return false;
-          }
-        }
-        return true;
-      };
-
-      const steps = Math.max(1, Math.ceil(totalDist / 1.5));
-      const sdx = totalDx / steps, sdy = totalDy / steps;
-      for (let s = 0; s < steps; s++) {
-        let ax = 0, ay = 0;
-        if (canShiftBy(sdx, sdy)) { ax = sdx; ay = sdy; }
-        else if (Math.abs(sdx) > 1e-4 && canShiftBy(sdx, 0)) ax = sdx;
-        else if (Math.abs(sdy) > 1e-4 && canShiftBy(0, sdy)) ay = sdy;
-        else break;
-        eq.x += ax;
-        eq.y += ay;
-        for (const m of members) {
-          m.x += ax;
-          m.y += ay;
-        }
-      }
-    },
-
-    resolveFreeCrystalCollisions() {
-      const minD = this.SOLID_MIN_DIST;
-      for (let iter = 0; iter < 6; iter++) {
-        for (let i = 0; i < this.pieces.length; i++) {
-          const p = this.pieces[i];
-          if (p.broken || p.value <= 0 || p.shadow || p.inEquation || p.inFraction || p.inMoldId) continue;
-          p.x = clamp(p.x, this.STAGE_MIN_X, this.STAGE_MAX_X);
-          p.y = clamp(p.y, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-          for (let j = 0; j < this.pieces.length; j++) {
-            if (i === j) continue;
-            const o = this.pieces[j];
-            if (o.broken || o.value <= 0 || o.inMoldId) continue;
-            const dx = p.x - o.x, dy = p.y - o.y;
-            const d = Math.hypot(dx, dy);
-            if (d < minD) {
-              const ux = d > 1e-4 ? dx / d : 0;
-              const uy = d > 1e-4 ? dy / d : -1;
-              if (!o.shadow && !o.inEquation && !o.inFraction && !o.inMoldId) {
-                const push = (minD - d) * 0.5;
-                p.x = clamp(p.x + ux * push, this.STAGE_MIN_X, this.STAGE_MAX_X);
-                p.y = clamp(p.y + uy * push, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-                o.x = clamp(o.x - ux * push, this.STAGE_MIN_X, this.STAGE_MAX_X);
-                o.y = clamp(o.y - uy * push, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-              } else {
-                p.x = clamp(o.x + ux * minD, this.STAGE_MIN_X, this.STAGE_MAX_X);
-                p.y = clamp(o.y + uy * minD, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-              }
-            }
-          }
-        }
-      }
-    },
-
-    layoutEquationPieces(eq, tag) {
-      if (!eq || eq.broken) return;
-      const members = this.pieces.filter((p) => !p.broken && p.value > 0 && p.inEquation === tag);
-      eq.memberCount = members.length;
-      const spacing = eq.expanded ? 24 : 18;
-      const halfSpan = members.length > 1 ? ((members.length - 1) * spacing) * 0.5 : 0;
-      if (this.phase !== 'equation_magnetic') {
-        eq.x = clamp(eq.x, this.STAGE_MIN_X + halfSpan, this.STAGE_MAX_X - halfSpan);
-        eq.y = clamp(eq.y, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-      }
-      const startX = eq.x - halfSpan;
-      members.forEach((m, idx) => {
-        m.x = R(startX + idx * spacing);
-        m.y = R(eq.y);
-      });
-      if (this.phase === 'gameplay') {
-        this.resolveFreeCrystalCollisions();
-      }
-    },
-
     ensurePureEquation(x = 110, y = 76) {
       if (!this.pureEquation || this.pureEquation.broken) {
         this.pureEquation = {
@@ -3635,7 +4047,6 @@
       }
       return this.pureEquation;
     },
-
     breakPureEquation() {
       if (!this.pureEquation || this.pureEquation.broken) return false;
       const members = this.pieces.filter((p) => !p.broken && !p.shadow && p.value > 0 && p.inEquation === 'pure');
@@ -3648,122 +4059,6 @@
       this.resolveFreeCrystalCollisions();
       return true;
     },
-
-    updateOpalProximity(dt) {
-      if (this.phase !== 'gameplay' || !this.draggedPiece || this.disableOpalDrain) {
-        this.clearTrembleStates();
-        return;
-      }
-      const dp = this.draggedPiece;
-      if (dp.broken || dp.value <= 0 || dp.shadow || dp.shape || dp.inEquation === 'pure') {
-        this.clearTrembleStates();
-        return;
-      }
-      if (this.pureEquation && !this.pureEquation.broken && this.isInsideEquationAura(this.pureEquation, dp.x, dp.y, true)) {
-        this.clearTrembleStates();
-        return;
-      }
-      if (this.electricShapes && this.electricShapes.some((es) => !es.used && Math.hypot(dp.x - es.x, dp.y - es.y) <= 22)) {
-        this.clearTrembleStates();
-        return;
-      }
-
-      let activeOpal = null;
-      let activeTarget = null;
-      let bestDist = 26;
-
-      if (dp.type === 'opal') {
-        for (const p of this.pieces) {
-          if (p !== dp && !p.broken && !p.shadow && !p.shape && !p.inMoldId && p.inEquation !== 'pure' && p.value > 0 && p.type !== 'opal') {
-            const d = Math.hypot(dp.x - p.x, dp.y - p.y);
-            if (d <= bestDist) {
-              bestDist = d;
-              activeOpal = dp;
-              activeTarget = p;
-            }
-          }
-        }
-      } else {
-        for (const p of this.pieces) {
-          if (p !== dp && !p.broken && !p.shadow && !p.shape && !p.inMoldId && p.inEquation !== 'pure' && p.value > 0 && p.type === 'opal') {
-            const d = Math.hypot(dp.x - p.x, dp.y - p.y);
-            if (d <= bestDist) {
-              bestDist = d;
-              activeOpal = p;
-              activeTarget = dp;
-            }
-          }
-        }
-      }
-
-      for (const p of this.pieces) p.trembling = false;
-      if (!activeOpal || !activeTarget) {
-        this.opalDrainTimer = 0;
-        return;
-      }
-
-      activeOpal.trembling = true;
-      activeTarget.trembling = true;
-      GameHUD.playSfx('opalPulse');
-      this.opalDrainTimer += dt;
-
-      if (this.opalDrainTimer >= this.opalStepInterval) {
-        this.opalDrainTimer -= this.opalStepInterval;
-        this.commitActionSnapshot();
-        this._gestureSnapshot = null;
-        this._gestureCommitted = false;
-        activeTarget.value -= 1;
-        activeOpal.value -= 1;
-        activeTarget.lastValChangeAt = this.t;
-        activeOpal.lastValChangeAt = this.t;
-        GameHUD.playSfx('opalSubtract');
-
-        this.spawnShatter((activeOpal.x + activeTarget.x) * 0.5, (activeOpal.y + activeTarget.y) * 0.5, 'opal', 6);
-
-        const hadTargetFrac = Boolean(activeTarget.inFraction);
-        const hadOpalFrac = Boolean(activeOpal.inFraction);
-        if (activeTarget.value <= 0) {
-          if (activeTarget.inFraction) {
-            this._removePieceFromFraction(activeTarget);
-          }
-          activeTarget.broken = true;
-          activeTarget.dragging = false;
-          if (this.draggedPiece === activeTarget) this.draggedPiece = null;
-        }
-        if (activeOpal.value <= 0) {
-          if (activeOpal.inFraction) {
-            this._removePieceFromFraction(activeOpal);
-          }
-          activeOpal.broken = true;
-          activeOpal.dragging = false;
-          if (this.draggedPiece === activeOpal) this.draggedPiece = null;
-        }
-        if (activeTarget.broken || activeOpal.broken) {
-          GameHUD.playSfx('shatter');
-          this.clearTrembleStates();
-        }
-        if (this.fractionPlatform && (hadTargetFrac || hadOpalFrac || activeTarget.inFraction || activeOpal.inFraction)) {
-          this.layoutFractionPieces();
-          this.updateFractionPlatformState();
-        }
-        if (!activeTarget.broken && activeTarget.value > 0) {
-          const hit = this.findTouchingCompatibleShadow(activeTarget, activeTarget.x, activeTarget.y);
-          if (hit) {
-            const prevCommitting = this._committingAction;
-            this._committingAction = true;
-            try {
-              this.triggerImmediateAnnulment(activeTarget, hit);
-            } finally {
-              this._committingAction = prevCommitting;
-            }
-            return;
-          }
-        }
-        this.checkEquationSolved();
-        this.triggerDefeatIfImpossible();
-      }
-    },
-
     spawnFloatingBanner(arg1, arg2, arg3) {
       let text, x, y;
       if (typeof arg1 === 'number') {
@@ -3787,7 +4082,6 @@
       GameHUD.playSfx('shapeMaterialize');
       GameHUD.playSfx('shapeBanner');
     },
-
     snapshotPiece(p) {
       return {
         type: p.type,
@@ -3809,7 +4103,6 @@
         components: p.components ? p.components.map((c) => ({ ...c })) : null
       };
     },
-
     getTessellationMatch(target, dragged) {
       if (!target || !dragged || target === dragged) return null;
       if (target.broken || dragged.broken || target.shadow || dragged.shadow) return null;
@@ -3864,7 +4157,7 @@
         return {
           resultShape: total >= 6 ? 'hexagon' : 'triangle',
           targetRotAngle: (curSlices % 6) * (Math.PI / 3),
-          label: total >= 6 ? '6 TRIÂNGULOS = HEXÁGONO!' : `${total}/6 TRIÂNGULOS -> HEXÁGONO`
+          label: total >= 6 ? '6 TRIÂNGULOS = HEXÁGONO!' : `${total} DE 6 FATIAS DO HEXÁGONO!`
         };
       }
 
@@ -3879,13 +4172,12 @@
         return {
           resultShape: 'rhombus',
           targetRotAngle: Math.PI,
-          label: 'TRIÂNGULO + TRIÂNGULO (180°) = LOSANGO'
+          label: 'TRIÂNGULO + TRIÂNGULO = LOSANGO!'
         };
       }
 
       return null;
     },
-
     updateShapeTessellationPreview(dt) {
       let bestMatch = null;
       const dp = this.phase === 'gameplay' ? this.draggedPiece : null;
@@ -3932,7 +4224,6 @@
         }
       }
     },
-
     rejectAtElectricShape(node, piecesToReject = []) {
       if (node) {
         node.barrierUntil = this.t + 0.65;
@@ -3957,7 +4248,6 @@
       this.resolveFreeCrystalCollisions();
       return false;
     },
-
     _finalizeMoldEquationState(eqSnap) {
       const remaining = this.pieces.filter((k) => !k.broken && !k.shadow && k.value > 0 && k.inEquation === 'pure');
       if (remaining.length === 0 && eqSnap) {
@@ -3969,7 +4259,6 @@
       }
       return null;
     },
-
     ejectCrystalFromMold(piece, keepPosition = false) {
       if (!piece || !piece.inMoldId) return false;
       this.commitActionSnapshot();
@@ -4027,7 +4316,6 @@
       GameHUD.playSfx('equationRemove');
       return true;
     },
-
     tryEnterElectricShapeNode(node, candidatePieces = []) {
       if (!node || node.used) return false;
       const validList = candidatePieces.filter((p) => p && !p.broken && !p.shadow && p.value > 0);
@@ -4128,7 +4416,6 @@
       const ordered = validList.slice().sort((a, b) => a.x - b.x);
       return this._consolidateMoldPair(node, ordered[0], ordered[1], eqSnap, ordered);
     },
-
     _consolidateMoldPair(node, first, second, eqSnap = null, rejectPair = null) {
       if (node.shape === 'square' && first.value !== second.value) {
         return this.rejectAtElectricShape(node, rejectPair || [second]);
@@ -4183,7 +4470,6 @@
       }
       return true;
     },
-
     _releaseCircleMoldOnMerge(piece, snap) {
       if (!piece) return snap;
       const nodeId = piece.sourceNodeId || null;
@@ -4202,7 +4488,6 @@
       }
       return snap;
     },
-
     tryTessellateShapes(target, dropped) {
       if (!target || !dropped || target === dropped) return false;
       if (target.broken || dropped.broken || target.shadow || dropped.shadow) return false;
@@ -4386,7 +4671,6 @@
 
       return false;
     },
-
     tryDisassembleShapeOnTap(piece) {
       if (!piece || piece.shadow || piece.broken || !piece.shape) return false;
       if (!piece.components || piece.components.length === 0) return false;
@@ -4484,17 +4768,16 @@
       GameHUD.playSfx('equationRemove');
       return true;
     },
-
     layoutFractionPieces() {
       const fp = this.fractionPlatform;
       if (!fp) return;
-      const spacing = 22;
       if (fp.topPieces && fp.topPieces.length > 0) {
         const topCount = fp.topPieces.length;
-        const startX = fp.x - ((topCount - 1) * spacing) * 0.5;
+        const topSpacing = topCount > 1 ? Math.min(22, Math.floor((fp.w - 16) / (topCount - 1))) : 22;
+        const startX = fp.x - ((topCount - 1) * topSpacing) * 0.5;
         for (let i = 0; i < topCount; i++) {
           const p = fp.topPieces[i];
-          p.x = startX + i * spacing;
+          p.x = startX + i * topSpacing;
           p.y = fp.topY;
           p.inFraction = 'top';
           p.inEquation = null;
@@ -4502,17 +4785,17 @@
       }
       if (fp.bottomPieces && fp.bottomPieces.length > 0) {
         const botCount = fp.bottomPieces.length;
-        const startX = fp.x - ((botCount - 1) * spacing) * 0.5;
+        const botSpacing = botCount > 1 ? Math.min(22, Math.floor((fp.w - 16) / (botCount - 1))) : 22;
+        const startX = fp.x - ((botCount - 1) * botSpacing) * 0.5;
         for (let i = 0; i < botCount; i++) {
           const p = fp.bottomPieces[i];
-          p.x = startX + i * spacing;
+          p.x = startX + i * botSpacing;
           p.y = fp.bottomY;
           p.inFraction = 'bottom';
           p.inEquation = null;
         }
       }
     },
-
     /** Calcula o próximo passo válido na fase atual dos Mundos 2–5 sem alterar nenhum cristal real. */
     computeNextGhostStep() {
       const active = (this.pieces || []).filter((p) => !p.broken && p.value > 0);
@@ -4546,7 +4829,7 @@
       // 1. Plataforma de Fração pronta para dividir ao meio
       const fp = this.fractionPlatform;
       if (fp && !fp.broken && fp.glowing) {
-        return tapHint(fp.x, fp.y, null, 'aqua', fp.resultValue || 1, 'Toque para dividir!');
+        return tapHint(fp.x, fp.y, null, fp.resultType || 'aqua', fp.resultValue || 1, 'Toque para dividir!');
       }
 
       const canManipulatePure = (p) => (
@@ -4557,194 +4840,640 @@
       );
       const freePure = active.filter((p) => !p.shadow && !p.inEquation && !p.inFraction && !p.inMoldId);
       const freeShadow = active.filter((p) => p.shadow && !p.inEquation);
+      const allShadows = active.filter((p) => p.shadow);
+      const allPures = active.filter((p) => !p.shadow);
 
-      // 2. Anulação direta entre cristal puro manipulável e sombrio livre compatível (sem criar beco sem saída)
+      // Mapeia equação sombria vs equação pura (1 para 1) para descobrir o que falta na equação
+      const hasEq = Boolean(this.pureEquation && !this.pureEquation.broken && this.shadowEquation && !this.shadowEquation.broken);
+      const pureEq = hasEq ? active.filter((p) => !p.shadow && p.inEquation === 'pure') : [];
+      const shadowEq = hasEq ? active.filter((p) => p.shadow && p.inEquation === 'shadow') : [];
+      const unmatchedShadowEq = [];
+      const unmatchedPureEq = pureEq.slice();
+      for (const sm of shadowEq) {
+        const matchIdx = unmatchedPureEq.findIndex((pm) => this.arePiecesEquivalent(pm, sm));
+        if (matchIdx >= 0) {
+          unmatchedPureEq.splice(matchIdx, 1);
+        } else {
+          unmatchedShadowEq.push(sm);
+        }
+      }
+      const allNeededShadows = [...freeShadow, ...unmatchedShadowEq];
+
+      const totalPureOpal = allPures.filter((p) => p.type === 'opal').reduce((a, b) => a + b.value, 0);
+      const reqShadowOpal = allShadows.filter((s) => s.type === 'opal').reduce((a, b) => a + b.value, 0);
+      const opalSurplus = this.disableOpalDrain ? 0 : Math.max(0, totalPureOpal - reqShadowOpal);
+
+      // Pontuação de obstáculos ao longo do segmento (evita colidir com outros cristais/altar no caminho reto)
+      const distPointToSeg = (px, py, x1, y1, x2, y2) => {
+        const dx = x2 - x1, dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 1e-4) return Math.hypot(px - x1, py - y1);
+        const t = clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1);
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      };
+      const pathObstacleScore = (src, tx, ty, excludeIds, avoidAltar = false) => {
+        let blockers = 0;
+        for (const other of active) {
+          if (excludeIds && excludeIds.has(other.id)) continue;
+          if (other.inMoldId || other.inFraction) continue;
+          if (distPointToSeg(other.x, other.y, src.x, src.y, tx, ty) < 18) {
+            blockers++;
+          }
+        }
+        if (avoidAltar && this.emeraldAltar && !src.boosted && !src.shape && src.type !== 'opal') {
+          if (distPointToSeg(this.emeraldAltar.x, this.emeraldAltar.y, src.x, src.y, tx, ty) < 22) {
+            blockers += 2;
+          }
+        }
+        return blockers * 10000 + Math.hypot(tx - src.x, ty - src.y);
+      };
+
+      let fallbackBlockedHint = null;
+      const offerDrag = (src, tx, ty, label, excludeIds = null, avoidAltar = false) => {
+        const ex = excludeIds || new Set([src.id]);
+        const score = pathObstacleScore(src, tx, ty, ex, avoidAltar);
+        const hint = dragHint(src, tx, ty, label);
+        if (score < 10000) return hint;
+        if (!fallbackBlockedHint) fallbackBlockedHint = hint;
+        return null;
+      };
+
+      const isSafeWithBroken = (toBreak) => {
+        const saved = toBreak.map((x) => [x, x.broken]);
+        try {
+          for (const x of toBreak) x.broken = true;
+          return this.isStepStillSolvable();
+        } finally {
+          for (const [x, prev] of saved) x.broken = prev;
+        }
+      };
+
+      const isSafeWithOpalDrain = (target, opal) => {
+        const prevTVal = target.value;
+        const prevTBroken = target.broken;
+        const prevOVal = opal.value;
+        const prevOBroken = opal.broken;
+        try {
+          target.value = prevTVal - 1;
+          if (target.value <= 0) target.broken = true;
+          opal.value = prevOVal - 1;
+          if (opal.value <= 0) opal.broken = true;
+          return this.isStepStillSolvable();
+        } finally {
+          target.value = prevTVal;
+          target.broken = prevTBroken;
+          opal.value = prevOVal;
+          opal.broken = prevOBroken;
+        }
+      };
+
+      const isSafeWithMerge = (a, b) => {
+        const prevAVal = a.value;
+        const prevABoost = a.boosted;
+        const prevBBroken = b.broken;
+        try {
+          a.value = prevAVal + b.value;
+          a.boosted = Boolean(a.boosted || b.boosted);
+          b.broken = true;
+          return this.isStepStillSolvable();
+        } finally {
+          a.value = prevAVal;
+          a.boosted = prevABoost;
+          b.broken = prevBBroken;
+        }
+      };
+
+      const isSafeWithSplit = (piece) => {
+        const prevVal = piece.value;
+        const half = prevVal / 2;
+        const fakeClone = {
+          id: '__ghost_split__',
+          type: piece.type,
+          value: half,
+          shadow: false,
+          boosted: Boolean(piece.boosted),
+          broken: false,
+          inEquation: piece.inEquation || null,
+          inFraction: piece.inFraction || null
+        };
+        this.pieces.push(fakeClone);
+        try {
+          piece.value = half;
+          return this.isStepStillSolvable();
+        } finally {
+          piece.value = prevVal;
+          const idx = this.pieces.indexOf(fakeClone);
+          if (idx >= 0) this.pieces.splice(idx, 1);
+        }
+      };
+
+      const isSafeWithBoost = (piece) => {
+        const prevVal = piece.value;
+        const prevBoost = piece.boosted;
+        try {
+          piece.value = prevVal * 2;
+          piece.boosted = true;
+          return this.isStepStillSolvable();
+        } finally {
+          piece.value = prevVal;
+          piece.boosted = prevBoost;
+        }
+      };
+
+      // 2. Anulação direta entre cristal puro manipulável e sombrio livre compatível (prefere caminho sem obstáculos)
+      const directAnnulCands = [];
       for (const p of active) {
         if (!canManipulatePure(p)) continue;
         for (const s of freeShadow) {
-          if (this.isCompatibleShadowTarget(p, s, s.x, s.y)) {
-            let safeToAnnul = true;
-            const prevPBroken = p.broken;
-            const prevSBroken = s.broken;
-            try {
-              p.broken = true;
-              s.broken = true;
-              safeToAnnul = this.isStepStillSolvable();
-            } finally {
-              p.broken = prevPBroken;
-              s.broken = prevSBroken;
-            }
-            if (safeToAnnul) {
-              return dragHint(p, s.x, s.y, 'Anular cristais!');
-            }
+          if (this.isCompatibleShadowTarget(p, s, s.x, s.y) && isSafeWithBroken([p, s])) {
+            directAnnulCands.push({
+              p,
+              s,
+              score: pathObstacleScore(p, s.x, s.y, new Set([p.id, s.id]), true)
+            });
           }
         }
+      }
+      if (directAnnulCands.length > 0) {
+        directAnnulCands.sort((a, b) => a.score - b.score);
+        const best = directAnnulCands[0];
+        const picked = offerDrag(best.p, best.s.x, best.s.y, 'Anular cristais!', new Set([best.p.id, best.s.id]), true);
+        if (picked) return picked;
       }
 
       // 3. Preencher ou equilibrar Plataforma de Fração ainda não equilibrada
       if (fp && !fp.broken && !fp.glowing) {
-        const fracCandidate = freePure.find((p) => !p.shape && p.type !== 'opal');
-        if (fracCandidate) {
-          const destY = (fp.topSum === 0 || fp.topSum < fp.bottomSum) ? fp.topY : fp.bottomY;
-          return dragHint(fracCandidate, fp.x, destY, 'Preencher fração!');
-        }
-        if (fp.topSum > fp.bottomSum && (fp.topPieces || []).length > 0) {
-          const movable = fp.topPieces.find((p) => !p.broken && p.value <= fp.topSum - fp.bottomSum) || fp.topPieces[0];
-          if (movable) {
-            return dragHint(movable, fp.x, fp.bottomY, 'Equilibrar fração!');
+        const tNum = fp.targetNum ?? 1;
+        const tDen = fp.targetDen ?? 1;
+        const topList = (fp.topPieces || []).filter((p) => !p.broken && p.value > 0);
+        const botList = (fp.bottomPieces || []).filter((p) => !p.broken && p.value > 0);
+        let topQ = { n: 0, d: 1 };
+        for (const p of topList) topQ = addRationals(topQ, p.value);
+        let botQ = { n: 0, d: 1 };
+        for (const p of botList) botQ = addRationals(botQ, p.value);
+        const topSum = topQ.n / topQ.d;
+        const botSum = botQ.n / botQ.d;
+        const scaledTop = topSum * tDen;
+        const scaledBot = botSum * tNum;
+
+        const checkPostDivideSolvable = (usedIds) => {
+          const postPures = allPures
+            .filter((p) => !usedIds.has(p.id) && !p.inFraction)
+            .map((p) => ({ type: p.type, value: p.value, boosted: Boolean(p.boosted), shape: p.shape || null }));
+          postPures.push({ type: fp.resultType || 'aqua', value: fp.resultValue || 1, boosted: false, shape: null });
+          return this._canSolvePiecesWithoutFraction(postPures, allShadows, Boolean(this.emeraldAltar), Boolean(this.disableOpalDrain));
+        };
+
+        const fracFreePool = freePure
+          .filter((p) => !p.shape && p.type !== 'opal')
+          .sort((a, b) => {
+            const aMatch = a.type === (fp.resultType || 'aqua') ? 0 : 1;
+            const bMatch = b.type === (fp.resultType || 'aqua') ? 0 : 1;
+            return aMatch - bMatch;
+          });
+
+        // 3a. Conclusão em 1 movimento: adicionar peça livre ao topo/base, mover entre topo<->base, ou remover excesso
+        for (const cand of fracFreePool) {
+          const usedTop = new Set([cand.id]);
+          if (botList.length > 0 && areFractionsEquivalent(addRationals(topQ, cand.value), botQ, tNum, tDen) && checkPostDivideSolvable(usedTop)) {
+            const h = offerDrag(cand, fp.x, fp.topY, 'Preencher fração!');
+            if (h) return h;
+          }
+          if (topList.length > 0 && areFractionsEquivalent(topQ, addRationals(botQ, cand.value), tNum, tDen) && checkPostDivideSolvable(usedTop)) {
+            const h = offerDrag(cand, fp.x, fp.bottomY, 'Preencher fração!');
+            if (h) return h;
           }
         }
-        if (fp.bottomSum > fp.topSum && (fp.bottomPieces || []).length > 0) {
-          const movable = fp.bottomPieces.find((p) => !p.broken && p.value <= fp.bottomSum - fp.topSum) || fp.bottomPieces[0];
-          if (movable) {
-            return dragHint(movable, fp.x, fp.topY, 'Equilibrar fração!');
+        for (const tp of topList) {
+          const newTopQ = addRationals(topQ, -tp.value);
+          const newBotQ = addRationals(botQ, tp.value);
+          if (topList.length > 1 && areFractionsEquivalent(newTopQ, newBotQ, tNum, tDen) && checkPostDivideSolvable(new Set())) {
+            return dragHint(tp, fp.x, fp.bottomY, 'Equilibrar fração!');
+          }
+        }
+        for (const bp of botList) {
+          const newTopQ = addRationals(topQ, bp.value);
+          const newBotQ = addRationals(botQ, -bp.value);
+          if (botList.length > 1 && areFractionsEquivalent(newTopQ, newBotQ, tNum, tDen) && checkPostDivideSolvable(new Set())) {
+            return dragHint(bp, fp.x, fp.topY, 'Equilibrar fração!');
+          }
+        }
+        if (topList.length >= 2) {
+          for (const tp of topList) {
+            const newTopQ = addRationals(topQ, -tp.value);
+            if (areFractionsEquivalent(newTopQ, botQ, tNum, tDen)) {
+              return dragHint(tp, Math.max(this.STAGE_MIN_X + 12, fp.x - fp.w * 0.5 - 24), fp.topY, 'Ajustar fração!');
+            }
+          }
+        }
+        if (botList.length >= 2) {
+          for (const bp of botList) {
+            const newBotQ = addRationals(botQ, -bp.value);
+            if (areFractionsEquivalent(topQ, newBotQ, tNum, tDen)) {
+              return dragHint(bp, Math.max(this.STAGE_MIN_X + 12, fp.x - fp.w * 0.5 - 24), fp.bottomY, 'Ajustar fração!');
+            }
+          }
+        }
+
+        // 3b. Dreno de Opala antes ou dentro da fração (ex: Rio Fase 4 Etapa 1: white(5) - 1 = white(4))
+        const freeOpalsForFrac = freePure.filter((p) => !p.shape && p.type === 'opal');
+        if (opalSurplus > 0 && freeOpalsForFrac.length > 0) {
+          const opal = freeOpalsForFrac[0];
+          const maxReduce = Math.min(opalSurplus, opal.value);
+          for (const q of [...topList, ...botList, ...fracFreePool]) {
+            if (q.value < 2) continue;
+            for (let drain = 1; drain <= Math.min(maxReduce, q.value - 1); drain++) {
+              const reduced = q.value - drain;
+              let reachesBalance = false;
+              if (q.inFraction === 'top' && botList.length > 0) {
+                reachesBalance = areFractionsEquivalent(addRationals(topQ, -drain), botQ, tNum, tDen);
+              } else if (q.inFraction === 'bottom' && topList.length > 0) {
+                reachesBalance = areFractionsEquivalent(topQ, addRationals(botQ, -drain), tNum, tDen);
+              } else if (!q.inFraction) {
+                reachesBalance = (
+                  (botList.length > 0 && areFractionsEquivalent(addRationals(topQ, reduced), botQ, tNum, tDen)) ||
+                  (topList.length > 0 && areFractionsEquivalent(topQ, addRationals(botQ, reduced), tNum, tDen))
+                );
+              }
+              if (reachesBalance && isSafeWithOpalDrain(q, opal)) {
+                const h = offerDrag(opal, q.x, q.y, 'Subtrair com Opala!', new Set([opal.id, q.id]));
+                if (h) return h;
+              }
+            }
+          }
+        }
+
+        // 3c. Dividir cristal par dentro ou fora para equilibrar a fração
+        for (const p of [...topList, ...botList, ...fracFreePool]) {
+          if ((p.type !== 'citrine' && p.type !== 'aqua') || p.value < 2 || p.value % 2 !== 0) continue;
+          const half = p.value / 2;
+          let helps = false;
+          if (p.inFraction === 'top') {
+            helps = areFractionsEquivalent(addRationals(topQ, -half), addRationals(botQ, half), tNum, tDen) ||
+              (topList.length === 1 && botList.length === 0 && tNum === tDen);
+          } else if (p.inFraction === 'bottom') {
+            helps = areFractionsEquivalent(addRationals(topQ, half), addRationals(botQ, -half), tNum, tDen) ||
+              (botList.length === 1 && topList.length === 0 && tNum === tDen);
+          } else {
+            helps = (topList.length === 0 && botList.length === 0 && tNum === tDen) ||
+              areFractionsEquivalent(addRationals(topQ, half), botQ, tNum, tDen) ||
+              areFractionsEquivalent(topQ, addRationals(botQ, half), tNum, tDen);
+          }
+          if (helps && isSafeWithSplit(p)) {
+            return tapHint(p.x, p.y, p.id, visType(p), p.value, 'Toque para dividir!');
+          }
+        }
+
+        // 3d. Troca de slots quando 1 peça no topo e 1 na base estão invertidas (ex: alvo 1/2 com 4 em cima e 2 embaixo)
+        if (topList.length === 1 && botList.length === 1 && areFractionsEquivalent(botQ, topQ, tNum, tDen)) {
+          return dragHint(topList[0], fp.x, fp.bottomY, 'Equilibrar fração!');
+        }
+
+        // 3e. Preenchimento multi-peças com peça livre (sem usar peça que já casa com shadowEq quando há alternativa)
+        if (fracFreePool.length > 0) {
+          const nonEqFree = fracFreePool.filter((p) => !unmatchedShadowEq.some((s) => this.arePiecesEquivalent(p, s)));
+          const pool = nonEqFree.length > 0 ? nonEqFree : fracFreePool;
+          let chosen = pool[0];
+          let destY = fp.topY;
+          if (topList.length === 0 && botList.length === 0) {
+            chosen = pool.slice().sort((a, b) => b.value - a.value)[0];
+            destY = fp.topY;
+          } else if (topList.length === 0) {
+            destY = fp.topY;
+          } else if (botList.length === 0) {
+            destY = fp.bottomY;
+          } else {
+            destY = scaledTop < scaledBot ? fp.topY : fp.bottomY;
+          }
+          const h = offerDrag(chosen, fp.x, destY, 'Preencher fração!');
+          if (h) return h;
+        }
+
+        // 3f. Reequilíbrio estritamente melhorado dentro da plataforma (nunca ping-pong com slot único!)
+        const curDiff = Math.abs(scaledTop - scaledBot);
+        if (topList.length >= 2 && scaledTop > scaledBot) {
+          const bestMove = topList.find((tp) => Math.abs((topSum - tp.value) * tDen - (botSum + tp.value) * tNum) < curDiff);
+          if (bestMove) return dragHint(bestMove, fp.x, fp.bottomY, 'Equilibrar fração!');
+        }
+        if (botList.length >= 2 && scaledBot > scaledTop) {
+          const bestMove = botList.find((bp) => Math.abs((topSum + bp.value) * tDen - (botSum - bp.value) * tNum) < curDiff);
+          if (bestMove) return dragHint(bestMove, fp.x, fp.topY, 'Equilibrar fração!');
+        }
+
+        // 3g. Resgate: peça necessária para a fração foi colocada na Equação Cristalina
+        if (hasEq && pureEq.length > 0) {
+          const rescue = pureEq.find((p) => !p.shape && p.type !== 'opal' && p.type === (fp.resultType || 'aqua')) ||
+            pureEq.find((p) => !p.shape && p.type !== 'opal');
+          if (rescue) {
+            if (!this.pureEquation.expanded) {
+              return tapHint(this.pureEquation.x, this.pureEquation.y, null, 'pure', 1, 'Toque para expandir!');
+            }
+            const destY = (topList.length === 0 || scaledTop < scaledBot) ? fp.topY : fp.bottomY;
+            return dragHint(rescue, fp.x, destY, 'Preencher fração!');
           }
         }
       }
 
-      // 4. Tesselação entre formas geométricas já esculpidas
+      // 4. Tesselação entre formas geométricas já esculpidas (apenas quando produz forma alvo ou intermediária necessária)
+      const neededShapesSet = new Set(allNeededShadows.filter((s) => s.shape).map((s) => s.shape));
       const shapedPure = freePure.filter((p) => Boolean(p.shape));
       for (let i = 0; i < shapedPure.length; i++) {
         for (let j = i + 1; j < shapedPure.length; j++) {
-          if (typeof this.getTessellationMatch === 'function' && this.getTessellationMatch(shapedPure[i], shapedPure[j])) {
-            return dragHint(shapedPure[j], shapedPure[i].x, shapedPure[i].y, 'Unir formas!');
+          const match = typeof this.getTessellationMatch === 'function' ? this.getTessellationMatch(shapedPure[i], shapedPure[j]) : null;
+          if (!match) continue;
+          const resShape = match.resultShape;
+          const isUseful = neededShapesSet.has(resShape) || (resShape === 'triangle' && neededShapesSet.has('hexagon'));
+          if (isUseful) {
+            const h = offerDrag(shapedPure[j], shapedPure[i].x, shapedPure[i].y, 'Unir formas!', new Set([shapedPure[j].id, shapedPure[i].id]));
+            if (h) return h;
           }
         }
       }
 
-      // 5. Moldes Elétricos da Caatinga
+      // 5. Moldes Elétricos da Caatinga (consciente dos alvos sombrios e ordem borda->miolo)
       const openMolds = (this.electricShapes || []).filter((es) => !es.used);
       if (openMolds.length > 0) {
         const unshapedFree = freePure.filter((p) => !p.shape);
+        const desiredMoldSpecs = [];
+        for (const s of allNeededShadows) {
+          if (!s.shape) continue;
+          const hasExact = allPures.some((p) => !p.inMoldId && this.arePiecesEquivalent(p, s));
+          if (hasExact) continue;
+          if (s.shape === 'pentagon') {
+            desiredMoldSpecs.push({
+              shape: 'triangle',
+              borderType: s.triBorder || s.upperType || s.coreType,
+              coreType: s.triCore || s.upperType || s.coreType,
+              value: null
+            });
+            desiredMoldSpecs.push({
+              shape: 'trapezoid',
+              borderType: s.trapBorder || s.borderType,
+              coreType: s.trapCore || s.lowerType || s.borderType,
+              value: null
+            });
+          } else if (s.shape === 'rectangle' && s.joinedSquares) {
+            desiredMoldSpecs.push({
+              shape: 'square',
+              borderType: s.borderType || s.type,
+              coreType: s.coreType || s.type,
+              value: s.value / 2
+            });
+          } else {
+            desiredMoldSpecs.push({
+              shape: s.shape,
+              borderType: s.borderType || s.type,
+              coreType: s.coreType || s.type,
+              value: s.value
+            });
+          }
+        }
+
         for (const es of openMolds) {
-          let candidate = null;
+          const specsForMold = desiredMoldSpecs.filter((sp) => sp.shape === es.shape);
+          if (es.shape === 'circle') {
+            const candidate = unshapedFree.find((p) => (
+              specsForMold.some((sp) => sp.borderType === p.type && sp.value === p.value)
+            )) || (
+              (openMolds.filter((m) => m.shape === 'circle').length >= 2 || shapedPure.some((sh) => sh.shape === 'circle'))
+                ? unshapedFree.find((p) => specsForMold.some((sp) => sp.borderType === p.type && p.value < sp.value))
+                : null
+            );
+            if (candidate) {
+              const h = offerDrag(candidate, es.x, es.y, 'Encaixar no molde!');
+              if (h) return h;
+            }
+            continue;
+          }
+
           if (es.firstPieceId) {
-            if (es.shape === 'square') {
-              candidate = unshapedFree.find((p) => p.value === es.firstValue);
-            } else if (es.shape === 'rectangle') {
-              candidate = unshapedFree.find((p) => p.value !== es.firstValue);
-            } else {
-              candidate = unshapedFree[0];
+            const partner = unshapedFree.find((p) => {
+              if (es.shape === 'square' && p.value !== es.firstValue) return false;
+              if (es.shape === 'rectangle' && p.value === es.firstValue) return false;
+              if (specsForMold.length === 0) return true;
+              return specsForMold.some((sp) => (
+                sp.borderType === es.borderType &&
+                sp.coreType === p.type &&
+                (sp.value === null || sp.value === es.firstValue + p.value)
+              ));
+            });
+            if (partner) {
+              const h = offerDrag(partner, es.x, es.y, 'Encaixar no molde!');
+              if (h) return h;
             }
           } else {
-            // Prioriza cristal que já casa diretamente com um sombrio dessa forma ou valor
-            candidate = unshapedFree.find((p) => freeShadow.some((s) => s.shape === es.shape && s.value === p.value)) || unshapedFree[0];
+            const firstCand = unshapedFree.find((p) => {
+              const matchingSpecs = specsForMold.filter((sp) => sp.borderType === p.type);
+              if (matchingSpecs.length === 0) return false;
+              return unshapedFree.some((q) => {
+                if (q === p) return false;
+                if (es.shape === 'square' && q.value !== p.value) return false;
+                if (es.shape === 'rectangle' && q.value === p.value) return false;
+                return matchingSpecs.some((sp) => (
+                  sp.coreType === q.type &&
+                  (sp.value === null || sp.value === p.value + q.value)
+                ));
+              });
+            });
+            if (firstCand) {
+              const h = offerDrag(firstCand, es.x, es.y, 'Encaixar no molde!');
+              if (h) return h;
+            }
           }
-          if (candidate) {
-            return dragHint(candidate, es.x, es.y, 'Encaixar no molde!');
+        }
+
+        // Desmonta forma mal construída que não casa com nenhum alvo nem tesselação útil
+        const misplacedShape = shapedPure.find((sh) => (
+          Array.isArray(sh.components) &&
+          sh.components.length > 0 &&
+          !allNeededShadows.some((s) => this.arePiecesEquivalent(sh, s)) &&
+          !shapedPure.some((other) => other !== sh && this.getTessellationMatch(sh, other))
+        ));
+        if (misplacedShape) {
+          return tapHint(misplacedShape.x, misplacedShape.y, misplacedShape.id, visType(misplacedShape), misplacedShape.value, 'Toque para desmontar!');
+        }
+      }
+
+      // 6. Opala livre subtraindo cristal livre (somente quando há excedente de Opala e reduzindo para um alvo real)
+      const freeOpals = freePure.filter((p) => !p.shape && p.type === 'opal');
+      const freeNonOpals = freePure.filter((p) => !p.shape && p.type !== 'opal');
+      if (opalSurplus > 0 && freeOpals.length > 0 && freeNonOpals.length > 0) {
+        const opal = freeOpals[0];
+        const neededByType = (t) => allNeededShadows.filter((s) => (s.borderType || s.type) === t);
+        const target = freeNonOpals.find((q) => {
+          const targetsT = neededByType(q.type);
+          const directOver = targetsT.some((s) => q.value > s.value);
+          const sumFreeT = freeNonOpals.filter((x) => x.type === q.type).reduce((a, b) => a + b.value, 0);
+          const sumNeedT = targetsT.reduce((a, b) => a + b.value, 0);
+          return q.value >= 2 && (directOver || sumFreeT > sumNeedT) && isSafeWithOpalDrain(q, opal);
+        });
+        if (target) {
+          const h = offerDrag(opal, target.x, target.y, 'Subtrair com Opala!', new Set([opal.id, target.id]));
+          if (h) return h;
+        }
+      }
+
+      // 7. Fusão direcionada entre cristais livres da mesma cor (para atingir sombra, círculo ou ingrediente de molde)
+      for (let i = 0; i < freeNonOpals.length; i++) {
+        for (let j = i + 1; j < freeNonOpals.length; j++) {
+          const a = freeNonOpals[i], b = freeNonOpals[j];
+          if (a.type !== b.type) continue;
+          const sumVal = a.value + b.value;
+          if (sumVal > getMaxPieceValue(a, sumVal)) continue;
+          const matchesTargetVal = allNeededShadows.some((s) => (s.borderType || s.type) === a.type && s.value === sumVal);
+          const helpsSquareMold = openMolds.some((es) => es.shape === 'square') &&
+            allNeededShadows.some((s) => (s.shape === 'square' || s.shape === 'rectangle') && (s.borderType === a.type || s.coreType === a.type));
+          if ((matchesTargetVal || helpsSquareMold) && isSafeWithMerge(a, b)) {
+            const h = offerDrag(a, b.x, b.y, 'Fundir cristais!', new Set([a.id, b.id]));
+            if (h) return h;
           }
         }
       }
 
-      // 6. Citrino / Água-Marinha par divisível por toque
-      const splitCandidate = freePure.find((p) => (
-        !p.shape &&
-        (p.type === 'citrine' || p.type === 'aqua') &&
-        p.value >= 2 &&
-        p.value % 2 === 0 &&
-        !freeShadow.some((s) => !s.shape && s.type === p.type && s.value === p.value)
-      ));
+      // 8. Citrino / Água-Marinha par divisível por toque (sem quebrar peça já idêntica a sombra necessária)
+      const splitCandidate = freePure.find((p) => {
+        if (p.shape || (p.type !== 'citrine' && p.type !== 'aqua') || p.value < 2 || p.value % 2 !== 0) return false;
+        const needCount = allNeededShadows.filter((s) => !s.shape && s.type === p.type && s.value === p.value).length;
+        const haveCount = allPures.filter((q) => !q.shape && q.type === p.type && q.value === p.value).length;
+        if (needCount > 0 && haveCount <= needCount) return false;
+        const needFreeCount = freeShadow.filter((s) => !s.shape && s.type === p.type && s.value === p.value).length;
+        const haveFreeCount = freePure.filter((q) => !q.shape && q.type === p.type && q.value === p.value).length;
+        if (needFreeCount > 0 && haveFreeCount <= needFreeCount) return false;
+        const half = p.value / 2;
+        const helpsDirectly = allNeededShadows.some((s) => !s.shape && s.type === p.type && s.value === half);
+        const helpsViaAltar = Boolean(this.emeraldAltar && !p.boosted) && allNeededShadows.some((s) => !s.shape && s.type === p.type && s.value === half * 2 && needCount === 0);
+        return (helpsDirectly || helpsViaAltar || needCount === 0) && isSafeWithSplit(p);
+      });
       if (splitCandidate) {
         return tapHint(splitCandidate.x, splitCandidate.y, splitCandidate.id, visType(splitCandidate), splitCandidate.value, 'Toque para dividir!');
       }
 
-      // 7. Altar Esmeralda (multiplicação x2)
+      // 9. Altar Esmeralda (multiplicação x2 verificando sombras livres E equação sombria)
       if (this.emeraldAltar) {
-        const freeQuartz = freePure.filter((p) => !p.shape && p.type !== 'opal' && !p.boosted && (p.value * 2) <= getMaxPieceValue(p, p.value * 2));
-        const altarTarget = freeQuartz.find((p) => freeShadow.some((s) => s.type === p.type && s.value === p.value * 2)) || freeQuartz[0];
-        if (altarTarget) {
-          return dragHint(altarTarget, this.emeraldAltar.x, this.emeraldAltar.y, 'Multiplicar no altar!');
+        const altarCands = freePure.filter((p) => !p.shape && p.type !== 'opal' && !p.boosted && (p.value * 2) <= getMaxPieceValue(p, p.value * 2));
+        const exactBoost = altarCands.find((p) => (
+          allNeededShadows.some((s) => !s.shape && s.type === p.type && s.value === p.value * 2) &&
+          isSafeWithBoost(p)
+        ));
+        if (exactBoost) {
+          const h = offerDrag(exactBoost, this.emeraldAltar.x, this.emeraldAltar.y, 'Multiplicar no altar!');
+          if (h) return h;
+        }
+        const sumByNeedType = (t) => allNeededShadows.filter((s) => !s.shape && s.type === t).reduce((a, b) => a + b.value, 0);
+        const sumByPureType = (t) => allPures.filter((p) => !p.shape && p.type === t).reduce((a, b) => a + b.value, 0);
+        const deficitBoost = altarCands.find((p) => sumByPureType(p.type) < sumByNeedType(p.type) && isSafeWithBoost(p));
+        if (deficitBoost) {
+          const h = offerDrag(deficitBoost, this.emeraldAltar.x, this.emeraldAltar.y, 'Multiplicar no altar!');
+          if (h) return h;
         }
       }
 
-      // 8. Opala livre subtraindo cristal livre
-      const freeOpals = freePure.filter((p) => !p.shape && p.type === 'opal');
-      const freeNonOpals = freePure.filter((p) => !p.shape && p.type !== 'opal');
-      if (freeOpals.length > 0 && freeNonOpals.length > 0) {
-        const target = freeNonOpals.find((q) => freeShadow.some((s) => s.type === q.type && q.value > s.value)) ||
-          freeNonOpals.find((q) => q.value >= 2) ||
-          freeNonOpals[0];
-        return dragHint(freeOpals[0], target.x, target.y, 'Subtrair com Opala!');
-      }
-
-      // 9. Equação Cristalina
-      if (this.pureEquation && !this.pureEquation.broken && this.shadowEquation && !this.shadowEquation.broken) {
-        const pureEq = active.filter((p) => !p.shadow && p.inEquation === 'pure');
-        const shadowEq = active.filter((p) => p.shadow && p.inEquation === 'shadow');
+      // 10. Equação Cristalina (suporta peças com forma geométrica, evita auto-merge perigoso e remove excesso)
+      if (hasEq) {
         const sumByType = (arr, t) => arr.filter((p) => p.type === t).reduce((s, p) => s + p.value, 0);
+        const eqDropTargetX = (src) => {
+          const dist = Math.hypot(src.x - this.pureEquation.x, src.y - this.pureEquation.y);
+          return dist < 12
+            ? clamp(this.pureEquation.x + 14, this.STAGE_MIN_X, this.STAGE_MAX_X)
+            : this.pureEquation.x;
+        };
 
-        const freeForEq = freePure.find((p) => {
-          if (p.shape) return false;
-          if (p.type === 'opal') return freeShadow.length === 0;
-          return !freeShadow.some((s) => s.type === p.type) && sumByType(pureEq, p.type) < sumByType(shadowEq, p.type);
-        });
-        if (freeForEq) {
-          return dragHint(freeForEq, this.pureEquation.x, this.pureEquation.y, 'Colocar na equação!');
-        }
-
-        if (!this.pureEquation.expanded) {
-          return tapHint(this.pureEquation.x, this.pureEquation.y, null, 'pure', 1, 'Toque para expandir!');
-        }
-
-        const eqOpals = pureEq.filter((p) => p.type === 'opal');
-        const eqQuartz = pureEq.filter((p) => p.type !== 'opal');
-        if (eqOpals.length > 0 && eqQuartz.length > 0) {
-          const target = eqQuartz.find((q) => sumByType(pureEq, q.type) > sumByType(shadowEq, q.type)) || eqQuartz[0];
-          return dragHint(eqOpals[0], target.x, target.y, 'Subtrair na equação!');
-        }
-        for (let i = 0; i < eqQuartz.length; i++) {
-          for (let j = i + 1; j < eqQuartz.length; j++) {
-            const sumVal = eqQuartz[i].value + eqQuartz[j].value;
-            if (eqQuartz[i].type === eqQuartz[j].type && sumVal <= getMaxPieceValue(eqQuartz[i], sumVal)) {
-              return dragHint(eqQuartz[i], eqQuartz[j].x, eqQuartz[j].y, 'Somar na equação!');
+        const exactFreeForEq = freePure.find((p) => {
+          if (!unmatchedShadowEq.some((sm) => this.arePiecesEquivalent(p, sm))) return false;
+          if (!p.shape && p.type !== 'opal') {
+            const sameInEq = pureEq.find((q) => !q.shape && q.type === p.type);
+            if (sameInEq) {
+              return (sameInEq.value + p.value) <= getMaxPieceValue(sameInEq, sameInEq.value + p.value) && isSafeWithMerge(sameInEq, p);
             }
+          }
+          return isSafeWithBroken([]);
+        });
+        if (exactFreeForEq) {
+          const h = offerDrag(exactFreeForEq, eqDropTargetX(exactFreeForEq), this.pureEquation.y, 'Colocar na equação!');
+          if (h) return h;
+        }
+
+        const partialFreeForEq = freePure.find((p) => {
+          if (p.shape) return false;
+          if (p.type === 'opal') return opalSurplus === 0 && unmatchedShadowEq.some((s) => s.type === 'opal');
+          const neededFreeCount = freeShadow.filter((s) => !s.shape && s.type === p.type && s.value === p.value).length;
+          const freeExactCount = freePure.filter((q) => !q.shape && q.type === p.type && q.value === p.value).length;
+          if (neededFreeCount > 0 && freeExactCount <= neededFreeCount) return false;
+          const sameInEq = pureEq.find((q) => !q.shape && q.type === p.type);
+          if (sameInEq && ((sameInEq.value + p.value) > getMaxPieceValue(sameInEq, sameInEq.value + p.value) || !isSafeWithMerge(sameInEq, p))) {
+            return false;
+          }
+          return sumByType(pureEq, p.type) < sumByType(shadowEq, p.type);
+        });
+        if (partialFreeForEq) {
+          const h = offerDrag(partialFreeForEq, eqDropTargetX(partialFreeForEq), this.pureEquation.y, 'Colocar na equação!');
+          if (h) return h;
+        }
+
+        if (unmatchedPureEq.length > 0 || unmatchedShadowEq.length > 0) {
+          const splittableInEq = unmatchedPureEq.find((p) => (
+            !p.shape &&
+            (p.type === 'citrine' || p.type === 'aqua') &&
+            p.value >= 2 &&
+            p.value % 2 === 0 &&
+            isSafeWithSplit(p)
+          ));
+          if (splittableInEq) {
+            return tapHint(splittableInEq.x, splittableInEq.y, splittableInEq.id, visType(splittableInEq), splittableInEq.value, 'Toque para dividir!');
+          }
+
+          if (!this.pureEquation.expanded) {
+            return tapHint(this.pureEquation.x, this.pureEquation.y, null, 'pure', 1, 'Toque para expandir!');
+          }
+
+          const eqOpals = pureEq.filter((p) => p.type === 'opal');
+          const eqQuartz = pureEq.filter((p) => p.type !== 'opal');
+          if (opalSurplus > 0 && eqOpals.length > 0 && eqQuartz.length > 0) {
+            const target = eqQuartz.find((q) => sumByType(pureEq, q.type) > sumByType(shadowEq, q.type) && isSafeWithOpalDrain(q, eqOpals[0]));
+            if (target) {
+              return dragHint(eqOpals[0], target.x, target.y, 'Subtrair na equação!');
+            }
+          }
+          for (let i = 0; i < eqQuartz.length; i++) {
+            for (let j = i + 1; j < eqQuartz.length; j++) {
+              if (eqQuartz[i].shape || eqQuartz[j].shape) continue;
+              const sumVal = eqQuartz[i].value + eqQuartz[j].value;
+              if (eqQuartz[i].type === eqQuartz[j].type && sumVal <= getMaxPieceValue(eqQuartz[i], sumVal)) {
+                const neededHere = unmatchedShadowEq.some((s) => !s.shape && s.type === eqQuartz[i].type && s.value === sumVal);
+                if (neededHere && isSafeWithMerge(eqQuartz[i], eqQuartz[j])) {
+                  return dragHint(eqQuartz[i], eqQuartz[j].x, eqQuartz[j].y, 'Somar na equação!');
+                }
+              }
+            }
+          }
+          if (unmatchedPureEq.length > 0) {
+            const out = unmatchedPureEq[0];
+            return dragHint(out, clamp(this.pureEquation.x - 42, this.STAGE_MIN_X, this.STAGE_MAX_X), clamp(this.pureEquation.y + 34, this.STAGE_MIN_Y, this.STAGE_MAX_Y), 'Retirar da equação!');
           }
         }
       }
 
-      // 10. Fusão de puros da mesma cor ou fallback para Citrino/Água par restante
+      if (fallbackBlockedHint) {
+        return fallbackBlockedHint;
+      }
+
+      // 11. Fallback seguro: fusão livre compatível ou divisão segura
       for (let i = 0; i < freeNonOpals.length; i++) {
         for (let j = i + 1; j < freeNonOpals.length; j++) {
           const a = freeNonOpals[i], b = freeNonOpals[j];
           const sumVal = a.value + b.value;
-          if (a.type === b.type && sumVal <= getMaxPieceValue(a, sumVal)) {
+          if (a.type === b.type && sumVal <= getMaxPieceValue(a, sumVal) && isSafeWithMerge(a, b)) {
             return dragHint(a, b.x, b.y, 'Fundir cristais!');
           }
         }
       }
-      const anySplit = freePure.find((p) => !p.shape && (p.type === 'citrine' || p.type === 'aqua') && p.value >= 2 && p.value % 2 === 0);
+      const anySplit = freePure.find((p) => !p.shape && (p.type === 'citrine' || p.type === 'aqua') && p.value >= 2 && p.value % 2 === 0 && isSafeWithSplit(p));
       if (anySplit) {
         return tapHint(anySplit.x, anySplit.y, anySplit.id, visType(anySplit), anySplit.value, 'Toque para dividir!');
       }
-      if (freePure.length > 0 && freeShadow.length > 0) {
-        return dragHint(freePure[0], freeShadow[0].x, freeShadow[0].y, 'Mover cristal!');
-      }
       return null;
     },
-
     /** Dispara a animação fantasma de dica do próximo passo nos Mundos 2–5 sem mutar peças reais. */
-    triggerGhostHandHint() {
-      if (
-        this.phase !== 'gameplay' ||
-        TutorialModal.isOpen ||
-        DialogueBox.isOpen ||
-        this.forestNinja ||
-        this.riverMelody ||
-        this.shellGame
-      ) {
-        return false;
-      }
-      const step = this.computeNextGhostStep();
-      if (!step) return false;
-      this.ghostHandAnim = {
-        ...step,
-        t: 0,
-        duration: step.kind === 'tap' ? 1.8 : 2.2
-      };
-      GameHUD.playSfx('Select');
-      return true;
-    },
-
     /** Clona recursivamente subcomponentes de formas geométricas da Caatinga. */
     _cloneComponents(comps) {
       if (!Array.isArray(comps)) return null;
@@ -4754,7 +5483,6 @@
         components: this._cloneComponents(c.components)
       }));
     },
-
     /** Clona profundamente uma peça dos Mundos 2–5 preservando fração, molde e geometria. */
     _clonePieceState(p) {
       return {
@@ -4787,141 +5515,37 @@
         y: p.y
       };
     },
-
     /** Captura um snapshot completo do estado atual da etapa dos Mundos 2–5. */
-    captureStepSnapshot() {
-      return {
-        pieces: (this.pieces || []).map((p) => this._clonePieceState(p)),
-        pureEquation: this.pureEquation ? { ...this.pureEquation } : null,
-        shadowEquation: this.shadowEquation ? { ...this.shadowEquation } : null,
-        emeraldAltar: this.emeraldAltar ? { ...this.emeraldAltar } : null,
-        tutorialHighlightId: this.tutorialHighlightId || null,
-        fractionPlatform: this.fractionPlatform ? {
-          ...this.fractionPlatform,
-          topPieces: [],
-          bottomPieces: [],
-          topPieceIds: (this.fractionPlatform.topPieces || []).map((p) => p.id),
-          bottomPieceIds: (this.fractionPlatform.bottomPieces || []).map((p) => p.id)
-        } : null,
-        electricShapes: (this.electricShapes || []).map((es) => ({ ...es }))
-      };
-    },
-
     /** Empilha o snapshot pré-ação no histórico (sem duplicar dentro do mesmo gesto). */
-    commitActionSnapshot(customSnap = null) {
-      if (this._committingAction) return;
-      if (this._gestureSnapshot) {
-        if (!this._gestureCommitted) {
-          this.actionHistory.push(this._gestureSnapshot);
-          this._gestureCommitted = true;
-        }
-        return;
-      }
-      this.actionHistory.push(customSnap || this.captureStepSnapshot());
-    },
-
     /** Restaura exatamente um snapshot dos Mundos 2–5, reconectando frações/moldes e efeito temporal. */
-    restoreStepSnapshot(snap, isAutoDeadEnd = false) {
-      if (!snap) return false;
-      const visType = (p) => (p.type === 'opal' ? 'opal' : (p.shadow ? 'shadow' : (p.type === 'white' ? 'pure' : p.type)));
-      const curById = new Map((this.pieces || []).map((p) => [p.id, p]));
-      const trails = [];
-      for (const sp of snap.pieces) {
-        if (sp.broken || sp.shadow) continue;
-        const cur = curById.get(sp.id);
-        if (cur && (cur.broken || Math.hypot((cur.x || 0) - sp.x, (cur.y || 0) - sp.y) >= 4 || cur.value !== sp.value || cur.shape !== sp.shape)) {
-          trails.push({
-            fromX: cur.x ?? sp.x,
-            fromY: cur.y ?? sp.y,
-            toX: sp.x,
-            toY: sp.y,
-            pieceType: visType(sp),
-            pieceValue: sp.value
-          });
-        }
-      }
-
-      this.pieces = (snap.pieces || []).map((p) => ({
-        ...this._clonePieceState(p),
-        dragging: false,
-        trembling: false
-      }));
-      this.pureEquation = snap.pureEquation ? { ...snap.pureEquation, dropHover: false, removeHover: false } : null;
-      this.shadowEquation = snap.shadowEquation ? { ...snap.shadowEquation } : null;
-      this.emeraldAltar = snap.emeraldAltar ? { ...snap.emeraldAltar } : null;
-      this.tutorialHighlightId = snap.tutorialHighlightId || null;
-      this.electricShapes = (snap.electricShapes || []).map((es) => ({ ...es, hover: false }));
-
-      if (snap.fractionPlatform) {
-        const pieceMap = new Map(this.pieces.map((p) => [p.id, p]));
-        const restoredFp = { ...snap.fractionPlatform, topHover: false, bottomHover: false };
-        restoredFp.topPieces = (snap.fractionPlatform.topPieceIds || []).map((id) => pieceMap.get(id)).filter(Boolean);
-        restoredFp.bottomPieces = (snap.fractionPlatform.bottomPieceIds || []).map((id) => pieceMap.get(id)).filter(Boolean);
-        delete restoredFp.topPieceIds;
-        delete restoredFp.bottomPieceIds;
-        this.fractionPlatform = restoredFp;
-        if (typeof this.layoutFractionPieces === 'function') {
-          this.layoutFractionPieces();
-        }
-        if (typeof this.updateFractionPlatformState === 'function') {
-          this.updateFractionPlatformState();
-        }
-      } else {
-        this.fractionPlatform = null;
-      }
-
-      this.selectedPiece = null;
-      this.draggedPiece = null;
-      this.dragStartPos = null;
-      this.equationPointer = null;
-      this.tessellationPreview = null;
-      this.magneticAnim = null;
-      this.equationShockEffect = null;
-      this.ghostHandAnim = null;
-      this.opalDrainTimer = 0;
-      this._gestureSnapshot = null;
-      this._gestureCommitted = false;
-      this.deadEndAutoRewindPending = false;
-      this.clearTrembleStates();
-
-      this.phase = 'gameplay';
-      this.phaseTime = 0;
-      this.protag.state = 'idle';
-      this.rewindAnim = {
-        t: 0,
-        duration: 0.75,
-        isAutoDeadEnd: Boolean(isAutoDeadEnd),
-        label: isAutoDeadEnd ? 'BECO SEM SAÍDA DESFEITO!' : 'VOLTANDO NO TEMPO!',
-        trails
-      };
-      this.spawnShatter(160, 96, 'emerald', 10);
-      return true;
-    },
-
     /** Executa a Habilidade 2 (Voltar no Tempo) nos Mundos 2–5. */
-    triggerTimeRewind(isAutoDeadEnd = false) {
-      const canRunAuto = Boolean(isAutoDeadEnd) && this.phase === 'defeat_pause';
-      if (this.phase !== 'gameplay' && !canRunAuto) return false;
-      if (TutorialModal.isOpen || DialogueBox.isOpen || this.forestNinja || this.riverMelody || this.shellGame) return false;
-      if (!this.actionHistory || this.actionHistory.length === 0) return false;
-
-      const prevSnap = this.actionHistory.pop();
-      this.restoreStepSnapshot(prevSnap, canRunAuto);
-      GameHUD.playSfx('timeRewind');
-      return true;
-    },
+    toExactRational,
+    areFractionsEquivalent,
 
     updateFractionPlatformState() {
       const fp = this.fractionPlatform;
       if (!fp || fp.broken) return;
       fp.topPieces = (fp.topPieces || []).filter((p) => !p.broken && p.value > 0);
       fp.bottomPieces = (fp.bottomPieces || []).filter((p) => !p.broken && p.value > 0);
-      const sumTop = (fp.topPieces || []).reduce((acc, p) => acc + (p.value || 0), 0);
-      const sumBottom = (fp.bottomPieces || []).reduce((acc, p) => acc + (p.value || 0), 0);
-      fp.topSum = sumTop;
-      fp.bottomSum = sumBottom;
+      let topQ = { n: 0, d: 1 };
+      for (const p of fp.topPieces) {
+        topQ = addRationals(topQ, p.value || 0);
+      }
+      let botQ = { n: 0, d: 1 };
+      for (const p of fp.bottomPieces) {
+        botQ = addRationals(botQ, p.value || 0);
+      }
+      fp.topRational = topQ;
+      fp.bottomRational = botQ;
+      fp.topSum = topQ.n / topQ.d;
+      fp.bottomSum = botQ.n / botQ.d;
+
+      const tNum = fp.targetNum ?? 1;
+      const tDen = fp.targetDen ?? 1;
       const wasGlowing = fp.glowing;
-      fp.glowing = sumTop > 0 && sumTop === sumBottom;
+      fp.glowing = areFractionsEquivalent(topQ, botQ, tNum, tDen);
+      fp.fillRatio = fp.bottomSum > 0 ? (fp.topSum / fp.bottomSum) : 0;
+
       if (!wasGlowing && fp.glowing) {
         if (global.CrystalAudio?.fractionPinkGlow) {
           global.CrystalAudio.fractionPinkGlow();
@@ -4929,18 +5553,25 @@
           GameHUD.playSfx('shapeSnap');
         }
         this.spawnShatter(fp.x, fp.y, 'rose', 6);
+        if (fp.autoDivide !== false) {
+          fp.autoDividePending = true;
+          fp.autoDivideTimer = 0;
+        }
+      } else if (!fp.glowing) {
+        fp.autoDividePending = false;
+        fp.autoDivideTimer = 0;
       }
     },
-
     isInsideFractionPlatform(x, y) {
       const fp = this.fractionPlatform;
       if (!fp || fp.broken) return false;
       return Math.abs(x - fp.x) <= (fp.w * 0.5 + 4) && Math.abs(y - fp.y) <= (fp.h * 0.5 + 4);
     },
-
     triggerFractionDivide() {
       const fp = this.fractionPlatform;
       if (!fp || fp.broken || !fp.glowing) return;
+      fp.autoDividePending = false;
+      fp.autoDivideTimer = 0;
       this.commitActionSnapshot();
       fp.broken = true;
 
@@ -4959,25 +5590,28 @@
       }
       this.pieces = this.pieces.filter((p) => !p.broken && p.value > 0);
 
+      const resType = fp.resultType || 'aqua';
+      const resVal = fp.resultValue || 1;
       const resultPiece = {
         id: 'ri_frac_res_' + Math.floor(Math.random() * 100000),
-        type: fp.resultType || 'aqua',
-        value: fp.resultValue || 1,
+        type: resType,
+        value: resVal,
         shadow: false,
         boosted: false,
         inEquation: null,
         inFraction: null,
+        lastValChangeAt: this.t,
         x: fp.x,
         y: fp.y
       };
       this.pieces.push(resultPiece);
 
       this.spawnFloatingBanner('DIVISÃO!', fp.x, fp.y - 12);
+      E.CanvasA11y?.announce?.(`Fração equilibrada e dividida! Cristal ${resType === 'white' ? 'Quartzo' : 'Água-Marinha'} formado.`, { speak: true });
       this.fractionPlatform = null;
       this.checkEquationSolved();
       this.triggerDefeatIfImpossible();
     },
-
     _mergeSameColorPieces(target, source) {
       if (!target || !source || target === source || target.broken || source.broken) return false;
       if (target.shadow || source.shadow) return false;
@@ -5046,7 +5680,6 @@
       }
       return true;
     },
-
     checkPieceDrop(dropped) {
       if (!dropped || dropped.broken || dropped.value <= 0) return;
 
@@ -5082,21 +5715,6 @@
             const botOthers = (fp.bottomPieces || []).filter((p) => p !== dropped && !p.broken && p.value > 0);
             targetSlot = (topOthers.length > 0 && botOthers.length === 0) ? 'bottom' : (dropped.y < fp.y ? 'top' : 'bottom');
           }
-          const targetList = targetSlot === 'top' ? fp.topPieces : fp.bottomPieces;
-          const mergeTarget = (targetList || []).find((other) =>
-            other !== dropped &&
-            !other.broken &&
-            !other.shadow &&
-            !other.shape &&
-            other.value > 0 &&
-            other.type === dropped.type &&
-            Math.hypot(dropped.x - other.x, dropped.y - other.y) <= 20 &&
-            (other.value + dropped.value) <= getMaxPieceValue(other, other.value + dropped.value)
-          );
-          if (mergeTarget && this._mergeSameColorPieces(mergeTarget, dropped)) {
-            return;
-          }
-
           commitDropOnce();
           const wasInPureEq = dropped.inEquation === 'pure';
           this._removePieceFromFraction(dropped);
@@ -5295,7 +5913,6 @@
         if (shadowTarget) this.triggerImmediateAnnulment(dropped, shadowTarget);
       }
     },
-
     _computeColorMinDrainBFS(color, initPieces, targets, hasAltar, maxOpalDrain) {
       const canSplit = color === 'citrine' || color === 'aqua';
       const sortedTargets = targets.slice().sort((a, b) => b - a);
@@ -5431,14 +6048,216 @@
 
       return Infinity;
     },
+    _canSolvePiecesWithoutFraction(pures, shadows, hasAltar, disableOpalDrain) {
+      const pureOpals = pures.filter((p) => p.type === 'opal');
+      const shadowOpals = shadows.filter((s) => s.type === 'opal');
+      if (shadowOpals.length > pureOpals.length) return false;
+      const totalPureOpal = pureOpals.reduce((a, b) => a + b.value, 0);
+      const reqShadowOpal = shadowOpals.reduce((a, b) => a + b.value, 0);
+      if (totalPureOpal < reqShadowOpal) return false;
 
+      const maxOpalDrain = disableOpalDrain ? 0 : (totalPureOpal - reqShadowOpal);
+      let totalMinDrainNeeded = 0;
+
+      for (const color of ['white', 'rose', 'citrine', 'aqua']) {
+        const targets = shadows.filter((s) => s.type === color).map((s) => s.value);
+        if (targets.length === 0) continue;
+        const initPieces = pures
+          .filter((p) => p.type === color)
+          .map((p) => ({ v: p.value, b: p.boosted ? 1 : 0 }));
+        if (initPieces.length === 0) return false;
+
+        const minDrain = this._computeColorMinDrainBFS(color, initPieces, targets, hasAltar, maxOpalDrain);
+        if (!Number.isFinite(minDrain)) return false;
+        totalMinDrainNeeded += minDrain;
+        if (totalMinDrainNeeded > maxOpalDrain) return false;
+      }
+
+      return true;
+    },
+    _isStepSolvableWithFractionPlatform(pures, shadows, fp, hasAltar, disableOpalDrain) {
+      if (this._canSolvePiecesWithoutFraction(pures, shadows, hasAltar, disableOpalDrain)) {
+        return true;
+      }
+      const pureOpals = pures.filter((p) => p.type === 'opal');
+      const shadowOpals = shadows.filter((s) => s.type === 'opal');
+      if (shadowOpals.length > pureOpals.length) return false;
+      const totalPureOpal = pureOpals.reduce((a, b) => a + b.value, 0);
+      const reqShadowOpal = shadowOpals.reduce((a, b) => a + b.value, 0);
+      if (totalPureOpal < reqShadowOpal) return false;
+
+      const maxOpalDrain = disableOpalDrain ? 0 : (totalPureOpal - reqShadowOpal);
+      const tNum = fp.targetNum ?? 1;
+      const tDen = fp.targetDen ?? 1;
+      const resType = fp.resultType || 'aqua';
+      const resValue = fp.resultValue || 1;
+
+      const shapedPures = pures.filter((p) => Boolean(p.shape)).map((p) => ({
+        type: p.type,
+        value: p.value,
+        boosted: Boolean(p.boosted),
+        shape: p.shape
+      }));
+      const initItems = pures
+        .filter((p) => p.type !== 'opal' && !p.shape)
+        .map((p) => ({ t: p.type, v: p.value, b: p.boosted ? 1 : 0 }));
+
+      if (initItems.length < 2) return false;
+
+      const normalize = (arr) => arr.slice().sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) || (a.v - b.v) || (a.b - b.b));
+      const stateKey = (arr) => arr.map((p) => p.t[0] + p.v + p.b).join(',');
+
+      const canPartitionSolve = (items, drainUsed) => {
+        const remOpal = totalPureOpal - drainUsed;
+        const postOpals = shadowOpals.map((s) => ({ type: 'opal', value: s.value, boosted: false }));
+        const extraOpal = remOpal - reqShadowOpal;
+        if (extraOpal > 0) {
+          postOpals.push({ type: 'opal', value: extraOpal, boosted: false });
+        }
+
+        const n = items.length;
+        const topQInit = { n: 0, d: 1 };
+        const botQInit = { n: 0, d: 1 };
+        const restBuf = [];
+
+        const dfs = (idx, topQ, botQ, topCount, botCount) => {
+          if (idx >= n) {
+            if (topCount === 0 || botCount === 0) return false;
+            if (!areFractionsEquivalent(topQ, botQ, tNum, tDen)) return false;
+            const postPures = [
+              ...shapedPures,
+              ...postOpals,
+              ...restBuf.map((it) => ({ type: it.t, value: it.v, boosted: Boolean(it.b) })),
+              { type: resType, value: resValue, boosted: false }
+            ];
+            return this._canSolvePiecesWithoutFraction(postPures, shadows, hasAltar, disableOpalDrain);
+          }
+          const it = items[idx];
+          if (dfs(idx + 1, addRationals(topQ, it.v), botQ, topCount + 1, botCount)) return true;
+          if (dfs(idx + 1, topQ, addRationals(botQ, it.v), topCount, botCount + 1)) return true;
+          restBuf.push(it);
+          const okRest = dfs(idx + 1, topQ, botQ, topCount, botCount);
+          restBuf.pop();
+          return okRest;
+        };
+
+        return dfs(0, topQInit, botQInit, 0, 0);
+      };
+
+      const start = normalize(initItems);
+      if (canPartitionSolve(start, 0)) return true;
+
+      const bestDrain = new Map();
+      const buckets = Array.from({ length: maxOpalDrain + 1 }, () => []);
+      bestDrain.set(stateKey(start), 0);
+      buckets[0].push(start);
+
+      let visitedCount = 0;
+      const MAX_STATES = 2000;
+
+      const pushState = (nextArr, drainCost) => {
+        if (drainCost > maxOpalDrain) return false;
+        const norm = normalize(nextArr);
+        const key = stateKey(norm);
+        const prev = bestDrain.get(key);
+        if (prev !== undefined && prev <= drainCost) return false;
+        if (canPartitionSolve(norm, drainCost)) return true;
+        bestDrain.set(key, drainCost);
+        buckets[drainCost].push(norm);
+        return false;
+      };
+
+      for (let d = 0; d <= maxOpalDrain; d++) {
+        const q = buckets[d];
+        for (let head = 0; head < q.length; head++) {
+          const cur = q[head];
+          const curKey = stateKey(cur);
+          if (bestDrain.get(curKey) < d) continue;
+          visitedCount++;
+          if (visitedCount > MAX_STATES) return true;
+
+          // 1. Altar de Esmeralda
+          if (hasAltar) {
+            let lastSig = '';
+            for (let i = 0; i < cur.length; i++) {
+              const p = cur[i];
+              const sig = p.t + ',' + p.v + ',' + p.b;
+              if (sig === lastSig) continue;
+              lastSig = sig;
+              const maxA = getMaxPieceValue(p.t, p.v * 2);
+              if (!p.b && p.v * 2 <= maxA) {
+                const next = cur.slice();
+                next[i] = { t: p.t, v: p.v * 2, b: 1 };
+                if (pushState(next, d)) return true;
+              }
+            }
+          }
+
+          // 2. Divisão (Citrino e Água-Marinha pares)
+          if (cur.length < 7) {
+            let lastSig = '';
+            for (let i = 0; i < cur.length; i++) {
+              const p = cur[i];
+              const sig = p.t + ',' + p.v + ',' + p.b;
+              if (sig === lastSig) continue;
+              lastSig = sig;
+              if ((p.t === 'citrine' || p.t === 'aqua') && p.v >= 2 && p.v % 2 === 0) {
+                const next = cur.slice();
+                const half = p.v / 2;
+                next.splice(i, 1, { t: p.t, v: half, b: p.b }, { t: p.t, v: half, b: p.b });
+                if (pushState(next, d)) return true;
+              }
+            }
+          }
+
+          // 3. Soma / Fusão entre duas peças da mesma cor
+          const seenMerge = new Set();
+          for (let i = 0; i < cur.length; i++) {
+            for (let j = i + 1; j < cur.length; j++) {
+              const a = cur[i], b = cur[j];
+              if (a.t !== b.t) continue;
+              const sumVal = a.v + b.v;
+              if (sumVal > getMaxPieceValue(a.t, sumVal)) continue;
+              const mKey = a.t + ':' + a.v + a.b + '+' + b.v + b.b;
+              if (seenMerge.has(mKey)) continue;
+              seenMerge.add(mKey);
+              const next = [];
+              for (let k = 0; k < cur.length; k++) {
+                if (k !== i && k !== j) next.push(cur[k]);
+              }
+              next.push({ t: a.t, v: sumVal, b: (a.b || b.b) ? 1 : 0 });
+              if (pushState(next, d)) return true;
+            }
+          }
+
+          // 4. Dreno de Opala de Fogo (-1 unidade de valor >= 2)
+          if (d < maxOpalDrain) {
+            let lastSig = '';
+            for (let i = 0; i < cur.length; i++) {
+              const p = cur[i];
+              const sig = p.t + ',' + p.v + ',' + p.b;
+              if (sig === lastSig) continue;
+              lastSig = sig;
+              if (p.v >= 2) {
+                const next = cur.slice();
+                next[i] = { t: p.t, v: p.v - 1, b: p.b };
+                if (pushState(next, d + 1)) return true;
+              }
+            }
+          }
+        }
+      }
+
+      return false;
+    },
     isStepStillSolvable() {
       const shadows = this.pieces.filter((p) => p.shadow && !p.broken && p.value > 0);
       if (shadows.length === 0) return true;
       const pures = this.pieces.filter((p) => !p.shadow && !p.broken && p.value > 0);
       if (pures.length === 0) return false;
+      const hasAltar = Boolean(this.emeraldAltar);
       if (this.fractionPlatform && !this.fractionPlatform.broken) {
-        return true;
+        return this._isStepSolvableWithFractionPlatform(pures, shadows, this.fractionPlatform, hasAltar, Boolean(this.disableOpalDrain));
       }
       if (this.worldKey === 'caatinga' || (this.electricShapes && this.electricShapes.length > 0)) {
         const hasNonCircleShape =
@@ -5458,97 +6277,8 @@
         }
       }
 
-      const pureOpals = pures.filter((p) => p.type === 'opal');
-      const shadowOpals = shadows.filter((s) => s.type === 'opal');
-      if (shadowOpals.length > pureOpals.length) return false;
-      const totalPureOpal = pureOpals.reduce((a, b) => a + b.value, 0);
-      const reqShadowOpal = shadowOpals.reduce((a, b) => a + b.value, 0);
-      if (totalPureOpal < reqShadowOpal) return false;
-
-      const maxOpalDrain = this.disableOpalDrain ? 0 : (totalPureOpal - reqShadowOpal);
-      const hasAltar = Boolean(this.emeraldAltar);
-      let totalMinDrainNeeded = 0;
-
-      for (const color of ['white', 'rose', 'citrine', 'aqua']) {
-        const targets = shadows.filter((s) => s.type === color).map((s) => s.value);
-        if (targets.length === 0) continue;
-        const initPieces = pures
-          .filter((p) => p.type === color)
-          .map((p) => ({ v: p.value, b: p.boosted ? 1 : 0 }));
-        if (initPieces.length === 0) return false;
-
-        const minDrain = this._computeColorMinDrainBFS(color, initPieces, targets, hasAltar, maxOpalDrain);
-        if (!Number.isFinite(minDrain)) return false;
-        totalMinDrainNeeded += minDrain;
-        if (totalMinDrainNeeded > maxOpalDrain) return false;
-      }
-
-      return true;
+      return this._canSolvePiecesWithoutFraction(pures, shadows, hasAltar, Boolean(this.disableOpalDrain));
     },
-
-    triggerDefeatIfImpossible() {
-      if (this.phase !== 'gameplay') return;
-      if (!this.pieces.some((k) => k.shadow && !k.broken && k.value > 0)) return;
-      if (!this.isStepStillSolvable()) {
-        if (this.draggedPiece) {
-          this.draggedPiece.dragging = false;
-          this.draggedPiece = null;
-        }
-        this.dragStartPos = null;
-        this.equationPointer = null;
-        this.clearTrembleStates();
-        GameHUD.playSfx('error');
-        this.deadEndAutoRewindPending = Boolean(
-          this.actionHistory &&
-          this.actionHistory.length > 0 &&
-          typeof GameHUD.canUseAbility === 'function' &&
-          GameHUD.canUseAbility(2)
-        );
-        this.phase = 'defeat_pause';
-        this.phaseTime = 0;
-      }
-    },
-
-    checkIfAllStepTargetsCleared(originX, originY) {
-      const remainingShadows = this.pieces.some((k) => k.shadow && !k.broken);
-      const remainingShadowEq = this.shadowEquation && !this.shadowEquation.broken;
-      if (!remainingShadows && !remainingShadowEq) {
-        this.onStepCleared(originX, originY);
-      }
-    },
-
-    checkEquationSolved() {
-      if (this.phase !== 'gameplay' || !this.pureEquation || !this.shadowEquation) return;
-      if (this.pureEquation.broken || this.shadowEquation.broken) return;
-
-      const pureMembers = this.pieces.filter((p) => !p.broken && !p.shadow && p.value > 0 && p.inEquation === 'pure');
-      const shadowMembers = this.pieces.filter((p) => !p.broken && p.shadow && p.value > 0 && p.inEquation === 'shadow');
-      if (pureMembers.length !== shadowMembers.length || shadowMembers.length === 0) return;
-
-      const pool = pureMembers.slice();
-      for (const sm of shadowMembers) {
-        const idx = pool.findIndex((pm) => this.arePiecesEquivalent(pm, sm));
-        if (idx < 0) return;
-        pool.splice(idx, 1);
-      }
-
-      this.pureEquation.expanded = false;
-      this.layoutEquationPieces(this.pureEquation, 'pure');
-      this.layoutEquationPieces(this.shadowEquation, 'shadow');
-      GameHUD.playSfx('equationMagnetic');
-
-      this.phase = 'equation_magnetic';
-      this.phaseTime = 0;
-      this.magneticAnim = {
-        pStartX: this.pureEquation.x,
-        pStartY: this.pureEquation.y,
-        sStartX: this.shadowEquation.x,
-        sStartY: this.shadowEquation.y,
-        midX: R((this.pureEquation.x + this.shadowEquation.x) * 0.5),
-        midY: R((this.pureEquation.y + this.shadowEquation.y) * 0.5)
-      };
-    },
-
     // ==========================================================================
     // MINIGAME DA FASE 5 DA CAATINGA: 'SHELL GAME' (O DESAFIO DAS AREIAS — 6 RODADAS)
     // ==========================================================================
@@ -5578,7 +6308,7 @@
         ]
       };
       this.pieces = [
-        { id: 'ca5_shell_opal_left',  type: 'opal', value: 1, shadow: false, x: 42,  y: 104 },
+        { id: 'ca5_shell_opal_left',  type: 'opal', value: 1, shadow: false, x: 68,  y: 104 },
         { id: 'ca5_shell_opal_right', type: 'opal', value: 1, shadow: false, x: 278, y: 104 }
       ];
       this.electricShapes = [];
@@ -5599,7 +6329,6 @@
         this.phaseTime = 0;
       }
     },
-
     setupShellRound(roundIdx) {
       const sg = this.shellGame;
       if (!sg) return;
@@ -5612,7 +6341,7 @@
       const spacing = isSanctuary
         ? (count <= 2 ? 48 : (count === 3 ? 40 : (count === 4 ? 32 : 28)))
         : (count <= 2 ? 56 : (count === 3 ? 46 : (count === 4 ? 38 : 32)));
-      const centerX = isSanctuary ? 166 : 160;
+      const centerX = isSanctuary ? 166 : 182;
       const startX = R(centerX - ((count - 1) * spacing) * 0.5);
       const baseY = isSanctuary ? 90 : 104;
 
@@ -5625,6 +6354,10 @@
       sg.swapsRemaining = rDef.swaps;
       sg.swapStyle = rDef.style;
       sg.swapDuration = rDef.duration / Math.max(1, rDef.swaps);
+      sg.lastSwapPairIds = null;
+      sg.lastWasFeint = false;
+      sg.winningCupSwaps = 0;
+      sg.swapHistory = [];
       sg.cups = Array.from({ length: count }, (_, i) => ({
         id: i,
         slot: i,
@@ -5636,8 +6369,8 @@
         targetY: baseY,
         liftY: 18
       }));
+      this.runStageHook('onMinigameEvent', 'shell_round_setup', { roundIdx });
     },
-
     beginNextShellSwap() {
       const sg = this.shellGame;
       if (!sg) return false;
@@ -5651,9 +6384,30 @@
       sg.swapsRemaining--;
       sg.swapTimer = 0;
       const n = sg.cups.length;
-      const a = (sg.swapsRemaining + sg.roundIndex) % n;
-      let b = (a + 1 + (sg.swapsRemaining & 1)) % n;
-      if (b === a) b = (a + 1) % n;
+
+      // Gera pares não-ordenados com embaralhamento aleatório real e entropia controlada
+      const allPairs = [];
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          allPairs.push([i, j]);
+        }
+      }
+      let candidates = allPairs;
+      if (n >= 3 && sg.lastSwapPairIds) {
+        const [prevA, prevB] = sg.lastSwapPairIds;
+        const filtered = candidates.filter(([i, j]) => !(i === prevA && j === prevB));
+        if (filtered.length > 0) candidates = filtered;
+      }
+      // Garante que o copo vencedor participe do embaralhamento pelo menos uma vez na rodada
+      if (sg.swapsRemaining <= 1 && (sg.winningCupSwaps || 0) === 0) {
+        const withWinner = candidates.filter(([i, j]) => i === sg.winningCup || j === sg.winningCup);
+        if (withWinner.length > 0) candidates = withWinner;
+      }
+
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)] || [0, Math.min(1, n - 1)];
+      const flipDir = Math.random() < 0.5;
+      const a = flipDir ? chosen[1] : chosen[0];
+      const b = flipDir ? chosen[0] : chosen[1];
 
       const cupA = sg.cups[a];
       const cupB = sg.cups[b];
@@ -5662,10 +6416,19 @@
       cupB.startX = cupB.x;
       cupB.startY = cupB.y;
 
-      // Fintas nos modos triangle_feint / quantum_feint a cada 4ª troca
-      const isFeint = (sg.swapStyle === 'triangle_feint' || sg.swapStyle === 'quantum_feint') && (sg.swapsRemaining % 4 === 1);
+      // Fintas nos modos triangle_feint / quantum_feint com variação controlada (nunca 2 fintas seguidas nem na última troca)
+      const supportsFeint = sg.swapStyle === 'triangle_feint' || sg.swapStyle === 'quantum_feint';
+      const isFeint = Boolean(supportsFeint && !sg.lastWasFeint && sg.swapsRemaining > 0 && Math.random() < 0.28);
       sg.feintMidpoint = isFeint;
+      sg.lastWasFeint = isFeint;
+      sg.lastSwapPairIds = [Math.min(a, b), Math.max(a, b)];
+      if (!Array.isArray(sg.swapHistory)) sg.swapHistory = [];
+      sg.swapHistory.push({ a, b, isFeint });
+
       if (!isFeint) {
+        if (a === sg.winningCup || b === sg.winningCup) {
+          sg.winningCupSwaps = (sg.winningCupSwaps || 0) + 1;
+        }
         cupA.targetX = cupB.startX;
         cupA.targetY = cupB.startY;
         cupB.targetX = cupA.startX;
@@ -5683,7 +6446,26 @@
       GameHUD.playSfx('sandSlide');
       return true;
     },
-
+    findNearestShellCup(x, y, maxRadius = 18) {
+      const sg = this.shellGame;
+      if (!sg || !sg.cups || !sg.cups.length) return -1;
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      let bestDx = Infinity;
+      for (let i = 0; i < sg.cups.length; i++) {
+        const cup = sg.cups[i];
+        const d = Math.hypot(x - cup.x, y - cup.y);
+        if (d <= maxRadius) {
+          const dx = Math.abs(x - cup.x);
+          if (d < bestDist - 1e-6 || (Math.abs(d - bestDist) <= 1e-6 && dx < bestDx)) {
+            bestDist = d;
+            bestDx = dx;
+            bestIdx = i;
+          }
+        }
+      }
+      return bestIdx;
+    },
     pickShellCup(cupIndex) {
       const sg = this.shellGame;
       if (!sg || this.phase !== 'shell_game_pick') return false;
@@ -5702,7 +6484,6 @@
       }
       return true;
     },
-
     updateShellGame(dt) {
       const sg = this.shellGame;
       if (!sg) return;
@@ -5803,7 +6584,6 @@
         }
       }
     },
-
     finishShellGameVictory() {
       this.shellGame = null;
       this.stopMusicAudio();
@@ -5840,13 +6620,11 @@
         VictoryChoreography?.resetAudioState?.(this);
       });
     },
-
     getShellCalmBtnRect() {
       return this.worldKey === 'sanctuary'
-        ? { x: 6, y: 23, w: 86, h: 14 }
+        ? { x: 6, y: 24, w: 86, h: 14 }
         : this.shellCalmBtnRect;
     },
-
     drawShellGame(ctx, tq) {
       const sg = this.shellGame;
       if (!sg) return;
@@ -5885,31 +6663,31 @@
         return;
       }
 
-      // Cabeçalho da Rodada + Botão Modo Calmo (Acessibilidade sem penalização)
+      // Cabeçalho da Rodada + Botão Modo Calmo (Acessibilidade sem penalização, sem cruzar o Cristal Gigante x=142..210)
       const totalRounds = sg.rounds.length || 6;
       if (isSanctuary) {
-        drawParchmentBox(ctx, 96, 23, 142, 14);
+        drawParchmentBox(ctx, 96, 24, 142, 14);
         drawPixelTextCentered(
           ctx,
           `Desafio das Areias - Rodada ${rDef.round}/${totalRounds}`,
           167,
-          27,
+          28,
           '#ffffff',
           '#000000',
           134,
           8
         );
       } else {
-        drawParchmentBox(ctx, 110, 23, 148, 15);
+        drawParchmentBox(ctx, 6, 24, 130, 14);
         drawPixelTextCentered(
           ctx,
           `Desafio das Areias - Rodada ${rDef.round}/${totalRounds}`,
-          184,
+          71,
           27,
           '#ffffff',
           '#000000',
-          140,
-          8
+          122,
+          7
         );
       }
 
@@ -5924,14 +6702,14 @@
         ctx,
         sg.calmMode ? 'Modo Calmo: ON' : 'Modo Calmo: OFF',
         cb.x + cb.w / 2,
-        cb.y + 3,
+        cb.y + (isSanctuary ? 3 : 2),
         '#FEF3C7',
         '#1f1410',
         cb.w - 4,
-        8
+        isSanctuary ? 8 : 7
       );
 
-      // Tapete de areia dourada do altar
+      // Tapete de areia dourada do altar (afastado da fada Ordem em x=42)
       if (isSanctuary) {
         ctx.fillStyle = '#D97706';
         ctx.fillRect(100, 98, 132, 6);
@@ -5939,9 +6717,9 @@
         ctx.fillRect(104, 98, 124, 1);
       } else {
         ctx.fillStyle = '#D97706';
-        ctx.fillRect(54, 112, 212, 6);
+        ctx.fillRect(70, 112, 224, 6);
         ctx.fillStyle = '#FEF3C7';
-        ctx.fillRect(58, 112, 204, 1);
+        ctx.fillRect(74, 112, 216, 1);
       }
 
       // Desenha a Opala de Fogo Primordial sob a cúpula vencedora quando o copo está erguido
@@ -5991,20 +6769,20 @@
         }
       }
 
-      const bannerBox = isSanctuary ? { x: 20, y: 150, w: 208, h: 15, cx: 124, ty: 154, sz: 8 } : { x: 56, y: 124, w: 208, h: 16, cx: 160, ty: 128, sz: 9 };
+      const bannerBox = isSanctuary ? { x: 20, y: 150, w: 208, h: 15, cx: 124, ty: 154, sz: 8 } : { x: 74, y: 126, w: 216, h: 16, cx: 182, ty: 130, sz: 9 };
       if (this.phase === 'shell_game_show') {
         drawParchmentBox(ctx, bannerBox.x, bannerBox.y, bannerBox.w, bannerBox.h);
-        drawPixelTextCentered(ctx, 'Memorize onde está a Opala de Fogo!', bannerBox.cx, bannerBox.ty, '#ffea31', '#000000', 198, bannerBox.sz);
+        drawPixelTextCentered(ctx, 'Olhe bem onde está a Opala de Fogo!', bannerBox.cx, bannerBox.ty, '#ffea31', '#000000', 198, bannerBox.sz);
       } else if (this.phase === 'shell_game_pick') {
         drawParchmentBox(ctx, bannerBox.x, bannerBox.y, bannerBox.w, bannerBox.h);
-        drawPixelTextCentered(ctx, 'Toque na cúpula onde está a Opala de Fogo!', bannerBox.cx, bannerBox.ty, '#ffea31', '#000000', 198, bannerBox.sz);
+        drawPixelTextCentered(ctx, 'Toque no potinho onde está a Opala!', bannerBox.cx, bannerBox.ty, '#ffea31', '#000000', 198, bannerBox.sz);
       }
     },
-
     // ==========================================================================
     // MINIGAME DA FASE 5 DO RIO: SINFONIA DAS ÁGUAS (SIMON-SAYS EM 5 RODADAS)
     // ==========================================================================
     startRiverMelodyGame() {
+      this.clearSceneTimers();
       const assistEl = typeof document !== 'undefined' ? document.getElementById('assistToggle') : null;
       const calmDefault = Boolean(assistEl?.checked || global.CrystalApp?.state?.settings?.assist);
       this.riverMelody = {
@@ -6037,6 +6815,7 @@
       this.shadowEquation = null;
       this.fractionPlatform = null;
       this.setupRiverMelodyRound(0);
+      global.CrystalAudio?.setBgmDucking?.(true, 0.35);
       this.playSpecialBgm();
 
       const cards = StandardTutorialCards.RIVER_MELODY_SIMON;
@@ -6059,8 +6838,8 @@
         this.riverMelody.inputIdleTimer = 0;
       }
     },
-
     setupRiverMelodyRound(roundIdx) {
+      this.clearSceneTimers();
       const rm = this.riverMelody;
       if (!rm) return;
       rm.roundIndex = clamp(roundIdx, 0, 4);
@@ -6079,7 +6858,6 @@
         c.shakeTimer = 0;
       }
     },
-
     isInsideRiverMelodyCrystal(c, x, y) {
       if (!c || c.x == null || c.baseY == null) return false;
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
@@ -6091,9 +6869,9 @@
       const maxY = Math.max(cy + 16, c.baseY + 16);
       return y >= minY && y <= maxY;
     },
-
     clickRiverMelodyCrystal(gemIdx) {
       const rm = this.riverMelody;
+      const prevRound = rm ? rm.roundIndex : 0;
       if (!rm || this.phase !== 'river_melody_game' || rm.phase !== 'player_input') return false;
       const targetSeq = rm.masterSequence.slice(0, rm.roundIndex + 1);
       const expectedNote = targetSeq[rm.playerIndex];
@@ -6116,18 +6894,22 @@
           rm.phase = 'success_pause';
           rm.phaseTimer = 0;
           this.spawnFloatingBanner('Acorde Perfeito!', 160, 50);
-          if (rm.roundIndex >= 4) {
-            setTimeout(() => {
-              this.finishRiverMelodyVictory();
+          const lastRound = rm.finalMaxRound !== undefined ? rm.finalMaxRound : 4;
+          if (rm.roundIndex >= lastRound) {
+            this.scheduleSceneTimer(() => {
+              if (this.riverMelody === rm && this.phase === 'river_melody_game') {
+                this.finishRiverMelodyVictory();
+              }
             }, 900);
           } else {
-            setTimeout(() => {
-              if (this.riverMelody && this.phase === 'river_melody_game') {
+            this.scheduleSceneTimer(() => {
+              if (this.riverMelody === rm && this.phase === 'river_melody_game') {
                 this.setupRiverMelodyRound(rm.roundIndex + 1);
               }
             }, 1000);
           }
         }
+        this.runStageHook('onMinigameEvent', 'river_crystal_clicked', { gemIdx, prevRound, rm });
         return true;
       } else {
         crystal.shakeTimer = 0.6;
@@ -6154,7 +6936,6 @@
         return false;
       }
     },
-
     updateRiverMelodyGame(dt) {
       const rm = this.riverMelody;
       if (!rm || this.phase !== 'river_melody_game') return;
@@ -6218,14 +6999,13 @@
         rm.inputIdleTimer = 0;
       }
     },
-
     drawRiverMelodyGame(ctx, tq) {
       const rm = this.riverMelody;
       if (!rm) return;
       const isSanctuary = this.worldKey === 'sanctuary';
 
-      // Cabeçalho compacto à esquerda, sem sobrepor o botão Modo Calmo nem o cristal gigante central (x=148..204)
-      const titleRect = { x: 6, y: 22, w: 138, h: 14 };
+      // Cabeçalho compacto à esquerda, sem sobrepor o botão Modo Calmo nem o cristal gigante central (x=142..210)
+      const titleRect = { x: 6, y: 24, w: 132, h: 14 };
       drawParchmentBox(ctx, titleRect.x, titleRect.y, titleRect.w, titleRect.h);
       let melLabel = `Sinfonia das Águas - Melodia ${rm.roundIndex + 1}/5`;
       if (rm.finalMaxRound !== undefined) {
@@ -6245,8 +7025,8 @@
         7
       );
 
-      // Botão Modo Calmo compacto logo abaixo do título à esquerda (x=6..94, y=38..50)
-      const cb = this.riverCalmBtnRect || { x: 6, y: 38, w: 88, h: 12 };
+      // Botão Modo Calmo compacto logo abaixo do título à esquerda (x=6..94, y=40..52)
+      const cb = this.riverCalmBtnRect || { x: 6, y: 40, w: 88, h: 12 };
       ctx.fillStyle = '#2c221e';
       ctx.fillRect(cb.x - 1, cb.y - 1, cb.w + 2, cb.h + 2);
       ctx.fillStyle = rm.calmMode ? '#1e40af' : '#234e52';
@@ -6267,8 +7047,8 @@
       // Selo GOD MODE compacto (no Santuário fica à esquerda da Porta Ancestral para não cobrir os encaixes)
       if (GameHUD.godMode) {
         const gm = isSanctuary
-          ? { x: 150, y: 23, w: 58, h: 12 }
-          : { x: 256, y: 22, w: 58, h: 12 };
+          ? { x: 150, y: 24, w: 58, h: 12 }
+          : { x: 256, y: 24, w: 58, h: 12 };
         ctx.fillStyle = 'rgba(24, 14, 42, 0.88)';
         ctx.fillRect(gm.x, gm.y, gm.w, gm.h);
         ctx.fillStyle = '#ffea31';
@@ -6359,8 +7139,9 @@
         }
       }
     },
-
     finishRiverMelodyVictory() {
+      if (this.runStageHookUntilHandled('onStageWin', 'river_melody').handled) return;
+      global.CrystalAudio?.setBgmDucking?.(false);
       const spec = this.getSpec();
       const syncInfo = spec.nodeSyncByLevel[this.currentLevel];
       if (syncInfo) {
@@ -6393,7 +7174,6 @@
         VictoryChoreography?.resetAudioState?.(this);
       });
     },
-
     // ==========================================================================
     // MINIGAME DA FASE 5 DA FLORESTA: CORTE CRISTALINO ('FRUIT NINJA' EM 4 ETAPAS)
     // ==========================================================================
@@ -6417,6 +7197,9 @@
 
         score: 0,
         pureCuts: 0,
+        stagePureCuts: 0,
+        stageTargetPureCuts: 3,
+        stageRetries: 0,
         streak: 0,
         maxStreak: 0,
         streakGlowTimer: 0,
@@ -6470,7 +7253,15 @@
       this.phaseTime = 0;
       this.playSpecialBgm();
     },
-
+    getForestNinjaStageTarget(stageNum) {
+      const fn = this.forestNinja;
+      if (fn && Number.isFinite(fn.targetPureCuts) && fn.targetPureCuts > 0) {
+        return fn.targetPureCuts;
+      }
+      const st = clamp(stageNum ?? (fn?.currentStage || 1), 1, 4);
+      const targets = { 1: 3, 2: 4, 3: 5, 4: 6 };
+      return targets[st] || 4;
+    },
     startForestNinjaStage(stageNum) {
       this.playSpecialBgm();
       const fn = this.forestNinja;
@@ -6479,6 +7270,8 @@
       this.currentStep = fn.currentStage;
       this.totalSteps = fn.totalStages;
       fn.stageTimeRemaining = fn.stageDuration;
+      fn.stagePureCuts = 0;
+      fn.stageTargetPureCuts = this.getForestNinjaStageTarget(fn.currentStage);
       fn.strikes = 0;
       fn.flyingCrystals = [];
       fn.halvedCrystals = [];
@@ -6506,12 +7299,43 @@
         text: stageTitles[fn.currentStage] || 'NOVA ETAPA!',
         color: stageColors[fn.currentStage] || '#ffffff',
         x: 160,
-        y: 65,
+        y: 150,
         timer: 2.2
       };
       GameHUD.playSfx('start');
     },
-
+    retryForestNinjaStage() {
+      const fn = this.forestNinja;
+      if (!fn) return;
+      const targetCuts = this.getForestNinjaStageTarget(fn.currentStage);
+      fn.stageRetries = (fn.stageRetries || 0) + 1;
+      fn.strikes = 0;
+      fn.streak = 0;
+      fn.streakGlowTimer = 0;
+      fn.stagePureCuts = 0;
+      if (this.worldKey === 'sanctuary') {
+        fn.pureCuts = 0;
+      }
+      fn.stageTargetPureCuts = targetCuts;
+      fn.stageTimeRemaining = fn.stageDuration;
+      fn.flyingCrystals = [];
+      fn.halvedCrystals = [];
+      fn.bladeTrail = [];
+      fn.isSlicing = false;
+      fn.strokePureCuts = 0;
+      fn.strokeCrystals = [];
+      fn.activeComboBanner = null;
+      fn.spawnTimer = 0.6;
+      fn.floatingBanner = {
+        text: `Quase lá! Corte ${targetCuts} puros e tente de novo!`,
+        color: '#fbbf24',
+        x: this.worldKey === 'sanctuary' ? 123 : 160,
+        y: 150,
+        timer: 2.6
+      };
+      this.clearTrembleStates?.();
+      GameHUD.playSfx('click');
+    },
     restartForestNinjaStage() {
       const fn = this.forestNinja;
       if (!fn) return;
@@ -6533,13 +7357,12 @@
         text: `3 Sombras cortadas! Reiniciando Etapa ${fn.currentStage}...`,
         color: '#e74c3c',
         x: 160,
-        y: 65,
+        y: 150,
         timer: 2.6
       };
       this.clearTrembleStates?.();
       GameHUD.playSfx('error');
     },
-
     spawnForestNinjaWave(isPractice = false) {
       const fn = this.forestNinja;
       if (!fn) return;
@@ -6645,7 +7468,6 @@
         }
       }
     },
-
     sliceForestCrystal(crystal, isPractice = false) {
       const fn = this.forestNinja;
       if (!fn || crystal.sliced) return false;
@@ -6683,7 +7505,7 @@
           text: 'CRISTAL SOMBRIO! -2s!',
           color: '#ff4d4d',
           x: 160,
-          y: 65,
+          y: 150,
           timer: 1.6
         };
         return false;
@@ -6752,6 +7574,7 @@
       }
 
       fn.pureCuts++;
+      fn.stagePureCuts = (fn.stagePureCuts || 0) + 1;
       fn.streak = (fn.streak || 0) + 1;
       fn.maxStreak = Math.max(fn.maxStreak || 0, fn.streak);
       fn.streakGlowTimer = 0.55;
@@ -6829,7 +7652,6 @@
       }
       return true;
     },
-
     updateForestNinjaGame(dt) {
       const fn = this.forestNinja;
       if (!fn) return;
@@ -6939,6 +7761,14 @@
       fn.stageTimeRemaining -= dt;
       if (fn.stageTimeRemaining <= 0) {
         fn.stageTimeRemaining = 0;
+        const targetCuts = this.getForestNinjaStageTarget(fn.currentStage);
+        const achievedCuts = (this.worldKey === 'sanctuary' && fn.targetPureCuts > 0)
+          ? (fn.pureCuts || 0)
+          : (fn.stagePureCuts || 0);
+        if (achievedCuts < targetCuts) {
+          this.retryForestNinjaStage();
+          return;
+        }
         if (fn.currentStage < fn.totalStages) {
           GameHUD.playSfx('reward');
           this.startForestNinjaStage(fn.currentStage + 1);
@@ -6987,16 +7817,14 @@
         }
       }
     },
-
     isForestNinjaPracticeUnlocked() {
       const fn = this.forestNinja;
       return Boolean(GameHUD.godMode || fn?.practiceCompleted || (fn?.practicePureCuts || 0) >= 1);
     },
-
     handleForestNinjaVignetteClick(x, y) {
       const fn = this.forestNinja;
       if (!fn || this.phase !== 'forest_ninja_vignette') return false;
-      const cx = 24, cy = 21, cw = 272, ch = 149;
+      const cx = 24, cy = Math.max(24, E.SAFE_ZONES?.CONTENT_MIN_Y || 24), cw = 272, ch = 148;
 
       if (fn.vignetteCard === 1) {
         // Botão "Praticar Corte >" no Card 1
@@ -7068,10 +7896,10 @@
       }
       return false;
     },
-
     handleForestNinjaPointerDown(x, y) {
       const fn = this.forestNinja;
       if (!fn || this.phase !== 'forest_ninja_game') return false;
+      if (GameHUD.paused || GameHUD.settingsOpen || GameHUD.guideOpen) return false;
       if (y <= 20) return false;
 
       fn.isSlicing = true;
@@ -7093,18 +7921,23 @@
       }
       return true;
     },
-
-    handleForestNinjaPointerMove(x, y) {
+    handleForestNinjaPointerMove(x, y, ev = null) {
       const fn = this.forestNinja;
       if (!fn) return;
+      if (GameHUD.paused || GameHUD.settingsOpen || GameHUD.guideOpen) return;
 
       const isPractice = this.phase === 'forest_ninja_vignette' && fn.vignetteCard === 2;
       if (!isPractice && this.phase !== 'forest_ninja_game') return;
-      if (!fn.isSlicing) {
-        fn.isSlicing = true;
-        fn.lastStrokeX = x;
-        fn.lastStrokeY = y;
+
+      // No mouse desktop, exige botão principal pressionado durante o deslize (nunca cortar em hover)
+      if (ev) {
+        const isMouseLike = ev.pointerType === 'mouse' || (!ev.pointerType && !ev.touches && typeof ev.buttons === 'number');
+        if (isMouseLike && typeof ev.buttons === 'number' && (ev.buttons & 1) === 0) {
+          if (fn.isSlicing) this.handleForestNinjaPointerUp();
+          return;
+        }
       }
+      if (!fn.isSlicing) return;
 
       const curTime = isPractice ? fn.vignettePracticeTime : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0);
       const trail = isPractice ? fn.practiceTrail : fn.bladeTrail;
@@ -7136,7 +7969,6 @@
       fn.lastStrokeX = x;
       fn.lastStrokeY = y;
     },
-
     handleForestNinjaPointerUp() {
       const fn = this.forestNinja;
       if (!fn) return;
@@ -7146,7 +7978,6 @@
       fn.practiceStrokeCuts = 0;
       fn.practiceStrokeCrystals = [];
     },
-
     handleForestNinjaKeyboardSlash() {
       const fn = this.forestNinja;
       if (!fn) return;
@@ -7171,8 +8002,8 @@
         fn.isSlicing = false;
       }
     },
-
     finishForestNinjaVictory() {
+      if (this.runStageHookUntilHandled('onStageWin', 'forest_ninja').handled) return;
       const spec = this.getSpec();
       const syncInfo = spec.nodeSyncByLevel[this.currentLevel];
       if (syncInfo) {
@@ -7205,7 +8036,6 @@
         VictoryChoreography?.resetAudioState?.(this);
       });
     },
-
     drawForestNinjaGame(ctx, tq) {
       const fn = this.forestNinja;
       if (!fn) return;
@@ -7314,17 +8144,14 @@
 
       const isSanctuary = this.worldKey === 'sanctuary';
 
-      // 4. Barra Superior do Desafio: Etapa / Tempo / Pontuação / Indicador de Combo em Destaque
-      const barBox = isSanctuary
-        ? { x: 6, y: 22, w: 232, h: 16 }
-        : { x: 24, y: 22, w: 272, h: 16 };
-      drawParchmentBox(ctx, barBox.x, barBox.y, barBox.w, barBox.h);
-
+      // 4. Barra Superior do Desafio: Etapa / Tempo / Pontuação / Indicador de Combo (sem cruzar o Cristal Gigante x=142..210)
       const secLeft = Math.max(0, Math.ceil(fn.stageTimeRemaining));
       const timeCol = secLeft <= 4 ? '#ff4d4d' : '#ffea31';
       const timeFrac = clamp(fn.stageTimeRemaining / fn.stageDuration, 0, 1);
 
       if (isSanctuary) {
+        const barBox = { x: 6, y: 24, w: 232, h: 16 };
+        drawParchmentBox(ctx, barBox.x, barBox.y, barBox.w, barBox.h);
         const targetCuts = fn.targetPureCuts || 8;
         drawPixelText(ctx, `Cortes: ${fn.pureCuts}/${targetCuts}`, 11, barBox.y + 4, '#ffffff', '#000000', 58, 8);
         drawPixelTextCentered(ctx, `Tempo: ${secLeft}s`, 96, barBox.y + 4, timeCol, '#000000', 52, 8);
@@ -7333,13 +8160,21 @@
         drawPixelText(ctx, `Pts: ${fn.score}`, 126, barBox.y + 4, '#92e8ff', '#000000', 46, 8);
         this.forestNinjaComboBadgeRect = { x: 178, y: barBox.y + 1, w: 56, h: 14 };
       } else {
-        // Etapa (1 a 4)
-        drawPixelText(ctx, `Etapa ${fn.currentStage}/4`, barBox.x + 6, barBox.y + 4, '#ffffff', '#000000', 50, 8);
-        drawPixelTextCentered(ctx, `Tempo: ${secLeft}s`, 104, barBox.y + 4, timeCol, '#000000', 58, 8);
+        // Dois painéis laterais compactos ladeando o Cristal Gigante central (x=142..210 livre!)
+        const leftBox = { x: 4, y: 24, w: 132, h: 16 };
+        const rightBox = { x: 216, y: 24, w: 100, h: 16 };
+        drawParchmentBox(ctx, leftBox.x, leftBox.y, leftBox.w, leftBox.h);
+        drawParchmentBox(ctx, rightBox.x, rightBox.y, rightBox.w, rightBox.h);
+
+        const targetCuts = this.getForestNinjaStageTarget(fn.currentStage);
+        drawPixelText(ctx, `Etapa ${fn.currentStage}/4`, leftBox.x + 4, leftBox.y + 4, '#ffffff', '#000000', 42, 7);
+        drawPixelText(ctx, `${fn.stagePureCuts || 0}/${targetCuts}`, leftBox.x + 44, leftBox.y + 4, (fn.stagePureCuts || 0) >= targetCuts ? '#4ade80' : '#fde047', '#000000', 26, 7);
+        drawPixelTextCentered(ctx, `Tempo: ${secLeft}s`, leftBox.x + 99, leftBox.y + 4, timeCol, '#000000', 52, 7);
         ctx.fillStyle = '#4ade80';
-        ctx.fillRect(80, barBox.y + 13, R(48 * timeFrac), 2);
-        drawPixelText(ctx, `Pts: ${fn.score}`, 148, barBox.y + 4, '#92e8ff', '#000000', 48, 8);
-        this.forestNinjaComboBadgeRect = { x: 228, y: barBox.y + 1, w: 66, h: 14 };
+        ctx.fillRect(leftBox.x + 74, leftBox.y + 13, R(50 * timeFrac), 2);
+
+        drawPixelText(ctx, `Pts: ${fn.score}`, rightBox.x + 4, rightBox.y + 4, '#92e8ff', '#000000', 42, 7);
+        this.forestNinjaComboBadgeRect = { x: rightBox.x + 46, y: rightBox.y + 1, w: 52, h: 14 };
       }
       const cbRect = this.forestNinjaComboBadgeRect;
       const streakVal = Math.max(0, Math.floor(fn.streak || 0));
@@ -7411,27 +8246,27 @@
         ctx.restore();
       }
 
-      // 6. Banner flutuante de avisos de etapa / penalidade (-2s)
+      // 6. Banner flutuante de avisos de etapa / penalidade (-2s) posicionado fora do Cristal Gigante (y >= 82)
       if (fn.floatingBanner) {
         const fb = fn.floatingBanner;
+        const fby = Math.max(82, fb.y);
         if (isSanctuary) {
-          drawParchmentBox(ctx, 8, fb.y, 230, 18);
-          drawPixelTextCentered(ctx, fb.text, 123, fb.y + 5, fb.color || '#ffea31', '#000000', 218, 8);
+          drawParchmentBox(ctx, 8, fby, 230, 18);
+          drawPixelTextCentered(ctx, fb.text, 123, fby + 5, fb.color || '#ffea31', '#000000', 218, 8);
         } else {
-          drawParchmentBox(ctx, 40, fb.y, 240, 18);
-          drawPixelTextCentered(ctx, fb.text, 160, fb.y + 5, fb.color || '#ffea31', '#000000', 230, 9);
+          drawParchmentBox(ctx, 40, fby, 240, 18);
+          drawPixelTextCentered(ctx, fb.text, 160, fby + 5, fb.color || '#ffea31', '#000000', 230, 9);
         }
       }
     },
-
     drawForestNinjaVignette(ctx, tq) {
       const fn = this.forestNinja;
       if (!fn) return;
       ctx.fillStyle = 'rgba(10, 14, 8, 0.72)';
-      ctx.fillRect(0, 20, W, H - 20);
-      TextOverlay?.dimLogicalRect?.(ctx, 0, 20, W, H - 20, 'rgba(10, 14, 8, 0.72)');
+      ctx.fillRect(0, 22, W, H - 22);
+      TextOverlay?.dimLogicalRect?.(ctx, 0, 22, W, H - 22, 'rgba(10, 14, 8, 0.72)');
 
-      const cx = 24, cy = 21, cw = 272, ch = 149;
+      const cx = 24, cy = Math.max(24, E.SAFE_ZONES?.CONTENT_MIN_Y || 24), cw = 272, ch = 148;
       drawParchmentBox(ctx, cx, cy, cw, ch, { headerH: 18, headerBg: '#213d28' });
 
       if (fn.vignetteCard === 1) {
@@ -7698,31 +8533,6 @@
         }
       }
     },
-
-    onStepCleared(originX, originY) {
-      this.targetObstacleDecay = this.currentStep / this.totalSteps;
-      this.spawnShatter(this.isWorldFinale() ? 176 : 258, this.isWorldFinale() ? 34 : 108, 'rock', 14);
-
-      if (this.currentStep < this.totalSteps) {
-        this.phase = 'next_step_pause';
-        this.phaseTime = 0;
-      } else if (this.isWorldFinale()) {
-        this.phase = 'finale_crystal_shatter';
-        this.phaseTime = 0;
-        this.giantCrystalFlash = true;
-      } else {
-        this.waveOrigin = { x: originX, y: originY };
-        this.waveActive = true;
-        this.waveRadius = 1;
-        this.phase = 'step_resolving';
-        this.phaseTime = 0;
-        this.protag.state = 'celebrate';
-        if (this.ordemCompanion?.visible) this.ordemCompanion.state = 'celebrate';
-        if (this.guardianActor?.visible) this.guardianActor.state = 'celebrate';
-        GameHUD.playSfx('victoryFanfare');
-      }
-    },
-
     // ==========================================================================
     // SHOW MUSICAL EM 2 PARTES + PÓS-DIÁLOGO + TRANSIÇÃO AO MAPA
     // ==========================================================================
@@ -7732,14 +8542,12 @@
       if (this.worldKey === 'caatinga') return 'assets/audio/musica-caatinga-fases.mp3';
       return null;
     },
-
     getSpecialBgmSrc() {
       if (this.worldKey === 'forest') return 'assets/audio/musica-floresta-especial.mp3';
       if (this.worldKey === 'river') return 'assets/audio/musica-rio-especial.mp3';
       if (this.worldKey === 'caatinga') return 'assets/audio/musica-caatinga-especial.mp3';
-      return 'assets/audio/o-que-um-cristal-pode-fazer.mp3';
+      return null;
     },
-
     playSpecialBgm() {
       const specSrc = this.getSpecialBgmSrc();
       if (!specSrc) return;
@@ -7752,70 +8560,40 @@
           if (this.musicAudio) {
             try { this.musicAudio.pause(); } catch (_) {}
           }
-          this.musicAudio = new Audio(specSrc);
+          this.musicAudio = global.CrystalAudio?.acquireCachedAudio?.(specSrc) || new Audio(specSrc);
           this.musicAudio._src = specSrc;
           this.musicAudio.loop = true;
           this.musicAudio.preload = 'auto';
+          global.CrystalAudio?.setupSeamlessLoop?.(this.musicAudio, { loopStart: 0.25, loopEndOffset: 0.48, fadeMs: 280 });
+        }
+        if (!this.musicAudio._seamlessLoopConfig) {
+          global.CrystalAudio?.setupSeamlessLoop?.(this.musicAudio, { loopStart: 0.25, loopEndOffset: 0.48, fadeMs: 280 });
         }
         GameHUD.syncAudio();
-        const effMus = GameHUD.muted ? 0 : clamp(GameHUD.musicVol / 100, 0, 1);
-        this.musicAudio.muted = GameHUD.muted || effMus <= 0;
-        this.musicAudio.volume = effMus;
-        if (!GameHUD.muted && GameHUD.musicVol > 0 && this.musicAudio.paused) {
-          this.musicAudio.play().catch(() => {});
-        }
-      } catch (_) {}
-    },
-
-    playRegularBgm() {
-      const src = this.getRegularBgmSrc();
-      if (!src) return;
-      try {
-        if (this.musicAudio) {
-          try { this.musicAudio.pause(); } catch (_) {}
-        }
-        global.CrystalAudio?.stopAllMusic?.(this.regularAudio);
-        global.CrystalMenuAudio?.pause?.();
-        global.CaveChapter1?.stopMusicAudio?.();
-        if (!this.regularAudio || this.regularAudio._src !== src) {
-          if (this.regularAudio) {
-            try { this.regularAudio.pause(); } catch (_) {}
-          }
-          this.regularAudio = new Audio(src);
-          this.regularAudio._src = src;
-          this.regularAudio.loop = true;
-          this.regularAudio.preload = 'auto';
-          global.CrystalAudio?.setupSeamlessLoop?.(this.regularAudio, { loopStart: 0.25, loopEndOffset: 0.48, fadeMs: 280 });
-        }
-        if (!this.regularAudio._seamlessLoopConfig) {
-          global.CrystalAudio?.setupSeamlessLoop?.(this.regularAudio, { loopStart: 0.25, loopEndOffset: 0.48, fadeMs: 280 });
-        }
-        const effMus = GameHUD.muted ? 0 : clamp(GameHUD.musicVol / 100, 0, 1);
-        this.regularAudio.muted = GameHUD.muted || effMus <= 0;
-        if (this.regularAudio.paused) {
+        const rawMus = GameHUD.muted ? 0 : clamp(GameHUD.musicVol / 100, 0, 1);
+        const duck = global.CrystalAudio?.getBgmDuckFactor?.() ?? 1;
+        const effMus = rawMus * duck;
+        this.musicAudio.muted = GameHUD.muted || rawMus <= 0;
+        this.musicAudio._fadeTargetVol = effMus;
+        if (this.musicAudio.paused) {
           if (global.CrystalAudio?.fadeInTrack) {
-            global.CrystalAudio.fadeInTrack(this.regularAudio, effMus, 500, 0.25);
+            global.CrystalAudio.fadeInTrack(this.musicAudio, effMus, 450, 0.25);
           } else {
-            this.regularAudio.volume = effMus;
+            this.musicAudio.volume = effMus;
           }
-          if (!GameHUD.muted && GameHUD.musicVol > 0) {
-            this.regularAudio.play().catch(() => {});
+          if (!GameHUD.muted && rawMus > 0) {
+            this.musicAudio.play().catch(() => {});
           }
-        } else {
-          this.regularAudio._fadeTargetVol = effMus;
-          if (!this.regularAudio._fadingIn && !this.regularAudio._loopFadingOut) {
-            this.regularAudio.volume = effMus;
-          }
+        } else if (!this.musicAudio._fadingIn && !this.musicAudio._loopFadingOut) {
+          this.musicAudio.volume = effMus;
         }
       } catch (_) {}
     },
-
     stopRegularBgm() {
       if (this.regularAudio) {
         try { this.regularAudio.pause(); } catch (_) {}
       }
     },
-
     startMusicalShow() {
       this.stopRegularBgm();
       const spec = this.getSpec();
@@ -7824,11 +8602,11 @@
       this.musicalTime = this.worldKey === 'sanctuary' ? 24.0 : 0;
       this.cloudPopTime = -1;
 
-      this.protag.x = 38;
+      this.protag.x = 34;
       this.protag.y = 142;
       this.protag.state = 'idle';
       this.ordemCompanion.visible = true;
-      this.ordemCompanion.x = 60;
+      this.ordemCompanion.x = 62;
       this.ordemCompanion.y = 142;
       this.ordemCompanion.state = 'idle';
 
@@ -7847,14 +8625,6 @@
       this.playSpecialBgm();
       if (this.musicAudio) this.musicAudio.currentTime = 0;
     },
-
-    stopMusicAudio() {
-      if (this.musicAudio) {
-        try { this.musicAudio.pause(); } catch (_) {}
-      }
-      this.stopRegularBgm();
-    },
-
     finishMusicalShow() {
       this.stopMusicAudio();
       const spec = this.getSpec();
@@ -7896,7 +8666,6 @@
         VictoryChoreography?.resetAudioState?.(this);
       });
     },
-
     openPostLevelDialogue() {
       const spec = this.getSpec();
       const syncInfo = spec.nodeSyncByLevel[this.currentLevel];
@@ -7917,13 +8686,14 @@
         VictoryChoreography?.resetAudioState?.(this);
       });
     },
-
     startWorldExitTransition() {
+      this.clearSceneTimers();
       IrisTransition.active = false;
       IrisTransition.onDone = null;
       this._exitIrisStarted = false;
       this.shellGame = null;
       this.riverMelody = null;
+      global.CrystalAudio?.setBgmDucking?.(false);
       this.forestNinja = null;
       this.phase = 'walk_to_world_exit';
       this.phaseTime = 0;
@@ -7934,88 +8704,14 @@
         this.guardianActor.flipX = false;
       }
     },
-
-    enterJourneyMapWithIrisIn(worldCompleted = true) {
-      const wasInLoop = Boolean(this._inLoop);
-      DialogueBox.close();
-      TutorialModal.close();
-      this.stopMusicAudio();
-      this.stopRegularBgm();
-      global.CrystalAudio?.stopAllMusic?.();
-      global.CrystalMenuAudio?.pause?.();
-      GameHUD.paused = false;
-      GameHUD.settingsOpen = false;
-      GameHUD.guideOpen = false;
-      if (typeof GameHUD.resetAbilityCharges === 'function') GameHUD.resetAbilityCharges();
-      this.draggedPiece = null;
-      this.equationPointer = null;
-      this.shellGame = null;
-      this.riverMelody = null;
-      this.forestNinja = null;
-      this.clearTrembleStates();
-
-      const spec = this.getSpec();
-      if (worldCompleted) {
-        const syncInfo = spec.nodeSyncByLevel[this.currentLevel];
-        if (syncInfo) {
-          global.CrystalApp?.syncProgress?.(syncInfo.ids, syncInfo.next);
-        }
-      }
-
-      if (global.CrystalApp && typeof global.CrystalApp.goto === 'function') {
-        global.CrystalApp.goto('map');
-      } else if (typeof document !== 'undefined') {
-        document.body.dataset.screen = 'map';
-        const homeSec = document.getElementById('home');
-        const gameSec = document.getElementById('game');
-        const mapSec = document.getElementById('map');
-        if (homeSec) homeSec.hidden = true;
-        if (gameSec) gameSec.hidden = true;
-        if (mapSec) mapSec.hidden = false;
-      }
-
-      ActorAnimator.adaptMapFairyIcon();
-
-      if (this.canvas) {
-        this.phase = 'map_iris_in';
-        this.phaseTime = 0;
-        this.canvas.hidden = false;
-        if (this.canvas.style) {
-          this.canvas.style.display = 'block';
-          this.canvas.style.background = 'transparent';
-          this.canvas.style.boxShadow = 'none';
-          this.canvas.style.pointerEvents = 'none';
-        }
-        this.fitCanvas(this.canvas);
-        const mapSec = typeof document !== 'undefined' ? document.getElementById('map') : null;
-        if (mapSec) mapSec.classList.add('iris-entering');
-        IrisTransition.start('in', 160, 90, 0.95, () => {
-          if (mapSec) mapSec.classList.remove('iris-entering');
-          this.deactivateCanvas();
-        });
-        if (wasInLoop) {
-          this._inLoop = true;
-        }
-        if (!this.running || !wasInLoop) {
-          this.running = true;
-          this.lastNow = typeof performance !== 'undefined' ? performance.now() : 0;
-          if (!wasInLoop) {
-            if (this._rafId && typeof cancelAnimationFrame === 'function') {
-              cancelAnimationFrame(this._rafId);
-            }
-            this._rafId = requestAnimationFrame((now) => this.loop(now));
-          }
-        }
-      } else {
-        this.phase = 'map_active';
-      }
-    },
-
     // ==========================================================================
     // INPUT UNIFICADO (TOQUE/ARRASTO + ATALHO `R`)
     // ==========================================================================
     bindInput() {
-      if (this._bound) return;
+      const winAdd = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window.addEventListener : null;
+      const bindCanvas = Boolean(this.canvas && this._boundCanvas !== this.canvas);
+      const bindWindow = Boolean(winAdd && this._boundWinAdd !== winAdd);
+      if (this._bound && !bindCanvas && !bindWindow) return;
       this._bound = true;
 
       const onDown = (e) => {
@@ -8024,6 +8720,7 @@
         const { x, y } = this.toLogicalCoords(pt.clientX, pt.clientY);
 
         if (GameHUD.handleClick(x, y)) return;
+        if (y > 20 && this.runStageHookUntilHandled('onStageInput', 'pointerdown', e, { x, y }).handled) return;
 
         if (DialogueBox.isOpen) {
           GameHUD.playSfx('click');
@@ -8052,12 +8749,10 @@
             return;
           }
           if (this.phase === 'shell_game_pick') {
-            for (let i = 0; i < this.shellGame.cups.length; i++) {
-              const cup = this.shellGame.cups[i];
-              if (Math.hypot(x - cup.x, y - cup.y) <= 18) {
-                this.pickShellCup(i);
-                return;
-              }
+            const cupIdx = this.findNearestShellCup(x, y, 18);
+            if (cupIdx !== -1) {
+              this.pickShellCup(cupIdx);
+              return;
             }
           }
           return;
@@ -8237,11 +8932,11 @@
         }
 
         if (this.phase === 'forest_ninja_vignette' && this.forestNinja?.vignetteCard === 2) {
-          this.handleForestNinjaPointerMove(x, y);
+          this.handleForestNinjaPointerMove(x, y, e);
           return;
         }
         if (this.phase === 'forest_ninja_game') {
-          this.handleForestNinjaPointerMove(x, y);
+          this.handleForestNinjaPointerMove(x, y, e);
           return;
         }
 
@@ -8543,55 +9238,11 @@
 
       const onKeyDown = (e) => {
         if (!this.running || this.phase === 'map_iris_in' || this.phase === 'map_active') return;
-        if (e.key === 'r' || e.key === 'R') {
-          if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-          if (this.isActiveGame()) {
-            e.preventDefault();
-            this.restartCurrentPhase();
-          }
-          return;
-        }
-
-        if ((this.phase === 'forest_ninja_game' || (this.phase === 'forest_ninja_vignette' && this.forestNinja?.vignetteCard === 2)) && (e.code === 'Space' || e.code === 'KeyC' || e.code === 'Enter')) {
-          e.preventDefault();
-          this.handleForestNinjaKeyboardSlash();
-          return;
-        }
-
-        if (e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter') {
-          if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-          if (GameHUD.guideIntroActive) {
-            e.preventDefault();
-            GameHUD.playSfx('tutorialClose');
-            GameHUD.dismissGuideIntro(false);
-            return;
-          }
-          if (DialogueBox.isOpen) {
-            e.preventDefault();
-            GameHUD.playSfx('click');
-            DialogueBox.advance();
-            return;
-          }
-          if (TutorialModal.isOpen) {
-            e.preventDefault();
-            if (typeof TutorialModal.isPageLocked === 'function' && TutorialModal.isPageLocked()) return;
-            TutorialModal.nextStep();
-            return;
-          }
-          if (this.phase === 'celebrate_complete' || this.phase === 'world_celebrate_complete') {
-            e.preventDefault();
-            GameHUD.playSfx('click');
-            if (this.phase === 'world_celebrate_complete') {
-              this.startWorldExitTransition();
-            } else {
-              this.startWorldLevel(this.worldKey, this.currentLevel + 1);
-            }
-            return;
-          }
-        }
+        this.handleKeyAction(e);
       };
 
-      if (this.canvas && typeof this.canvas.addEventListener === 'function') {
+      if (bindCanvas && typeof this.canvas.addEventListener === 'function') {
+        this._boundCanvas = this.canvas;
         this.canvas.addEventListener('pointerdown', (e) => {
           if (e.cancelable) e.preventDefault();
           if (this.canvas.setPointerCapture && e.pointerId != null) {
@@ -8603,7 +9254,8 @@
           if (e.cancelable) e.preventDefault();
         }, { passive: false });
       }
-      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      if (bindWindow) {
+        this._boundWinAdd = winAdd;
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', (e) => {
           if (this.canvas?.releasePointerCapture && e.pointerId != null) {
@@ -8623,13 +9275,17 @@
           }
         }, { passive: false });
         window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('keyup', (e) => {
+          if (!this.running || this.phase === 'map_iris_in' || this.phase === 'map_active') return;
+          this.runStageHookUntilHandled('onStageInput', 'keyup', e);
+        });
       }
     },
-
     // ==========================================================================
     // UPDATE & RENDER LOOP
     // ==========================================================================
     update(dt) {
+      if (this.runStageHookUntilHandled('onStageUpdate', dt).handled) return;
       if (GameHUD.paused || GameHUD.settingsOpen || GameHUD.guideOpen) {
         if (this.musicAudio && !this.musicAudio.paused) {
           try { this.musicAudio.pause(); } catch (_) {}
@@ -8701,6 +9357,24 @@
       this.updateOpalProximity(dt);
       this.updateShapeTessellationPreview(dt);
 
+      if (
+        this.phase === 'gameplay' &&
+        this.fractionPlatform &&
+        !this.fractionPlatform.broken &&
+        this.fractionPlatform.glowing &&
+        this.fractionPlatform.autoDividePending &&
+        !this.draggedPiece &&
+        !TutorialModal.isOpen &&
+        !DialogueBox.isOpen
+      ) {
+        const fp = this.fractionPlatform;
+        fp.autoDivideTimer = (fp.autoDivideTimer || 0) + dt;
+        const delay = GameHUD.reducedMotion ? 0.16 : (fp.autoDivideDelay ?? 0.42);
+        if (fp.autoDivideTimer >= delay) {
+          this.triggerFractionDivide();
+        }
+      }
+
       if (this.phase === 'cutscene_enter') {
         const p = clamp(this.phaseTime / 1.1, 0, 1);
         if (this.worldKey === 'caatinga' && this.currentLevel === 1) {
@@ -8708,14 +9382,14 @@
         } else {
           this.camPanY = 0;
         }
-        this.protag.x = R(-12 + p * 34);
-        this.ordemCompanion.x = R(-28 + p * 66);
+        this.protag.x = R(-12 + p * 28);
+        this.ordemCompanion.x = R(-28 + p * 70);
         this.protag.state = p < 1 ? 'walk' : 'idle';
         this.ordemCompanion.state = p < 1 ? 'walk' : 'idle';
         if (this.phaseTime >= 1.2) {
           this.camPanY = 0;
-          this.protag.x = 22;
-          this.ordemCompanion.x = 38;
+          this.protag.x = 16;
+          this.ordemCompanion.x = 42;
           this.protag.state = 'idle';
           this.ordemCompanion.state = 'idle';
           this.openIntroIfAny();
@@ -8907,147 +9581,6 @@
         }
       }
     },
-
-    composeBackground(bgSet) {
-      const { dark, cinematic, lit, u32 } = bgSet;
-      if (this.phase === 'musical_part1_shadows') {
-        u32.set(cinematic);
-        return;
-      }
-      if (
-        this.phase === 'musical_part2_bright' ||
-        this.phase === 'post_musical_dlg' ||
-        this.phase === 'world_celebrate_complete' ||
-        this.phase === 'walk_to_world_exit' ||
-        this.phase === 'shell_game_victory'
-      ) {
-        u32.set(lit);
-        return;
-      }
-      if (!this.waveActive || this.waveRadius <= 0) {
-        u32.set(dark);
-        return;
-      }
-      if (this.waveRadius >= 360) {
-        u32.set(lit);
-        return;
-      }
-      const ox = this.waveOrigin.x * 2, oy = this.waveOrigin.y * 2;
-      const rad = Math.floor(this.waveRadius * 48) / 24;
-      const rim1 = c32('#c8fbff'), rim2 = c32('#ffffff');
-      for (let y = 0, i = 0; y < HH; y++) {
-        for (let x = 0; x < HW; x++, i++) {
-          const d = Math.hypot(x - ox, y - oy) + bay(x, y) * 1.2;
-          if (d < rad - 6) u32[i] = lit[i];
-          else if (d < rad) u32[i] = ((x + y) & 1) ? rim1 : lit[i];
-          else if (d < rad + 4 && bay(x, y) < 4) u32[i] = rim2;
-          else u32[i] = dark[i];
-        }
-      }
-    },
-
-    drawShards(ctx) {
-      const G = 260;
-      for (const s of this.shards) {
-        const tau = this.t - s.t0;
-        if (tau < 0 || tau > 1.4) continue;
-        const x = s.x0 + s.vx * tau;
-        const y = Math.min(s.floorY, s.y0 + s.vy * tau + 0.5 * G * tau * tau);
-        const frame = (s.v + Math.floor(tau * 12)) & 3;
-        const sprSet = SHARD_SPR[s.set] || SHARD_SPR.pure;
-        ctx.drawImage(sprSet[frame], R(x), R(y));
-      }
-    },
-
-    drawCompletionOverlay(ctx, isWorldFinale = false) {
-      const spec = this.getSpec();
-      VictoryChoreography.renderCompletionOverlay(ctx, {
-        worldKey: this.worldKey || 'forest',
-        isWorldFinale,
-        title: isWorldFinale ? spec.worldClearedTitle : `${spec.hudLabel} - Fase ${this.currentLevel} Concluída!`,
-        line1: isWorldFinale ? spec.worldClearedLine1 : spec.phaseClearedLine,
-        line2: isWorldFinale ? spec.worldClearedLine2 : '',
-        buttonLabel: isWorldFinale ? spec.nextWorldButton : 'Continuar >',
-        buttonRect: this.completeBtnRect,
-        phaseTime: this.phaseTime,
-        t: this.t,
-        reducedMotion: Boolean(GameHUD.reducedMotion)
-      });
-    },
-
-    drawGameOverOverlay(ctx) {
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.58)';
-      ctx.fillRect(0, 20, W, H - 20);
-      TextOverlay?.dimLogicalRect?.(ctx, 0, 20, W, H - 20, 'rgba(10, 8, 6, 0.58)');
-      const bx = 34, by = 28, bw = 252, bh = 116;
-      drawParchmentBox(ctx, bx, by, bw, bh, { headerH: 17, headerBg: '#59221c' });
-      drawPixelTextCentered(ctx, 'Equilíbrio Perdido!', bx + bw / 2, by + 8, '#ffea31', '#000000', bw - 16, 9);
-      drawPixelTextCentered(ctx, 'Os cristais perderam o equilíbrio e não podem mais formar o valor exigido nesta etapa.', bx + bw / 2, by + 28, '#ffffff', '#000000', bw - 24, 10);
-      drawPixelTextCentered(ctx, 'Recomece a fase para tentar novamente!', bx + bw / 2, by + 64, '#92e8ff', '#000000', bw - 24, 9);
-
-      const b = this.gameOverBtnRect;
-      const pulse = (Math.floor(this.t * 6) & 1) === 0;
-      ctx.fillStyle = '#2c221e';
-      ctx.fillRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2);
-      ctx.fillStyle = pulse ? '#9e3328' : '#7a251c';
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = pulse ? '#f2cc6b' : '#d9a85b';
-      ctx.fillRect(b.x, b.y, b.w, 1);
-      ctx.fillRect(b.x, b.y + b.h - 1, b.w, 1);
-      drawPixelTextCentered(ctx, '↻ Reiniciar Fase', b.x + b.w / 2, b.y + 4, '#ffffff', '#000000', b.w - 8, 9);
-    },
-
-    renderMusicalElements(ctx, tq) {
-      const spec = this.getSpec();
-      const mt = this.musicalTime;
-
-      if (this.phase === 'musical_part1_shadows') {
-        drawBiomeShadowPlay(ctx, this.worldKey, mt, tq, this.guardianActor.x, this.guardianActor.y);
-        ActorAnimator.drawMusicNotesLoop(ctx, this.guardianActor.x, this.guardianActor.y - 24, tq, {
-          count: 4,
-          dirX: this.guardianActor.flipX ? -16 : 16,
-          dirY: -20,
-          period: 1.6
-        });
-      } else if (this.phase === 'musical_part2_bright') {
-        const extraVoice = isWorldChorusActive(mt);
-        if (this.worldKey === 'sanctuary') {
-          // As 4 Rainhas cantam juntas diante do Portão Ancestral aberto!
-          ActorAnimator.drawActor(ctx, 'araci', 'sing', 94, 142, tq, { flipX: false });
-          ActorAnimator.drawActor(ctx, 'irece', 'sing', 168, 142, tq, { flipX: true });
-          ActorAnimator.drawActor(ctx, 'jurema', 'sing', 196, 142, tq, { flipX: true });
-        } else {
-          if (mt >= 47.0) {
-            drawNextBiomePanorama(ctx, spec.nextBiome, (mt - 47.0) / 5.5, tq);
-          }
-          if (mt >= 26.0 && mt < 38.0) {
-            drawGuardianCloudStory(ctx, this.worldKey, mt, tq, this.guardianActor.x, this.guardianActor.y);
-          } else if (this.cloudPopTime > 0 && mt - this.cloudPopTime <= 0.85) {
-            drawCloudPopParticles(ctx, mt - this.cloudPopTime);
-          }
-          if (mt >= 42.0 && mt < 47.0) {
-            drawMagicCrystalDrum(ctx, 118, 118, tq);
-          }
-          ActorAnimator.drawMusicNotesLoop(ctx, this.guardianActor.x, this.guardianActor.y - 24, tq, {
-            count: 4,
-            dirX: this.guardianActor.flipX ? -14 : 14,
-            dirY: -20,
-            period: 1.5
-          });
-        }
-      }
-
-      const captions = spec.musicalCaptions || [];
-      const capTime = this.worldKey === 'sanctuary' ? (mt - 24.0) * 1.7 : mt;
-      for (const [t0, t1, text] of captions) {
-        if (capTime >= t0 && capTime <= t1) {
-          drawParchmentBox(ctx, 10, 155, 300, 21);
-          drawPixelTextCentered(ctx, text, 160, 162, '#ffea31', '#000000', 286, 9);
-          break;
-        }
-      }
-    },
-
     render() {
       const ctx = this.ctx;
       const tq = Math.floor(this.t * SIM_HZ) / SIM_HZ;
@@ -9061,12 +9594,37 @@
         return;
       }
 
+      if (this.runStageHookUntilHandled('onSceneRender', 'override', ctx, tq).handled) return;
       TextOverlay?.beginFrame?.(this.canvas);
 
       const bgSet = getBiomeBgSet(this.worldKey);
-      this.composeBackground(bgSet);
+      const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
+      const bgMode = this.resolveBgMode();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.putImageData(bgSet.image, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      if (bgMode !== 'wave') {
+        ctx.drawImage(getBiomeBgCanvas(bgSet, bgMode, hc), 0, 0);
+      } else {
+        const darkCv = getBiomeBgCanvas(bgSet, 'dark', hc);
+        const litCv = getBiomeBgCanvas(bgSet, 'lit', hc);
+        ctx.drawImage(darkCv, 0, 0);
+        if (
+          typeof ctx.save === 'function' &&
+          typeof ctx.beginPath === 'function' &&
+          typeof ctx.arc === 'function' &&
+          typeof ctx.clip === 'function'
+        ) {
+          const ox = this.waveOrigin.x * 2;
+          const oy = this.waveOrigin.y * 2;
+          const rad = Math.floor(this.waveRadius * 48) / 24;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(litCv, 0, 0);
+          ctx.restore();
+        }
+      }
       const panOffset = R(this.camPanY || 0);
       let shakeX = 0, shakeY = 0;
       if (this.phase === 'equation_magnetic' && this.magneticAnim) {
@@ -9075,6 +9633,21 @@
         shakeY = magSt.shakeY;
       }
       ctx.setTransform(2, 0, 0, 2, shakeX * 2, panOffset * 2 + shakeY * 2);
+      if (bgMode === 'wave') {
+        const wRad = R(this.waveRadius);
+        drawRing(ctx, R(this.waveOrigin.x), R(this.waveOrigin.y), wRad, '#c8fbff');
+        drawRing(ctx, R(this.waveOrigin.x), R(this.waveOrigin.y), wRad + 1, '#ffffff');
+      }
+
+      const isBiomeLit = (
+        this.phase === 'musical_part2_bright' ||
+        this.phase === 'post_musical_dlg' ||
+        this.phase === 'world_celebrate_complete' ||
+        this.phase === 'walk_to_world_exit' ||
+        this.phase === 'shell_game_victory' ||
+        (this.waveActive && this.waveRadius >= 180)
+      );
+      drawBiomeAmbientFX(ctx, this.worldKey, tq, isBiomeLit, Boolean(GameHUD.reducedMotion));
 
       const spec = this.getSpec();
 
@@ -9085,19 +9658,19 @@
           this.gateOpenRatio,
           tq,
           this.finalDoorSockets || null,
-          Boolean(this._finalPhaseInstalled)
+          Boolean(this.hasStageHook('sanctuary-final-phase') || this._finalPhaseInstalled)
         );
       } else if (this.phase === 'post_musical_dlg' || this.phase === 'world_celebrate_complete' || this.phase === 'walk_to_world_exit') {
         drawNextBiomePanorama(ctx, spec.nextBiome, 1.0, tq);
       } else if (this.isWorldFinale()) {
         drawGiantBiomeCrystal(ctx, this.worldKey, this.obstacleDecay, this.giantCrystalFlash, this.giantCrystalBroken, tq);
         if (!this.giantCrystalBroken) {
-          ActorAnimator.drawMusicNotesLoop(ctx, 176, 46, tq, { count: 4, dirX: -24, dirY: 18, period: 2.0 });
+          ActorAnimator.drawMusicNotesLoop(ctx, 176, 46, tq, { count: 2, dirX: -20, dirY: 16, period: 2.2, subtle: true });
         }
       } else {
         drawBiomeObstacle(ctx, this.worldKey, this.obstacleDecay, tq);
         if (this.phase === 'gameplay' || this.phase === 'intro_dialogue' || this.phase === 'next_step_pause') {
-          ActorAnimator.drawMusicNotesLoop(ctx, 308, 92, tq, { count: 4, dirX: -28, dirY: -16, period: 2.2 });
+          ActorAnimator.drawMusicNotesLoop(ctx, 308, 92, tq, { count: 2, dirX: -22, dirY: -14, period: 2.4, subtle: true });
         }
       }
 
@@ -9173,9 +9746,7 @@
         ActorAnimator.drawActor(ctx, 'irece', st, 156, 142 + qJump2, tq, { flipX: true });
         ActorAnimator.drawActor(ctx, 'jurema', st, 184, 142 + qJump3, tq, { flipX: true });
       }
-      if (this.worldKey === 'sanctuary' && typeof this.renderSanctuaryWorldLayer === 'function') {
-        this.renderSanctuaryWorldLayer(ctx, tq);
-      }
+      this.runStageHook('onSceneRender', 'world_layer', ctx, tq);
 
       if (this.phase === 'step_resolving') {
         const celebActors = [{ x: this.protag.x, y: this.protag.y + protagJumpY }];
@@ -9219,16 +9790,22 @@
 
       if ((this.phase && this.phase.startsWith('shell_game_')) || (this.phase === 'tutorial' && this.shellGame)) {
         this.drawShellGame(ctx, tq);
+        if (this.phase === 'shell_game_pick' && this.kbFocusActive) {
+          const focused = this.getFocusedTarget();
+          if (focused) E.CanvasA11y?.drawFocusRing?.(ctx, focused, tq, { reducedMotion: Boolean(GameHUD.reducedMotion) });
+        }
       }
       if (this.phase === 'river_melody_game' || (this.phase === 'tutorial' && this.riverMelody)) {
         this.drawRiverMelodyGame(ctx, tq);
+        if (this.phase === 'river_melody_game' && this.riverMelody?.phase === 'player_input' && this.kbFocusActive) {
+          const focused = this.getFocusedTarget();
+          if (focused) E.CanvasA11y?.drawFocusRing?.(ctx, focused, tq, { reducedMotion: Boolean(GameHUD.reducedMotion) });
+        }
       }
       if (this.phase === 'forest_ninja_game' || (this.phase && this.phase.startsWith('forest_ninja_') && this.phase !== 'forest_ninja_vignette')) {
         this.drawForestNinjaGame(ctx, tq);
       }
-      if (this.worldKey === 'sanctuary' && typeof this.renderSanctuaryPuzzleLayer === 'function') {
-        this.renderSanctuaryPuzzleLayer(ctx, tq);
-      }
+      this.runStageHook('onSceneRender', 'puzzle_layer', ctx, tq);
 
       if (
         !this.shellGame &&
@@ -9289,6 +9866,25 @@
 
         for (const p of this.pieces) {
           drawCrystalPiece(ctx, p, tq, p === this.selectedPiece, p.id === this.tutorialHighlightId);
+        }
+
+        if (this.phase === 'gameplay' && this.kbFocusActive && !GameHUD.isSpecialOrModalActive(false)) {
+          const sel = this.kbSelectedPieceId
+            ? this.pieces.find(p => p.id === this.kbSelectedPieceId && !p.broken && p.value > 0)
+            : null;
+          const focused = this.getFocusedTarget();
+          if (sel) {
+            drawRing(ctx, R(sel.x), R(sel.y), 14, '#c084fc');
+            if (focused && focused.ref !== sel) {
+              for (let s = 1; s < 6; s++) {
+                const u = s / 6;
+                P1(ctx, R(sel.x + (focused.x - sel.x) * u), R(sel.y + (focused.y - sel.y) * u), '#ffea31');
+              }
+            }
+          }
+          if (focused) {
+            E.CanvasA11y?.drawFocusRing?.(ctx, focused, tq, { reducedMotion: Boolean(GameHUD.reducedMotion) });
+          }
         }
 
         if (this.phase === 'equation_magnetic' && this.magneticAnim) {
@@ -9372,26 +9968,374 @@
       IrisTransition.render(ctx);
     },
 
-    loop(now) {
-      this._rafId = null;
-      if (!this.running) return;
-      this._inLoop = true;
-      const currentNow = typeof now === 'number' && Number.isFinite(now) ? now : (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const prevNow = typeof this.lastNow === 'number' && Number.isFinite(this.lastNow) ? this.lastNow : currentNow;
-      const dt = Math.min(0.1, Math.max(0.001, (currentNow - prevNow) / 1000));
-      this.lastNow = currentNow;
-      this.update(dt);
-      this.render();
-      this._inLoop = false;
-      if (this.running) {
-        this._rafId = requestAnimationFrame((n) => this.loop(n));
+    _buildMuteHandler() {
+      return (muted, effMus) => {
+        const rawVol = effMus !== undefined ? effMus : (muted ? 0 : GameHUD.musicVol / 100);
+        const duck = global.CrystalAudio?.getBgmDuckFactor?.() ?? 1;
+        const vol = rawVol * duck;
+        const maxLvl = this.worldKey === 'sanctuary' ? 1 : 5;
+        const inSpecial = this.phase === 'musical_part1_shadows' || this.phase === 'musical_part2_bright' ||
+          Boolean(this.forestNinja) || Boolean(this.riverMelody) || Boolean(this.shellGame) ||
+          this.currentLevel === maxLvl;
+
+        if (this.musicAudio) {
+          this.musicAudio.muted = !!muted || rawVol <= 0;
+          this.musicAudio._fadeTargetVol = vol;
+          if (!this.musicAudio._fadingIn && !this.musicAudio._loopFadingOut) {
+            this.musicAudio.volume = vol;
+          }
+          if (inSpecial) {
+            if (muted || rawVol <= 0 || GameHUD.paused || GameHUD.settingsOpen) {
+              try { this.musicAudio.pause(); } catch (_) {}
+            } else if (this.musicAudio.paused && this.running && this.phase !== 'map_active') {
+              try { this.musicAudio.play().catch(() => {}); } catch (_) {}
+            }
+          } else {
+            try { this.musicAudio.pause(); } catch (_) {}
+          }
+        }
+        if (this.regularAudio) {
+          this.regularAudio.muted = !!muted || rawVol <= 0;
+          this.regularAudio._fadeTargetVol = vol;
+          if (!this.regularAudio._fadingIn && !this.regularAudio._loopFadingOut) {
+            this.regularAudio.volume = vol;
+          }
+          if (!inSpecial) {
+            if (muted || rawVol <= 0 || GameHUD.paused || GameHUD.settingsOpen) {
+              try { this.regularAudio.pause(); } catch (_) {}
+            } else if (this.regularAudio.paused && this.running && this.phase !== 'map_active') {
+              try { this.regularAudio.play().catch(() => {}); } catch (_) {}
+            }
+          } else {
+            try { this.regularAudio.pause(); } catch (_) {}
+          }
+        }
+        try { global.FinalPhaseMusic?.syncVolume?.(); } catch (_) {}
+      };
+    },
+
+    getRegularBgmConfig() {
+      const src = this.getRegularBgmSrc();
+      if (!src) return null;
+      return {
+        src,
+        loopStart: 0.25,
+        loopEndOffset: 0.48,
+        fadeMs: 280,
+        fadeInMs: 500,
+        startOffset: 0.25,
+        minResumeTime: 0,
+        stopCave: true,
+        matchSrc: true
+      };
+    },
+
+    onDeactivateCanvas() {
+      global.CrystalAudio?.setBgmDucking?.(false);
+      try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      this.shellGame = null;
+      this.riverMelody = null;
+      this.forestNinja = null;
+    },
+
+    onStopMusicAudio(opts = {}) {
+      this.stopRegularBgm();
+      global.CrystalAudio?.setBgmDucking?.(false);
+      if (!opts?.keepFinalPhase) {
+        try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      }
+    },
+
+    prepareCanvasForGame() {
+      global.CaveChapter1?.stopMusicAudio?.();
+      global.CrystalMenuAudio?.pause?.();
+      global.CrystalAudio?.stopAllMusic?.(this.regularAudio || this.musicAudio);
+      const spec = this.getSpec();
+      this.prepareCanvasBase({
+        deactivateOther: () => global.CaveChapter1?.deactivateCanvas?.(),
+        worldLabel: spec.hudLabel,
+        afterSocketsSync: () => {
+          DialogueBox.sockets.fairy = true;
+          if (this.worldKey === 'river' || this.worldKey === 'caatinga' || this.worldKey === 'sanctuary') {
+            DialogueBox.sockets.forest = true;
+          }
+          if (this.worldKey === 'caatinga' || this.worldKey === 'sanctuary') {
+            DialogueBox.sockets.river = true;
+          }
+          if (this.worldKey === 'sanctuary') {
+            DialogueBox.sockets.caatinga = true;
+          }
+        },
+        onMuteChange: this._buildMuteHandler()
+      });
+    },
+
+    canRunOpalProximity() {
+      const dp = this.draggedPiece;
+      if (!dp || dp.broken || dp.value <= 0 || dp.shadow || dp.shape || dp.inEquation === 'pure') return false;
+      if (this.pureEquation && !this.pureEquation.broken && this.isInsideEquationAura(this.pureEquation, dp.x, dp.y, true)) return false;
+      if (this.electricShapes && this.electricShapes.some((es) => !es.used && Math.hypot(dp.x - es.x, dp.y - es.y) <= 22)) return false;
+      return true;
+    },
+
+    onBeforePieceAnnul(piece) {
+      if (piece?.inFraction) {
+        this._removePieceFromFraction(piece);
+        this.layoutFractionPieces();
+        this.updateFractionPlatformState();
+      }
+    },
+
+    onAfterOpalStep(hadFrac) {
+      if (this.fractionPlatform && hadFrac) {
+        this.layoutFractionPieces();
+        this.updateFractionPlatformState();
+      }
+    },
+
+    getEffectiveSolidDist(piece, other, minD) {
+      const canFormEq = !piece.shape && !other.shape && piece.type !== 'opal' && other.type !== 'opal' &&
+        !other.shadow && Boolean(this.pureEquation || this.shadowEquation);
+      return ((piece.shape && other.shape && this.getTessellationMatch(other, piece)) || canFormEq) ? 10 : minD;
+    },
+
+    onPieceDragStep(piece, curX, curY) {
+      if (piece.inFraction && this.fractionPlatform && !this.fractionPlatform.broken) {
+        const fp = this.fractionPlatform;
+        const stillInFrac = Math.abs(curX - fp.x) <= (fp.w * 0.5 + 8) && Math.abs(curY - fp.y) <= (fp.h * 0.5 + 10);
+        if (!stillInFrac) {
+          this.commitActionSnapshot();
+          this._removePieceFromFraction(piece);
+          this.layoutFractionPieces();
+          this.updateFractionPlatformState();
+          GameHUD.playSfx('equationRemove');
+        }
+      }
+
+      if (this.checkEmeraldAltarBlessing(piece)) {
+        if (piece.broken || this.phase !== 'gameplay') return { abortDrag: true };
+        this.triggerDefeatIfImpossible();
+        if (this.phase !== 'gameplay') return { abortDrag: true };
+      }
+
+      if (!piece.shape && !piece.inEquation && !piece.inFraction && this.electricShapes && this.electricShapes.length > 0) {
+        for (const es of this.electricShapes) {
+          if (!es.used && es.shape === 'circle' && Math.hypot(curX - es.x, curY - es.y) <= 14) {
+            this.tryEnterElectricShapeNode(es, [piece]);
+            if (piece.broken || this.phase !== 'gameplay') return { abortDrag: true };
+            break;
+          }
+        }
+      }
+      return null;
+    },
+
+    resolveShardSet(purePiece) {
+      return SHARD_SPR[purePiece.type] ? purePiece.type : 'pure';
+    },
+
+    getShardSprites() {
+      return SHARD_SPR;
+    },
+
+    getStepClearEffectConfig() {
+      return {
+        x: this.isWorldFinale() ? 176 : 258,
+        y: this.isWorldFinale() ? 34 : 108
+      };
+    },
+
+    onFinalStepCleared(originX, originY) {
+      if (this.isWorldFinale()) {
+        this.phase = 'finale_crystal_shatter';
+        this.phaseTime = 0;
+        this.giantCrystalFlash = true;
+      } else {
+        this.waveOrigin = { x: originX, y: originY };
+        this.waveActive = true;
+        this.waveRadius = 1;
+        this.phase = 'step_resolving';
+        this.phaseTime = 0;
+        this.protag.state = 'celebrate';
+        if (this.ordemCompanion?.visible) this.ordemCompanion.state = 'celebrate';
+        if (this.guardianActor?.visible) this.guardianActor.state = 'celebrate';
+        GameHUD.playSfx('victoryFanfare');
+      }
+    },
+
+    clonePieceState(p) {
+      return this._clonePieceState(p);
+    },
+
+    captureExtraSnapshot() {
+      return {
+        emeraldAltar: this.emeraldAltar ? { ...this.emeraldAltar } : null,
+        tutorialHighlightId: this.tutorialHighlightId || null,
+        fractionPlatform: this.fractionPlatform ? {
+          ...this.fractionPlatform,
+          topPieces: [],
+          bottomPieces: [],
+          topPieceIds: (this.fractionPlatform.topPieces || []).map((p) => p.id),
+          bottomPieceIds: (this.fractionPlatform.bottomPieces || []).map((p) => p.id)
+        } : null,
+        electricShapes: (this.electricShapes || []).map((es) => ({ ...es }))
+      };
+    },
+
+    restoreExtraSnapshot(snap) {
+      this.emeraldAltar = snap.emeraldAltar ? { ...snap.emeraldAltar } : null;
+      this.tutorialHighlightId = snap.tutorialHighlightId || null;
+      this.electricShapes = (snap.electricShapes || []).map((es) => ({ ...es, hover: false }));
+      this.tessellationPreview = null;
+
+      if (snap.fractionPlatform) {
+        const pieceMap = new Map(this.pieces.map((p) => [p.id, p]));
+        const restoredFp = {
+          ...snap.fractionPlatform,
+          topHover: false,
+          bottomHover: false,
+          autoDividePending: false,
+          autoDivideTimer: 0
+        };
+        restoredFp.topPieces = (snap.fractionPlatform.topPieceIds || []).map((id) => pieceMap.get(id)).filter(Boolean);
+        restoredFp.bottomPieces = (snap.fractionPlatform.bottomPieceIds || []).map((id) => pieceMap.get(id)).filter(Boolean);
+        delete restoredFp.topPieceIds;
+        delete restoredFp.bottomPieceIds;
+        this.fractionPlatform = restoredFp;
+        if (typeof this.layoutFractionPieces === 'function') this.layoutFractionPieces();
+        if (typeof this.updateFractionPlatformState === 'function') {
+          this.updateFractionPlatformState();
+          if (this.fractionPlatform) {
+            this.fractionPlatform.autoDividePending = false;
+            this.fractionPlatform.autoDivideTimer = 0;
+          }
+        }
+      } else {
+        this.fractionPlatform = null;
+      }
+    },
+
+    isMinigameOverlayActive() {
+      return Boolean(this.forestNinja || this.riverMelody || this.shellGame);
+    },
+
+    onBeforeKeyboardConnectPiece(piece) {
+      if (piece.inFraction) {
+        this._removePieceFromFraction(piece);
+        this.layoutFractionPieces();
+        this.updateFractionPlatformState();
+      }
+    },
+
+    canAllowKeyboardNav() {
+      return !GameHUD.settingsOpen && !GameHUD.guideOpen && !GameHUD.guideIntroActive && !DialogueBox.isOpen && !TutorialModal.isOpen &&
+        (this.phase === 'gameplay' || (this.phase === 'river_melody_game' && this.riverMelody?.phase === 'player_input') || this.phase === 'shell_game_pick');
+    },
+
+    onWorldKeyActionBefore(e) {
+      const key = e.key || '';
+      const code = e.code || '';
+
+      if ((this.phase === 'forest_ninja_game' || (this.phase === 'forest_ninja_vignette' && this.forestNinja?.vignetteCard === 2)) && (code === 'Space' || code === 'KeyC' || code === 'Enter')) {
+        e.preventDefault?.();
+        this.handleForestNinjaKeyboardSlash();
+        return { handled: true, result: true };
+      }
+
+      if ((this.phase === 'river_melody_game' && this.riverMelody?.phase === 'player_input') || (this.phase === 'shell_game_pick' && this.shellGame?.cups)) {
+        if (key >= '1' && key <= '5') {
+          const idx = Number(key) - 1;
+          if (this.phase === 'river_melody_game' && idx < (this.riverMelody.crystals?.length || 0)) {
+            e.preventDefault?.();
+            this.kbFocusActive = true;
+            this.kbFocusId = `rm:${idx}`;
+            return { handled: true, result: this.clickRiverMelodyCrystal(idx) };
+          }
+          if (this.phase === 'shell_game_pick' && idx < (this.shellGame.cups?.length || 0)) {
+            e.preventDefault?.();
+            this.kbFocusActive = true;
+            this.kbFocusId = `cup:${idx}`;
+            return { handled: true, result: this.pickShellCup(idx) };
+          }
+        }
+      }
+      return null;
+    },
+
+    onAdvanceCompletionOverlay() {
+      if (this.phase === 'world_celebrate_complete') {
+        this.startWorldExitTransition();
+      } else {
+        this.startWorldLevel(this.worldKey, this.currentLevel + 1);
+      }
+    },
+
+    isWorldBrightPhase() {
+      return (
+        this.phase === 'musical_part2_bright' ||
+        this.phase === 'post_musical_dlg' ||
+        this.phase === 'world_celebrate_complete' ||
+        this.phase === 'walk_to_world_exit' ||
+        this.phase === 'shell_game_victory'
+      );
+    },
+
+    getCachedBgCanvas(mode, hc, bgSet) {
+      const targetSet = bgSet || getBiomeBgSet(this.worldKey);
+      return getBiomeBgCanvas(targetSet, mode, hc);
+    },
+
+    getCompletionOverlayData(isWorldFinale) {
+      const spec = this.getSpec();
+      return {
+        worldKey: this.worldKey || 'forest',
+        title: isWorldFinale ? spec.worldClearedTitle : `${spec.hudLabel} - Fase ${this.currentLevel} Concluída!`,
+        line1: isWorldFinale ? spec.worldClearedLine1 : spec.phaseClearedLine,
+        line2: isWorldFinale ? spec.worldClearedLine2 : '',
+        buttonLabel: isWorldFinale ? spec.nextWorldButton : 'Continuar >'
+      };
+    },
+
+    getGameOverButtonStyle() {
+      return {
+        titleColor: '#ffea31',
+        bodyColor: '#ffffff',
+        borderBg: '#2c221e',
+        fillActive: '#9e3328',
+        fillIdle: '#7a251c',
+        rimActive: '#f2cc6b',
+        rimIdle: '#d9a85b'
+      };
+    },
+
+    getMusicalCaptionData() {
+      const spec = this.getSpec();
+      const mt = this.musicalTime;
+      return {
+        captions: spec.musicalCaptions || [],
+        capTime: this.worldKey === 'sanctuary' ? (mt - 24.0) * 1.7 : mt
+      };
+    },
+
+    onPrepareMapReturn(worldCompleted) {
+      this._lastGuardianThoughtKey = '';
+      const spec = this.getSpec();
+      if (worldCompleted) {
+        const syncInfo = spec.nodeSyncByLevel[this.currentLevel];
+        if (syncInfo) {
+          global.CrystalApp?.syncProgress?.(syncInfo.ids, syncInfo.next);
+        }
       }
     }
-  };
+  });
 
   TruePixelWorlds.GEM_PALETTES = GEM_PALETTES;
+  TruePixelWorlds.EXTERNAL_ORB_ARCS = EXTERNAL_ORB_ARCS;
   TruePixelWorlds.SANCTUARY_GATE = SANCTUARY_GATE;
   TruePixelWorlds.SANCTUARY_DOOR_SOCKETS = SANCTUARY_DOOR_SOCKETS;
   TruePixelWorlds.drawAncientSanctuaryGate = drawAncientSanctuaryGate;
+  TruePixelWorlds.buildBiomeBackgroundMode = buildBiomeBackgroundMode;
+  TruePixelWorlds.drawBiomeObstacle = drawBiomeObstacle;
+  TruePixelWorlds.drawBiomeAmbientFX = drawBiomeAmbientFX;
   global.TruePixelWorlds = TruePixelWorlds;
 })(typeof window !== 'undefined' ? window : globalThis);

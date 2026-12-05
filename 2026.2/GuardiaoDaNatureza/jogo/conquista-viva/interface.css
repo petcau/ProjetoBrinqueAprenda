@@ -242,7 +242,16 @@ body #jogo .hud-kit .current-care {
   height: 100%;
 }
 .hud-meter-fill > .conquista-art {
-  transform: scale(0.97, 0.72);
+  transform: none;
+}
+.hud-meter-fill {
+  /* O trilho tem fundo opaco: o nível precisa ficar acima dele. */
+  z-index: 1;
+  inset: 23% 5.5%;
+  width: auto;
+  height: auto;
+  border-radius: 999px;
+  overflow: hidden;
 }
 .hud-native-meter {
   position: absolute !important;
@@ -520,8 +529,7 @@ dialog#vitoria.conquista-panel.reward-preview:not([open]):not([hidden]) {
   background: none;
   box-shadow: none;
   filter: brightness(1.08);
-  outline: 3px solid #315e3c;
-  outline-offset: 0;
+  outline: none;
 }
 #vitoria.conquista-panel .resumo-acoes > a.resumo-proximo > .conquista-next {
   position: absolute;

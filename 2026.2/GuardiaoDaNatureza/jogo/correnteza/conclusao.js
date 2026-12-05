@@ -39,7 +39,11 @@
         );
       const eyebrow = this.summary.querySelector(".resumo-cabecalho p");
       eyebrow.textContent =
-        time < 2.8 ? "SEU NOVO CRISTAL" : "MISSÃO CONCLUÍDA";
+        this.phase === 3
+          ? "FASE 03 • MISSÃO CONCLUÍDA"
+          : time < 2.8
+            ? "SEU NOVO CRISTAL"
+            : "MISSÃO CONCLUÍDA";
     }
     complete() {
       super.complete();

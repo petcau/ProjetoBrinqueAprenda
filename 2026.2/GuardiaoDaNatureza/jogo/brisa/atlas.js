@@ -1,6 +1,6 @@
 window.BrisaAtlas = {
   interface: {
-    file: "assets/interface.webp",
+    file: "../../assets/jogo/brisa/interface.webp",
     width: 1100,
     height: 1059,
     frames: [
@@ -23,7 +23,7 @@ window.BrisaAtlas = {
     ],
   },
   botanica: {
-    file: "assets/botanica.webp",
+    file: "../../assets/jogo/brisa/botanica.webp",
     width: 1100,
     height: 550,
     frames: [
@@ -38,7 +38,7 @@ window.BrisaAtlas = {
     ],
   },
   comandos: {
-    file: "assets/comandos.webp",
+    file: "../../assets/jogo/brisa/comandos.webp",
     width: 576,
     height: 384,
     frames: [

@@ -6,15 +6,19 @@
 .journey-node:active{transform:translate(-50%,-50%) scale(0.95)}
 .journey-node:hover,.journey-node:focus-visible{border-color:#ffffff;box-shadow:0 0 16px #ffffff,0 0 8px #ffea31;transform:translate(-50%,-50%) scale(1.18);z-index:4}
 .journey-node.current{border-color:#ffe887;box-shadow:0 0 14px #ffea31,0 0 6px #ffffff;animation:node-pulse 1.4s ease-in-out infinite alternate}
-.journey-node.locked{background:#10132bcc;border-color:#5b6177;box-shadow:none;cursor:not-allowed;opacity:0.65}
-.journey-node.locked:before{color:#8b92ab}
+.journey-node.locked{background:radial-gradient(circle,#242947 0%,#12162e 88%);border-color:#9ca8cc;box-shadow:0 0 6px rgba(10,14,32,0.85),inset 0 0 3px rgba(255,255,255,0.18);cursor:not-allowed;opacity:0.94}
+.journey-node.locked:before{color:#e2e8ff;text-shadow:0 1px 2px #050814,1px 0 0 #050814,-1px 0 0 #050814,0 -1px 0 #050814}
 .journey-node.done{background:radial-gradient(circle,#1f7a4a 0%,#0d3b23 85%);border-color:#52e697;box-shadow:0 0 8px rgba(82,230,151,0.75),inset 0 0 4px rgba(255,255,255,0.35)}
 .journey-node.done:before{display:none}
 .journey-node.done:after{content:'✓';font-size:12px;color:#ffffff;font-weight:800;text-shadow:1px 1px #0d3b23}
 .journey-node[data-level="5"]:not(.done):before,.journey-node[data-level="10"]:not(.done):before,.journey-node[data-level="15"]:not(.done):before,.journey-node[data-level="20"]:not(.done):before{content:'♪';font-size:12px;color:#ffe887}
-.journey-node[data-level="21"]:not(.locked){background:radial-gradient(circle,#b88219 0%,#4a2f05 85%);border-color:#ffd86b;box-shadow:0 0 12px rgba(255,216,107,0.7),inset 0 0 4px rgba(255,255,255,0.4);color:#fff5a8}
 .journey-node[data-level="21"]:before{display:none}
-.journey-node[data-level="21"]:not(.locked):after{content:'★';font-size:13px;color:#fff5a8;text-shadow:1px 1px #2b1804}
+.journey-node[data-level="21"].locked{background:radial-gradient(circle,#2c2345 0%,#120f24 88%);border-color:#b4c2e6;box-shadow:0 0 8px rgba(10,14,32,0.9),inset 0 0 4px rgba(255,255,255,0.16)}
+.journey-node[data-level="21"].locked:after{content:'';width:62%;height:62%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%23050814' d='M4 1h4v1h1v3h1v6H2V5h1V2h1z'/%3E%3Crect x='4' y='2' width='4' height='1' fill='%23ffffff'/%3E%3Crect x='4' y='3' width='1' height='2' fill='%23e2e8ff'/%3E%3Crect x='7' y='3' width='1' height='2' fill='%23e2e8ff'/%3E%3Crect x='3' y='5' width='6' height='5' fill='%23f5b838'/%3E%3Crect x='3' y='5' width='6' height='1' fill='%23fff2a6'/%3E%3Crect x='5' y='7' width='2' height='2' fill='%231e1035'/%3E%3C/svg%3E") center/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(0 1px 1px #050814)}
+.journey-node[data-level="21"]:not(.locked){background:radial-gradient(circle,#d49820 0%,#5c3a06 85%);border-color:#ffe57a;box-shadow:0 0 14px rgba(255,216,107,0.9),0 0 24px rgba(255,196,60,0.45),inset 0 0 6px rgba(255,255,255,0.5);color:#fff5a8;animation:node-21-glow 1.5s ease-in-out infinite alternate}
+.journey-node[data-level="21"]:not(.locked):after{content:'★';font-size:13px;color:#fff8c4;text-shadow:1px 1px #2b1804}
+@keyframes node-21-glow{from{box-shadow:0 0 10px rgba(255,216,107,0.75),0 0 18px rgba(255,196,60,0.35),inset 0 0 4px rgba(255,255,255,0.4)}to{box-shadow:0 0 18px rgba(255,232,120,1),0 0 30px rgba(255,204,70,0.65),inset 0 0 6px rgba(255,255,255,0.65)}}
+.reduce-motion .journey-node[data-level="21"]:not(.locked){animation:none}
 @keyframes node-pulse{from{box-shadow:0 0 8px #ffea31,0 0 3px #fff}to{box-shadow:0 0 18px #ffea31,0 0 8px #fff}}
 .journey-fairy{position:absolute;width:5%;aspect-ratio:1;background:0 0/400% 200% no-repeat;image-rendering:pixelated;transform:translate(-50%,-105%);pointer-events:none;z-index:5;border-radius:45%;will-change:left,top;filter:drop-shadow(0 3px 4px #060b22)}
 .map-screen .screen-bar{position:absolute;top:0;left:0;right:0;z-index:10;pointer-events:none;padding:12px 16px;background:linear-gradient(180deg,rgba(8,15,37,0.78) 0%,rgba(8,15,37,0.3) 70%,transparent 100%)}.map-screen .screen-bar .square-button,.map-screen .screen-bar .map-bar-actions,.map-screen .screen-bar #mapTitle{pointer-events:auto}
@@ -23,12 +27,14 @@
 .map-screen .screen-bar .level-menu-trigger:hover,.map-screen .screen-bar .level-menu-trigger:focus-visible{background:#23448f;border-color:#ffe887;color:#ffe887}
 .map-screen.iris-entering .screen-bar .square-button,.map-screen.iris-entering .screen-bar .map-bar-actions,.map-screen.iris-entering .screen-bar button{pointer-events:none}
 .map-caption{display:none!important}
-.journey-dialog, .journey-dialog:focus, .journey-dialog:focus-visible{width:min(580px,94vw,calc(88dvh * 1.5));aspect-ratio:1.5;border:0!important;outline:none!important;box-shadow:none!important;background:transparent url('../assets/story/interface-extra/paineis-mundos.png?v=2') var(--panel-x) var(--panel-y)/200% 200%;padding:0;overflow:hidden;color:#ffffff;font-family:var(--game-font,'Fredoka',sans-serif);filter:drop-shadow(0 0 9px #a278bc);animation:panel-idle 3s ease-in-out infinite alternate}
+.journey-dialog, .journey-dialog:focus, .journey-dialog:focus-visible{width:min(580px,94vw,calc(88dvh * 1.5));aspect-ratio:1.5;border:0!important;outline:none!important;box-shadow:none!important;background:transparent url('../assets/story/interface-extra/paineis-mundos.png?v=3') var(--panel-x) var(--panel-y)/200% 200%;image-rendering:pixelated;padding:0;overflow:hidden;color:#ffffff;font-family:var(--game-font,'Fredoka',sans-serif);filter:drop-shadow(0 0 9px #a278bc);animation:panel-idle 3s ease-in-out infinite alternate}
 .journey-dialog::backdrop{background:#071023c9}
 .journey-dialog h2{position:absolute;top:14.5%;left:17%;width:66%;font-size:clamp(14px,2.2vw,20px);line-height:1.15;text-align:center;font-family:var(--game-font,'Fredoka',sans-serif);color:#ffffff;-webkit-text-stroke:0.5px #000;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 0 #000;paint-order:stroke fill;font-weight:700}
 .journey-dialog[data-world="2"] h2,.journey-dialog[data-world="3"] h2{top:10%;left:22%;width:56%;font-size:clamp(11px,1.75vw,15px)}
-.journey-stars{position:absolute;top:33%;left:15%;width:70%;height:24%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(34px,6.8vw,54px);color:#ffe887;-webkit-text-stroke:0.8px #000;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 3px 0 #000;background:transparent!important;box-shadow:none!important;letter-spacing:10px}
-.journey-dialog[data-world="2"] .journey-stars,.journey-dialog[data-world="3"] .journey-stars{top:30%}
+.journey-world-sub{position:absolute;top:28.5%;left:17%;width:66%;text-align:center;font-size:clamp(10px,1.55vw,13px);line-height:1.1;font-family:var(--game-font,'Fredoka',sans-serif);font-weight:700;color:#ffe887;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000;pointer-events:none}
+.journey-dialog[data-world="2"] .journey-world-sub,.journey-dialog[data-world="3"] .journey-world-sub{top:25.5%;left:22%;width:56%;font-size:clamp(9px,1.35vw,11.5px)}
+.journey-stars{position:absolute;top:34.5%;left:15%;width:70%;height:24%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(34px,6.8vw,54px);color:#ffe887;-webkit-text-stroke:0.8px #000;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 3px 0 #000;background:transparent!important;box-shadow:none!important;letter-spacing:10px}
+.journey-dialog[data-world="2"] .journey-stars,.journey-dialog[data-world="3"] .journey-stars{top:32%}
 .journey-dialog p{position:absolute;top:56%;left:15%;width:70%;text-align:center;font-size:clamp(11px,1.8vw,14px);background:transparent!important;border:none!important;box-shadow:none!important;font-family:var(--game-font,'Fredoka',sans-serif);color:#92e8ff;-webkit-text-stroke:0;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 1px 0 #000;paint-order:stroke fill;font-weight:600;padding:2px 6px;border-radius:4px}
 .journey-dialog[data-world="2"] p,.journey-dialog[data-world="3"] p{top:52%}
 .journey-dialog button{position:absolute;width:28%;height:13.5%;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:6px;font-weight:700;font-size:clamp(14px,2.2vw,17px);font-family:var(--game-font,'Fredoka',sans-serif);color:#ffffff;-webkit-text-stroke:0;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 0 #000;paint-order:stroke fill;cursor:pointer;transition:transform .12s,box-shadow .12s,filter .12s}
@@ -66,7 +72,14 @@
 @keyframes panel-idle{to{filter:drop-shadow(0 0 15px #a278bc)}}
 .reduce-motion .journey-dialog{animation:none}
 @media(max-aspect-ratio:1/1){.journey-map{width:100vw;height:calc(100vw / 1.77683)}}
-@media(max-width:600px){.journey-dialog p{font-size:10px}.journey-node{min-width:20px}.map-caption{font-size:12px}.map-screen .screen-bar{padding:8px 10px}.map-screen .screen-bar .level-menu-trigger{min-height:40px;padding:6px 10px;font-size:13px}.map-screen .screen-bar .square-button{width:40px;height:40px;font-size:22px}}
+@media(max-width:600px){.journey-dialog p{font-size:10px}.journey-node{min-width:44px;min-height:44px}.map-caption{font-size:12px}.map-screen .screen-bar{padding:8px 10px}.map-screen .screen-bar .level-menu-trigger{min-height:44px;min-width:44px;padding:8px 12px;font-size:13px}.map-screen .screen-bar .square-button{width:44px;height:44px;min-width:44px;min-height:44px;font-size:22px}}
+
+/* Alto Contraste no Mapa da Jornada */
+.high-contrast .journey-node{border:3px solid #ffea31!important;box-shadow:0 0 0 2px #000000,0 0 12px #ffea31!important}
+.high-contrast .journey-node.done{border-color:#52ff9b!important;background:#08381d!important}
+.high-contrast .journey-node.locked{border-color:#d8e2ff!important;background:#0a0e1f!important;opacity:1!important}
+.high-contrast .journey-dialog{filter:drop-shadow(0 0 12px #ffea31)}
+.high-contrast .journey-dialog button{border-width:3px!important;border-color:#ffea31!important;background:#070d22!important;color:#ffffff!important}
 
 /* Menu Alternativo de Seleção de Fases + God Mode Mobile */
 dialog#levelListDialog.crystal-levels-dialog{max-width:min(760px,95vw);width:100%;max-height:90dvh;overflow:hidden;color:#f3f8ff}

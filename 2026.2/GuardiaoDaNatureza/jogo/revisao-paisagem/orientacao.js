@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const art = new URL("../gire-o-celular/assets/", document.currentScript.src);
+  const art = new URL("../../assets/jogo/gire-o-celular/", document.currentScript.src);
   const touch = matchMedia("(any-pointer:coarse)");
   const phone = () => touch.matches || navigator.maxTouchPoints > 0;
   let blocked = false,
@@ -13,7 +13,8 @@
     prompt.showModal();
   }
   function apply() {
-    const next = innerHeight > innerWidth;
+    // As lembranças e os créditos têm composição própria em retrato.
+    const next = innerHeight > innerWidth && !window.VivaFinal?.active;
     const mobile = phone();
     document.getElementById("girar-titulo").textContent = mobile
       ? "Gire o celular"

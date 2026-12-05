@@ -1,6 +1,6 @@
 window.BosqueVegetacaoAtlas = {
   vegetacao: {
-    file: "assets/vegetacao.webp",
+    file: "../../assets/jogo/bosque-vivo/vegetacao.webp",
     width: 1376,
     height: 1032,
     frames: [
@@ -19,7 +19,7 @@ window.BosqueVegetacaoAtlas = {
     ],
   },
   objetos: {
-    file: "assets/objetos.webp",
+    file: "../../assets/jogo/bosque-vivo/objetos.webp",
     width: 1376,
     height: 688,
     frames: [

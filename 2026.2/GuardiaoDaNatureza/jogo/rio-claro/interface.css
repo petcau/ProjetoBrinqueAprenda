@@ -10,8 +10,8 @@ dialog#vitoria.resumo-natural {
   border: 9px solid transparent;
   border-radius: 30px;
   background:
-    url("../encontros-da-floresta/assets/papel.svg") center/460px padding-box,
-    url("../encontros-da-floresta/assets/madeira.svg") center/320px border-box
+    url("../../assets/jogo/encontros-da-floresta/papel.svg") center/460px padding-box,
+    url("../../assets/jogo/encontros-da-floresta/madeira.svg") center/320px border-box
       #f7edce;
   box-shadow:
     0 16px 65px #051e24a6,
@@ -50,7 +50,7 @@ dialog#vitoria.resumo-natural {
   left: -16px;
   top: -12px;
   pointer-events: none;
-  background: url("../encanto-natural/assets/ramo.webp") center/contain
+  background: url("../../assets/jogo/encanto-natural/ramo.webp") center/contain
     no-repeat;
 }
 #vitoria .resumo-cabecalho::after {
@@ -240,7 +240,7 @@ dialog#vitoria.resumo-natural {
 .settings-shell .settings-preview {
   border: 5px solid #79502b;
   border-radius: 26px;
-  background: #f2e9c9 url("../encontros-da-floresta/assets/papel.svg");
+  background: #f2e9c9 url("../../assets/jogo/encontros-da-floresta/papel.svg");
   box-shadow:
     inset 0 0 0 2px #d8b66c,
     0 4px 10px #133b2c45;
@@ -273,7 +273,7 @@ dialog#vitoria.resumo-natural {
   font-size: clamp(19px, 2vw, 26px);
   line-height: 1.1;
   text-shadow: 0 2px #3e2818;
-  background: #815b32 url("../encontros-da-floresta/assets/madeira.svg")
+  background: #815b32 url("../../assets/jogo/encontros-da-floresta/madeira.svg")
     center/320px;
   border: 2px solid #c69c53;
   border-radius: 15px;
@@ -288,7 +288,7 @@ dialog#vitoria.resumo-natural {
   content: "";
   position: absolute;
   pointer-events: none;
-  background: url("../encanto-natural/assets/ramo.webp") center/contain
+  background: url("../../assets/jogo/encanto-natural/ramo.webp") center/contain
     no-repeat;
   width: 49px;
   height: 49px;

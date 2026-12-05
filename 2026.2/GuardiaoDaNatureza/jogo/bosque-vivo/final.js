@@ -53,12 +53,15 @@
     } catch {}
     document.body.dataset.endingState = "concluido";
     document.body.dataset.finaleScene = "celebracao";
-    $("tree-state").textContent = "Árvore Guardiã restaurada";
+    GuardiaoMapaHUD.update();
     $("credits-necklace").innerHTML = GuardiaoRelicario.necklace(
       [1, 2, 3, 4, 5],
       "credits",
     );
     if (!$("final-credits").open) $("final-credits").showModal();
+    $("final-credits").scrollTop = 0;
+    $("final-credits").querySelector(".credits-copy").scrollTop = 0;
+    $("credits-title").focus({ preventScroll: true });
   }
   function complete() {
     if (!active || finished || closing) return;
@@ -95,6 +98,7 @@
     document.body.classList.add("island-ending");
     document.body.dataset.endingState = "retrospectiva";
     document.body.dataset.finaleScene = "retrospectiva";
+    window.GuardiaoOrientacao?.refresh();
     enterFullscreen();
     JornadaRetorno.start(startMovie);
   }
@@ -134,6 +138,7 @@
     $("cinema-gate").hidden = true;
     document.body.classList.remove("island-ending");
     if ($("final-credits").open) $("final-credits").close();
+    window.GuardiaoOrientacao?.refresh();
     if (wasActive) {
       window.GuardiaoAudio?.cinematic(false);
       if (document.body.dataset.view === "mapa") RaizesApp.refreshMap();

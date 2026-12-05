@@ -7,21 +7,17 @@
     const key = url.pathname.slice(root.pathname.length);
     return files[key] ? new URL(files[key], root).href : null;
   }
-  function atlas(records, base, forest = false) {
+  function atlas(records, base) {
     for (const record of Object.values(records || {})) {
       if (!record?.file) continue;
       const file = optimized(record.file, base);
-      if (file)
-        record.file = forest
-          ? "../../cuidado-acessivel/assets/" + file.split("/").at(-1)
-          : file;
+      if (file) record.file = file;
     }
   }
-  atlas(window.GuardiaoVidaAtlas, "jogo/vida-natural/assets/");
+  atlas(window.GuardiaoVidaAtlas, "assets/jogo/vida-natural/");
   atlas(
     window.GuardiaoFlorestaAtlas?.sheets,
-    "jogo/floresta-viva/assets/",
-    true,
+    "assets/jogo/floresta-viva/",
   );
   atlas(window.GuardiaoCampanhaAtlas, "jogo/jornada/");
   atlas(window.GuardiaoAmanhaAtlas, "jogo/novo-amanha/");

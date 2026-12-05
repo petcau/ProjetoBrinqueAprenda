@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const base = new URL("./assets/", document.currentScript.src);
+  const base = new URL("../../assets/jogo/encanto-natural/", document.currentScript.src);
   const catalog = window.GuardiaoTrilha;
   const KEY = "guardiao.horizonte.preferences.v1",
     POSITION = "guardiao.audio.encanto.posicao.v1";

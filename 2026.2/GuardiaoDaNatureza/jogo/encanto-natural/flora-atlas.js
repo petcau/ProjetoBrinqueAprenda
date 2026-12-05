@@ -1,6 +1,6 @@
 "use strict";
 window.GuardiaoFloraEncanto = {
-  file: "../../encanto-natural/assets/encanto-flora.webp",
+  file: "../encanto-natural/encanto-flora.webp",
   width: 1424,
   height: 1136,
   referenceHeight: 239.0,

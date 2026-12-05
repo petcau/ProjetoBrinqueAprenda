@@ -14,7 +14,7 @@
     return (promise ||= Promise.all(
       [
         ["decor", MataAtlas.file],
-        ["terrain", "assets/texturas.webp"],
+        ["terrain", "../../assets/jogo/mata-ilustrada/texturas.webp"],
       ].map(async ([name, file]) => {
         const im = new Image();
         im.src = new URL(file, base);

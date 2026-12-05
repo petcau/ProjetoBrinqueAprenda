@@ -106,7 +106,7 @@
     decorate();
     const dialog = document.getElementById("phase-dialog"),
       picture = document.getElementById("phase-picture"),
-      src = new URL("assets/cena-" + id + ".webp", base).href;
+      src = new URL("../../assets/jogo/cinco-missoes/cena-" + id + ".webp", base).href;
     dialog.dataset.kitPhase = String(id);
     document.body.dataset.meetingFlora = "ombro";
     picture.alt =

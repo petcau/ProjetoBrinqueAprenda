@@ -1,7 +1,7 @@
 "use strict";
 window.RioClaroAtlas = {
   kai: {
-    file: "assets/kai-nado.webp",
+    file: "../../assets/jogo/rio-claro/kai-nado.webp",
     width: 1280,
     height: 1600,
     referenceHeight: 260,
@@ -109,7 +109,7 @@ window.RioClaroAtlas = {
     ],
   },
   animais: {
-    file: "assets/animais-rio.webp",
+    file: "../../assets/jogo/rio-claro/animais-rio.webp",
     width: 1280,
     height: 960,
     referenceHeight: 260,

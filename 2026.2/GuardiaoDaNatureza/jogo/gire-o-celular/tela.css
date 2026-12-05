@@ -17,7 +17,7 @@
 #girar-celular[open] {
   background:
     linear-gradient(#102c1d15, #102c1d30),
-    url("assets/floresta.webp") center / cover no-repeat #173d2b;
+    url("../../assets/jogo/gire-o-celular/floresta.webp") center / cover no-repeat #173d2b;
 }
 #girar-celular::backdrop {
   background: #173d2b;
@@ -121,7 +121,7 @@
   padding: 0 5% 0 15%;
   border: 0;
   border-radius: 999px;
-  background: transparent url("assets/botao.webp") center / 122% auto no-repeat;
+  background: transparent url("../../assets/jogo/gire-o-celular/botao.webp") center / 122% auto no-repeat;
   box-shadow: none;
   color: #fff2c5;
   font:

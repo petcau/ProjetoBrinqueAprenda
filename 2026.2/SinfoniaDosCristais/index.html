@@ -5,19 +5,15 @@
 <meta name="theme-color" content="#111338"><meta name="description" content="Uma aventura de cristais, natureza brasileira e música. Explore quatro mundos resolvendo desafios em True Pixel Art.">
 <title>Crystal Math Mania — Sinfonia dos Cristais</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%237aeaff' d='M8 3h16v5h5v12h-5v5h-5v5h-6v-5H8v-5H3V8h5z'/%3E%3Cpath fill='%235945ba' d='M8 12h16L16 26z'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/pixel.css?v=12">
 <link rel="stylesheet" href="css/menu.css?v=7">
-<link rel="stylesheet" href="css/journey.css?v=9">
+<link rel="stylesheet" href="css/journey.css?v=10">
 <link rel="preload" as="image" href="assets/credits/brinque-e-aprenda-logo.png" type="image/png">
-<link rel="preload" as="audio" href="assets/audio/musica-menu.mp3" type="audio/mp3">
-<link rel="stylesheet" href="css/experience.css?v=12">
+<link rel="stylesheet" href="css/experience.css?v=13">
 <link rel="stylesheet" href="css/responsive.css?v=3">
 </head><body data-screen="home">
 <div id="preloaderScreen" class="preloader-screen" aria-label="Carregando recursos do jogo" role="status"><canvas id="preloaderCanvas" width="640" height="360" aria-hidden="true"></canvas></div>
-<div id="brinqueSplashScreen" class="uneb-splash-screen brinque-splash-screen phase-fade-in" role="region" aria-label="Apresentação Projeto Brinque e Aprenda">
+<div id="brinqueSplashScreen" class="uneb-splash-screen brinque-splash-screen" role="region" aria-label="Apresentação Projeto Brinque e Aprenda" hidden>
   <div class="brinque-splash-content">
     <div class="brinque-logo-stage">
       <img class="brinque-logo-final" src="assets/credits/brinque-e-aprenda-logo.png" alt="Projeto Brinque e Aprenda" draggable="false">
@@ -35,12 +31,14 @@
       </div>
     </div>
   </div>
+  <p class="splash-skip-hint">Toque ou pressione qualquer tecla para pular</p>
 </div>
 <div id="unebSplashScreen" class="uneb-splash-screen" role="region" aria-label="Apresentação Institucional UNEB" hidden>
   <div class="uneb-splash-content">
     <img class="uneb-splash-logo" src="assets/credits/uneb-logo.png" alt="Brasão da Universidade do Estado da Bahia (UNEB)" draggable="false">
     <p class="uneb-splash-text">Esse jogo foi feito por estudantes do curso de graduação Engenharia de Software da UNEB</p>
   </div>
+  <p class="splash-skip-hint">Toque ou pressione qualquer tecla para pular</p>
 </div>
 <div id="setupWizardScreen" class="setup-wizard-screen" role="dialog" aria-modal="true" aria-labelledby="wizardTitle" hidden>
   <div class="setup-wizard-card crystal-settings-card">
@@ -52,16 +50,18 @@
         <span class="c-gem gem-paraiba">◆</span>
         <span class="c-gem gem-opal">◆</span>
       </div>
-      <span id="wizardStepIndicator" class="crystal-card-eyebrow">ETAPA 1 DE 2 • CONFIGURAÇÃO INICIAL</span>
+      <span id="wizardStepIndicator" class="crystal-card-eyebrow">ETAPA 1 DE 3 • ACESSIBILIDADE</span>
       <h2 id="wizardTitle" class="crystal-settings-title">Acessibilidade</h2>
     </header>
 
     <div id="wizardStepAccess" class="wizard-step" data-step="access">
       <label class="setting-row"><input id="wizVoiceToggle" type="checkbox"><span>Narrador<small>Instruções e mensagens de navegação em voz</small></span></label>
       <label class="setting-row"><input id="wizContrastToggle" type="checkbox"><span>Alto contraste<small>Realça bordas e textos da interface</small></span></label>
+      <label class="setting-row"><input id="wizColorblindToggle" type="checkbox"><span>Paleta daltônica<small>Cores adaptadas e formas distintas por tipo de cristal</small></span></label>
       <label class="setting-row"><input id="wizMotionToggle" type="checkbox"><span>Reduzir movimentos<small>Sem tremores, giros ou animações intensas</small></span></label>
       <label class="setting-row"><input id="wizAssistToggle" type="checkbox"><span>Ritmo tranquilo<small>Experiência contemplativa sem pressa</small></span></label>
-      <footer class="crystal-settings-footer wizard-footer">
+      <footer class="crystal-settings-footer wizard-footer wizard-footer-dual">
+        <button type="button" id="wizardCancelBtn" class="pixel-button crystal-btn-accent">← Voltar ao Menu</button>
         <button type="button" id="wizardNextToAudioBtn" class="pixel-button crystal-close-btn">Avançar →</button>
       </footer>
     </div>
@@ -83,18 +83,6 @@
         <span>Modo de Tela<small>Expande o jogo para ocupar toda a tela</small></span>
         <button type="button" id="wizFullscreenBtn" class="pixel-button crystal-btn-accent">⛶ Ativar Tela Cheia</button>
       </div>
-      <div class="setting-row wizard-framing-row">
-        <div class="wizard-framing-header">
-          <span>Ajustar Enquadramento da Tela<small>Posição Normal no meio; mais retraído à esquerda e mais afastado à direita</small></span>
-          <output id="wizFrameScaleValue">Normal (100%)</output>
-        </div>
-        <input id="wizFrameScale" type="range" min="80" max="120" step="5" value="100" aria-label="Ajustar Enquadramento da Tela">
-        <div class="wizard-scale-labels" aria-hidden="true">
-          <span>◀ Mais Retraído</span>
-          <span>● Normal (Meio)</span>
-          <span>Mais Afastado ▶</span>
-        </div>
-      </div>
       <footer class="crystal-settings-footer wizard-footer wizard-footer-dual">
         <button type="button" id="wizardBackToAccessBtn" class="pixel-button crystal-btn-accent">← Voltar</button>
         <button type="button" id="wizardFinishBtn" class="pixel-button crystal-close-btn">Avançar →</button>
@@ -112,7 +100,7 @@
         <span class="c-gem gem-paraiba">◆</span>
         <span class="c-gem gem-opal">◆</span>
       </div>
-      <span class="crystal-card-eyebrow">IDENTIFICAÇÃO DO AVENTUREIRO</span>
+      <span id="characterStepIndicator" class="crystal-card-eyebrow">IDENTIFICAÇÃO DO AVENTUREIRO</span>
       <h2 id="characterCreationTitle" class="crystal-settings-title">Quem vai guiar a Sinfonia?</h2>
     </header>
     <div class="character-creation-body">
@@ -169,17 +157,20 @@
 <button id="continueButton" class="menu-choice" aria-label="Continuar"><img class="menu-btn-art" src="assets/story/interface/btn-continuar.png" alt="Continuar" draggable="false"><span class="visually-hidden">Continuar</span></button>
 <button data-settings class="menu-choice" aria-label="Opções"><img class="menu-btn-art" src="assets/story/interface/btn-opcoes.png" alt="Opções" draggable="false"><span class="visually-hidden">Opções</span></button>
 <button id="creditsButton" class="menu-choice" aria-label="Créditos"><img class="menu-btn-art" src="assets/story/interface/btn-creditos.png" alt="Créditos" draggable="false"><span class="visually-hidden">Créditos</span></button>
-</nav></div><p class="visually-hidden" id="homeSave">Sua jornada começa com um pequeno brilho.</p>
+</nav></div>
+<div class="home-quick-pills" role="group" aria-label="Atalhos de acessibilidade e perfil">
+  <button type="button" id="menuAccessPillBtn" class="home-pill-btn" aria-label="Acessibilidade">◉ Acessibilidade</button>
+  <button type="button" id="menuProfilePillBtn" class="home-pill-btn" aria-label="Personalizar personagem">✦ Perfil: <span id="menuProfileName">Alex</span></button>
+</div>
+<p class="visually-hidden" id="homeSave">Sua jornada começa com um pequeno brilho.</p>
 </section>
 <section id="map" class="screen map-screen" aria-labelledby="mapTitle" hidden>
-<div class="map-art" aria-hidden="true"></div><div class="map-shade" aria-hidden="true"></div>
 <header class="screen-bar"><button data-home class="square-button" aria-label="Voltar ao início">⌂</button><div><span class="eyebrow">A JORNADA ECOLÓGICA</span><h2 id="mapTitle">O caminho da luz</h2></div><div class="map-bar-actions"><button type="button" id="levelMenuBtn" class="pixel-button level-menu-trigger" aria-label="Abrir lista de fases">☰ Fases</button><button data-settings class="square-button" aria-label="Configurações">⚙</button></div></header>
-<div id="worldLabels" class="world-labels"></div><div class="route-wrap"><svg id="mapRoute" viewBox="0 0 1000 620" preserveAspectRatio="none" aria-hidden="true"></svg><div id="levelNodes"></div></div>
-<div class="map-caption" hidden><span id="mapProgress"></span><p>Escolha uma luz no caminho.</p></div>
 </section>
 <section id="game" class="screen game-screen" hidden></section>
 </main>
 <div id="feedback" class="toast" role="status" aria-live="polite"></div>
+<div id="crystalAriaLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <dialog id="settingsDialog" class="settings-dialog crystal-settings-dialog" aria-labelledby="settingsTitle">
   <form method="dialog" class="crystal-settings-card">
     <div class="crystal-card-prism-border" aria-hidden="true"></div>
@@ -226,10 +217,11 @@
     <div id="accessPanel" role="tabpanel" aria-labelledby="accessTab" hidden>
       <label class="setting-row"><input id="voiceToggle" type="checkbox"><span>Narrador<small>Instruções e mensagens de navegação</small></span></label>
       <label class="setting-row"><input id="contrastToggle" type="checkbox"><span>Alto contraste<small>Realça bordas e textos da interface</small></span></label>
+      <label class="setting-row"><input id="colorblindToggle" type="checkbox"><span>Paleta daltônica<small>Cores adaptadas e formas distintas por tipo de cristal</small></span></label>
       <label class="setting-row"><input id="motionToggle" type="checkbox"><span>Reduzir movimentos<small>Sem tremores, giros ou animações intensas</small></span></label>
       <label class="setting-row"><input id="assistToggle" type="checkbox"><span>Ritmo tranquilo<small>Experiência contemplativa sem pressa</small></span></label>
       <label class="setting-row"><input id="godModeToggle" type="checkbox"><span>Modo Livre (God Mode)<small>Libera todas as fases e ferramentas infinitas no celular e no PC</small></span></label>
-      <p class="keyboard-guide">Arraste cristais para somar, subtrair ou anular; toque em Citrinos e Água-Marinhas para dividir; pressione R para reiniciar a fase; pressione F para alternar Tela Cheia.</p>
+      <p class="keyboard-guide">Teclado e Mouse: Tab ou Setas navegam pelos cristais e portais; Espaço/Enter selecionam, conectam ou anulam; C abre ou conecta na equação; Q divide Citrinos/Água-Marinhas; D ou 1 ativa Visão; 2 ativa Voltar; R reinicia a fase; F alterna Tela Cheia.</p>
     </div>
     <footer class="settings-footer crystal-settings-footer">
       <button class="pixel-button crystal-close-btn" aria-label="Voltar">Voltar</button>
@@ -241,22 +233,26 @@
   <form method="dialog" class="crystal-credits-card">
     <div class="crystal-card-prism-border" aria-hidden="true"></div>
     <header class="crystal-card-header">
-      <div class="crystal-card-gems" aria-hidden="true">
-        <span class="c-gem gem-cyan">❖</span>
-        <span class="c-gem gem-emerald">❖</span>
-        <span class="c-gem gem-paraiba">❖</span>
-        <span class="c-gem gem-opal">❖</span>
+      <div class="crystal-credits-title-row">
+        <div class="crystal-card-gems" aria-hidden="true">
+          <span class="c-gem gem-cyan">❖</span>
+          <span class="c-gem gem-emerald">❖</span>
+          <span class="c-gem gem-paraiba">❖</span>
+          <span class="c-gem gem-opal">❖</span>
+        </div>
+        <button class="square-button close crystal-close-x" aria-label="Fechar créditos">×</button>
       </div>
       <span class="crystal-card-eyebrow">✦ CRÉDITOS DO JOGO ✦</span>
       <h2 id="creditsTitle" class="crystal-card-title">Crystal Math Mania</h2>
       <p class="crystal-card-subtitle">Sinfonia dos Cristais</p>
     </header>
+
     <div class="crystal-card-body">
       <section class="crystal-credit-block advisor-block">
         <h3 class="crystal-block-title"><span>◆</span> Orientador e Professor <span>◆</span></h3>
         <div class="crystal-advisor-card">
           <div class="crystal-avatar-ring">
-            <img src="assets/credits/peterson-lobato.jpg" data-credit-img="peterson" alt="Orientador e Professor Peterson Lobato">
+            <img data-credit-img="peterson" src="assets/credits/peterson-lobato.jpg" alt="Orientador e Professor Peterson Lobato">
           </div>
           <div class="crystal-advisor-meta">
             <strong>Peterson Lobato</strong>
@@ -264,15 +260,41 @@
           </div>
         </div>
       </section>
+
       <section class="crystal-credit-block">
         <h3 class="crystal-block-title"><span>◆</span> Integrantes da Equipe <span>◆</span></h3>
         <ul class="crystal-team-grid">
-          <li class="crystal-team-item"><span class="c-gem gem-cyan">✦</span><div><strong>Heitor Givercy Nascimento Macedo</strong><small>Gestor</small></div></li>
-          <li class="crystal-team-item"><span class="c-gem gem-emerald">✦</span><div><strong>Eyder Sanshes Brandão</strong><small>Programador</small></div></li>
-          <li class="crystal-team-item"><span class="c-gem gem-paraiba">✦</span><div><strong>Ítalo José Bomfim da Rocha</strong><small>Programador</small></div></li>
-          <li class="crystal-team-item"><span class="c-gem gem-opal">✦</span><div><strong>Italo Marcus de Sant'Ana Freitas</strong><small>Desinger</small></div></li>
+          <li class="crystal-team-item">
+            <span class="c-gem gem-cyan">✦</span>
+            <div>
+              <strong>Heitor Givercy Nascimento Macedo</strong>
+              <small>Gestor</small>
+            </div>
+          </li>
+          <li class="crystal-team-item">
+            <span class="c-gem gem-emerald">✦</span>
+            <div>
+              <strong>Eyder Sanshes Brandão</strong>
+              <small>Programador</small>
+            </div>
+          </li>
+          <li class="crystal-team-item">
+            <span class="c-gem gem-paraiba">✦</span>
+            <div>
+              <strong>Ítalo José Bomfim da Rocha</strong>
+              <small>Programador</small>
+            </div>
+          </li>
+          <li class="crystal-team-item">
+            <span class="c-gem gem-opal">✦</span>
+            <div>
+              <strong>Italo Marcus de Sant'Ana Freitas</strong>
+              <small>Designer</small>
+            </div>
+          </li>
         </ul>
       </section>
+
       <section class="crystal-credit-block">
         <h3 class="crystal-block-title"><span>◆</span> Ferramentas Usadas <span>◆</span></h3>
         <div class="crystal-tools-badges">
@@ -285,14 +307,16 @@
           <span class="crystal-badge">Figma</span>
         </div>
       </section>
+
       <section class="crystal-credit-block uneb-block">
         <h3 class="crystal-block-title"><span>◆</span> Instituição <span>◆</span></h3>
         <div class="crystal-uneb-card">
-          <img class="crystal-uneb-logo" src="assets/credits/uneb-logo.png" data-credit-img="uneb" alt="Brasão UNEB">
+          <img class="crystal-uneb-logo" data-credit-img="uneb" src="assets/credits/uneb-logo.png" alt="Brasão UNEB">
           <strong>Universidade do Estado da Bahia (UNEB)</strong>
         </div>
       </section>
     </div>
+
     <footer class="crystal-card-footer">
       <button class="pixel-button crystal-close-btn">✦ Voltar ao Menu ✦</button>
     </footer>
@@ -326,18 +350,21 @@
     </footer>
   </form>
 </dialog>
-<script src="js/true-pixel-engine.js?v=26"></script>
+<script src="js/performance.js?v=2"></script>
+<script src="js/sprites/protagonist-sprites.js?v=1"></script>
+<script src="js/sprites/guardians-sprites.js?v=1"></script>
+<script src="js/sprites/ui-and-fx-sprites.js?v=1"></script>
+<script src="js/sprites/world-sprites.js?v=1"></script>
+<script src="js/true-pixel-engine.js?v=28"></script>
 <script src="js/preloader.js?v=4"></script>
-<script src="js/true-pixel-cave.js?v=24"></script>
-<script src="js/true-pixel-worlds.js?v=9"></script>
-<script src="js/final-phase.js?v=3"></script>
-<script src="js/performance.js"></script>
-<script src="js/campaign.js?v=7"></script>
-<script src="js/campaign-current.js?v=3"></script>
+<script src="js/world-runtime.js?v=1"></script>
+<script src="js/true-pixel-cave.js?v=26"></script>
+<script src="js/true-pixel-worlds.js?v=10"></script>
+<script src="js/final-phase.js?v=4"></script>
+<script src="js/campaign-current.js?v=4"></script>
 <script src="js/rules.js"></script>
 <script src="js/audio.js?v=17"></script>
-<script src="js/journey-map.js?v=5"></script>
-<script src="js/app.js?v=18"></script>
-<script src="js/menu.js?v=15"></script>
-<script src="js/test-harness.js?v=5"></script>
+<script src="js/journey-map.js?v=6"></script>
+<script src="js/app.js?v=19"></script>
+<script src="js/menu.js?v=16"></script>
 </body></html>

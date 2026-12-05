@@ -11,10 +11,10 @@
     promise;
   function load() {
     return (promise ||= (async () => {
-      im.src = new URL("assets/arvores.webp", base);
+      im.src = new URL("../../assets/jogo/trilhas-vivas/arvores.webp", base);
       await im.decode();
       if (location.pathname.includes("/viva/")) {
-        props.src = new URL("assets/costa.webp", base);
+        props.src = new URL("../../assets/jogo/trilhas-vivas/costa.webp", base);
         await props.decode();
       }
       ready = true;

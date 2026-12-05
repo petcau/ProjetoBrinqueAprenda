@@ -335,7 +335,7 @@
         "aria-describedby",
         "ra-reset-description ra-reset-preferences",
       );
-      resetDialog.innerHTML = `<img class="recomeco-art" src="${new URL("../recomeco/assets/painel.webp", base).href}" width="1774" height="887" alt="" aria-hidden="true" decoding="async">
+      resetDialog.innerHTML = `<img class="recomeco-art" src="${new URL("../../assets/jogo/recomeco/painel.webp", base).href}" width="1774" height="887" alt="" aria-hidden="true" decoding="async">
         <header class="recomeco-heading"><p class="eyebrow">UMA NOVA JORNADA</p><h2 id="ra-reset-title">Começar do início?</h2></header>
         <p id="ra-reset-description">As cinco fases, os itens e os cristais serão reiniciados. A ilha volta ao estado inicial.</p>
         <p id="ra-reset-preferences">Áudio e controles continuam do seu jeito.</p>

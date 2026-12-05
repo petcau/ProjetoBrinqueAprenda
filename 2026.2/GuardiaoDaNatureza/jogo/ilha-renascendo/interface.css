@@ -4,22 +4,22 @@ body[data-map-restored="true"] .map-view,
 body[data-map-restored="true"] .map-view .island::before {
   background-image:
     linear-gradient(#163b4e55, #163b4e55),
-    var(--island-poster, url("../mapa-ferido/assets/mapa-antes.webp"));
+    var(--island-poster, url("../../assets/jogo/mapa-ferido/mapa-antes.webp"));
 }
 body[data-island-stage="1"] {
-  --island-poster: url("assets/etapa-1.webp");
+  --island-poster: url("../../assets/jogo/ilha-renascendo/etapa-1.webp");
 }
 body[data-island-stage="2"] {
-  --island-poster: url("assets/etapa-2.webp");
+  --island-poster: url("../../assets/jogo/ilha-renascendo/etapa-2.webp");
 }
 body[data-island-stage="3"] {
-  --island-poster: url("assets/etapa-3.webp");
+  --island-poster: url("../../assets/jogo/ilha-renascendo/etapa-3.webp");
 }
 body[data-island-stage="4"] {
-  --island-poster: url("assets/etapa-4.webp");
+  --island-poster: url("../../assets/jogo/ilha-renascendo/etapa-4.webp");
 }
 body[data-island-stage="5"] {
-  --island-poster: url("assets/etapa-5.webp");
+  --island-poster: url("../../assets/jogo/ilha-renascendo/etapa-5.webp");
 }
 #living-island {
   object-fit: contain;

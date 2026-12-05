@@ -5,7 +5,7 @@
     data = window.GuardiaoFasesJogaveis[id];
   if (!data || !window.GuardiaoProgresso.unlocked(id)) {
     $("loading").innerHTML =
-      'Esta região vem depois da missão anterior.<br><a href="../../tela-inicial/nova-versao/aventura.html">Voltar ao mapa</a>';
+      'Esta região vem depois da missão anterior.<br><a href="../tela-inicial/nova-versao/aventura.html">Voltar ao mapa</a>';
     return;
   }
   const KEY = "guardiao.jornada.fase." + id + ".v1",
@@ -812,6 +812,16 @@
     tone(1047);
   }
   function showVictory() {
+    if (id === 3 && !$("save-state").textContent) {
+      let stored = false;
+      try {
+        stored =
+          JSON.parse(localStorage.getItem(KEY) || "null")?.completed === true;
+      } catch {}
+      $("save-state").textContent = stored
+        ? "Sua conquista está guardada neste navegador."
+        : "Sua conquista vale nesta aba. O navegador não permitiu salvar.";
+    }
     $("victory-stats").innerHTML = data.goals
       .map(
         ([type, label, total]) =>
@@ -822,7 +832,7 @@
       "Fragmento " + data.colorName + " conquistado!";
     $("reward-label").style.color = data.color;
     $("next-phase").href =
-      "../../tela-inicial/nova-versao/aventura.html?restaurar=" +
+      "../tela-inicial/nova-versao/aventura.html?restaurar=" +
       id +
       "&destino=" +
       (id < 5 ? id + 1 : "creditos");
@@ -1631,7 +1641,13 @@
     ctx.restore();
     document.body.classList.toggle(
       "near-hud",
-      view.w < 700 && player.y * s + oy < 170,
+      view.w < 700 &&
+        GuardiaoEtiquetas.occludesHud(
+          player.x * s + ox,
+          (player.y - ui.height()) * s + oy,
+          22 * s,
+          83 * s,
+        ),
     );
     if ($("vitoria").open) drawCelebration();
   }

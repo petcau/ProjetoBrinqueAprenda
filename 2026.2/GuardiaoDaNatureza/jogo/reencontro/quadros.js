@@ -1,9 +1,9 @@
 "use strict";
-// Gerado por desenvolvimento/reencontro/medir-quadros.py.
+// Gerado por projeto/desenvolvimento/reencontro/medir-quadros.py.
 (() => {
   const frames = {
     equipamentos: {
-      file: "../reencontro/assets/equipamentos.webp",
+      file: "../../assets/jogo/reencontro/equipamentos.webp",
       width: 1536,
       height: 1024,
       frames: [
@@ -34,7 +34,7 @@
       ],
     },
     explorador: {
-      file: "../reencontro/assets/explorador.webp",
+      file: "../../assets/jogo/reencontro/explorador.webp",
       width: 1536,
       height: 1280,
       frames: [
@@ -71,7 +71,7 @@
       ],
     },
     protecao: {
-      file: "../reencontro/assets/protecao.webp",
+      file: "../../assets/jogo/reencontro/protecao.webp",
       width: 1536,
       height: 1280,
       frames: [
@@ -108,7 +108,7 @@
       ],
     },
     resgate: {
-      file: "../reencontro/assets/resgate.webp",
+      file: "../../assets/jogo/reencontro/resgate.webp",
       width: 1536,
       height: 1280,
       frames: [
@@ -145,7 +145,7 @@
       ],
     },
     voluntario: {
-      file: "../reencontro/assets/voluntario.webp",
+      file: "../../assets/jogo/reencontro/voluntario.webp",
       width: 1536,
       height: 1280,
       frames: [
@@ -182,7 +182,7 @@
       ],
     },
     plantio: {
-      file: "../reencontro/assets/plantio.webp",
+      file: "../../assets/jogo/reencontro/plantio.webp",
       width: 1536,
       height: 1280,
       frames: [
@@ -219,7 +219,7 @@
       ],
     },
     mangueira: {
-      file: "../reencontro/assets/mangueira.webp",
+      file: "../../assets/jogo/reencontro/mangueira.webp",
       width: 1536,
       height: 1280,
       frames: [
@@ -376,7 +376,7 @@
       ],
     },
     tarefas: {
-      file: "../reencontro/assets/tarefas.webp",
+      file: "../../assets/jogo/reencontro/tarefas.webp",
       width: 1536,
       height: 1024,
       frames: [

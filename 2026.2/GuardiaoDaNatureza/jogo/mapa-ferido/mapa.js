@@ -19,7 +19,7 @@
     return (loading ||= (async () => {
       const im = new Image();
       im.decoding = "async";
-      im.src = new URL("assets/kai-retrato.webp", base);
+      im.src = new URL("../../assets/jogo/mapa-ferido/kai-retrato.webp", base);
       await im.decode();
       image = im;
       return true;

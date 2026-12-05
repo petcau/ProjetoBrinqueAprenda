@@ -1,9 +1,9 @@
 /* Materiais pintados e texto de verdade: a mesma identidade em toda a aventura. */
 .encanto-natural {
-  --encanto-green: url("assets/placa-verde.webp");
-  --encanto-title: url("assets/titulo.webp");
-  --encanto-paper: url("assets/pergaminho.webp");
-  --encanto-branch: url("assets/ramo.webp");
+  --encanto-green: url("../../assets/jogo/encanto-natural/placa-verde.webp");
+  --encanto-title: url("../../assets/jogo/encanto-natural/titulo.webp");
+  --encanto-paper: url("../../assets/jogo/encanto-natural/pergaminho.webp");
+  --encanto-branch: url("../../assets/jogo/encanto-natural/ramo.webp");
   --encanto-ink: #482915;
 }
 .encanto-flora img {

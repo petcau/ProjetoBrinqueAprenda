@@ -13,6 +13,11 @@
    Os chamados novos (repetição, condição e caminhos paralelos)
    ficam depois deles, com a sua própria explicação.
 
+   Cada chamado entrega, na lição do último nível, o SELO da ideia
+   que ele mais trabalha (campo "selo"): sanduíche → Ordem,
+   robô → Instrução, mochila → Passos escondidos, abelhas →
+   Algoritmo.
+
    O que vem abaixo vale para os quatro originais:
 
    Os campos visuais (local, cor, cliente, cena, fundo,
@@ -59,6 +64,15 @@ const SITUACAO_SANDUICHE = {
   fundoConclusao: 'img/win1.webp',
   // a imagem que se monta ao lado do tabuleiro (ver motor.js)
   montagem: 'pilha',
+  // o selo da ideia: entregue na lição do último nível (ver motor.js)
+  selo: {
+    nome: 'Ordem',
+    icone: 'ordem',
+    imagem: 'img/selos/ordem.webp',
+    frase: 'Cada passo tem a sua vez. Se a ordem muda, o resultado muda também.',
+    exemplo: 'Coloque o queijo no pão.',
+    pergunta: 'O que você faz todo dia que só dá certo em uma ordem?',
+  },
   fases: [
 
     /* ---------- FASE 1 · a ordem importa (3 passos) ---------- */
@@ -190,7 +204,7 @@ const SITUACAO_SANDUICHE = {
           explicacao: 'Tirar fatias de um saco fechado? O computador trava: não dá!',
         },
         {
-          id: 'por-queijo', texto: 'Coloque o queijo na fatia.', imagem: 'img/passos/sanduiche-02.webp', peca: 'img/pecas/sanduiche-queijo.webp', dependeDe: ['tirar-fatias', 'pegar-queijo'],
+          id: 'por-queijo', texto: 'Coloque a fatia de queijo no pão.', imagem: 'img/passos/sanduiche-02.webp', peca: 'img/pecas/sanduiche-queijo.webp', dependeDe: ['tirar-fatias', 'pegar-queijo'],
           explicacao: {
             'tirar-fatias': 'As fatias ainda estão dentro do saco! O queijo cairia em cima da mesa.',
             'pegar-queijo': 'Colocar qual queijo? Ele ainda está guardado! O computador precisa pegar a fatia antes.',
@@ -289,6 +303,15 @@ const SITUACAO_ROBO = {
   fundoConclusao: 'img/win2.webp',
   // o robô anda numa grade vista de cima, seguindo as cartas (montagem.js)
   montagem: 'grade',
+  // o selo da ideia: entregue na lição do último nível (ver motor.js)
+  selo: {
+    nome: 'Instrução',
+    icone: 'instrucao',
+    imagem: 'img/selos/instrucao.webp',
+    frase: 'A máquina não adivinha: faz só o que a gente diz, do jeitinho que a gente diz.',
+    exemplo: 'Vire o robô para o cubo.',
+    pergunta: 'Que instruções você daria a um robô para ele abrir uma porta?',
+  },
   fases: [
 
     /* ---------- FASE 1 · a máquina precisa de ordem (3 passos) ---------- */
@@ -528,6 +551,15 @@ const SITUACAO_MOCHILA = {
   // a cena começa com o estojo aberto e a mochila fechada; nos níveis
   // sem a carta "Abra o zíper", a mochila já começa aberta
   montagemBase: 'img/pecas/mochila-cena-fechada.webp',
+  // o selo da ideia: entregue na lição do último nível (ver motor.js)
+  selo: {
+    nome: 'Passos escondidos',
+    icone: 'escondido',
+    imagem: 'img/selos/passos-escondidos.webp',
+    frase: 'Os passos que a gente faz sem pensar também precisam entrar na lista.',
+    exemplo: 'Abra o zíper da mochila.',
+    pergunta: 'Que passo você faz sem perceber quando se arruma para a escola?',
+  },
   fases: [
 
     /* ---------- FASE 1 · a ordem importa (3 passos) ---------- */
@@ -732,6 +764,15 @@ const SITUACAO_ABELHAS = {
   // o jardim: a abelha sai, procura a flor, coleta, volta e guarda o
   // néctar no favo, seguindo as cartas (montagem.js, modo "jardim")
   montagem: 'jardim',
+  // o selo da ideia: entregue na lição do último nível (ver motor.js)
+  selo: {
+    nome: 'Algoritmo',
+    icone: 'caminho',
+    imagem: 'img/selos/algoritmo.webp',
+    frase: 'Uma lista de passos completa, na ordem certa, do começo ao fim, se chama algoritmo.',
+    exemplo: 'Feche o favo com cera.',
+    pergunta: 'Qual outro algoritmo você vê na natureza?',
+  },
   fases: [
 
     /* ---------- FASE 1 · a ordem importa (3 passos) ---------- */
@@ -931,8 +972,8 @@ const SITUACAO_ABELHAS = {
    Eles aparecem no mapa depois do sanduíche, como os outros. As
    promoções contam quaisquer chamados: metade leva a Agente, todos
    a Agente Sênior (ver app.js).
-   Cada chamado novo entrega o SELO da sua ideia (campo "selo") na
-   lição do último nível. Como podem ser jogados antes
+   Cada chamado novo também entrega o SELO da sua ideia (campo
+   "selo") na lição do último nível. Como podem ser jogados antes
    dos originais, as lições falam em "passo a passo" e só a última
    fase de cada um usa a palavra "algoritmo", já explicando o que
    ela quer dizer.
@@ -1335,12 +1376,12 @@ const SITUACAO_LIMONADA = {
   // um quadrinho por passo (uma "cena" da jarra pediria peças que
   // a bancada: cada carta muda um objeto (montagem.js, modo "estado")
   montagem: 'estado',
-  montagemBase: 'img/pecas/limonada-base.webp',
+  montagemBase: 'img/pecas/limonada-bancada.webp',
   montagemObjetos: [
-    { id: 'limao',  x: 21, y: 68, w: 17, inicio: 'img/pecas/limonada-limao.webp', passos: ['lavar', 'cortar', 'espremer'] },
-    { id: 'jarra',  x: 45, y: 69, w: 17, inicio: 'img/pecas/limonada-jarra.webp', passos: ['espremer', 'agua', 'misturar'] },
-    { id: 'acucar', x: 65, y: 68, w: 11, inicio: 'img/pecas/limonada-acucar.webp', passos: ['acucar'] },
-    { id: 'copo',   x: 80, y: 68, w: 9,  inicio: 'img/pecas/limonada-copo.webp', passos: ['servir'] },
+    { id: 'limao',  x: 21, y: 71, w: 20, inicio: 'img/pecas/limonada-limao.webp', passos: ['lavar', 'cortar', 'espremer'] },
+    { id: 'jarra',  x: 45, y: 71, w: 20, inicio: 'img/pecas/limonada-jarra.webp', passos: ['espremer', 'agua', 'misturar'] },
+    { id: 'acucar', x: 65, y: 71, w: 13, inicio: 'img/pecas/limonada-acucar.webp', passos: ['acucar'] },
+    { id: 'copo',   x: 80, y: 71, w: 10.5, inicio: 'img/pecas/limonada-copo.webp', passos: ['servir'] },
   ],
   montagemRegras: [
     { quando: ['lavar'], limao: 'img/pecas/limonada-limao-lavado.webp' },
@@ -1510,12 +1551,12 @@ const SITUACAO_DENTES = {
   fundoConclusao: 'img/win8.webp',
   // a bancada da pia: cada carta muda um objeto (montagem.js, modo "estado")
   montagem: 'estado',
-  montagemBase: 'img/pecas/dentes-base.webp',
+  montagemBase: 'img/pecas/dentes-bancada.webp',
   montagemObjetos: [
-    { id: 'porta',  x: 14, y: 73, w: 12, inicio: 'img/pecas/dentes-porta-escova.webp', sempre: true },
-    { id: 'copo',   x: 27, y: 73, w: 9,  inicio: 'img/pecas/dentes-copo-agua.webp', passos: ['enxaguar'] },
-    { id: 'escova', x: 76, y: 74, w: 19, inicio: null, sempre: true },
-    { id: 'pasta',  x: 91, y: 73, w: 8,  inicio: 'img/pecas/dentes-pasta.webp', sempre: true },
+    { id: 'porta',  x: 14, y: 60, w: 14, inicio: 'img/pecas/dentes-porta-escova.webp', sempre: true },
+    { id: 'copo',   x: 27, y: 60, w: 10.5, inicio: 'img/pecas/dentes-copo-agua.webp', passos: ['enxaguar'] },
+    { id: 'escova', x: 75, y: 61, w: 22, inicio: null, sempre: true },
+    { id: 'pasta',  x: 91, y: 60, w: 9,  inicio: 'img/pecas/dentes-pasta.webp', sempre: true },
   ],
   montagemRegras: [
     { quando: ['pegar-escova'], porta: 'img/pecas/dentes-porta-vazio.webp', escova: 'img/pecas/dentes-escova.webp' },

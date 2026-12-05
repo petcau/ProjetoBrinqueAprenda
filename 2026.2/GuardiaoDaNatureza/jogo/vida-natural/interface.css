@@ -1,7 +1,7 @@
 /* Fontes vetoriais de madeira e folhas exportadas no Inkscape. */
 .mission,
 .missions {
-  background: #234d35 url("assets/painel-madeira.svg") center / 100% 100%
+  background: #234d35 url("../../assets/jogo/vida-natural/painel-madeira.svg") center / 100% 100%
     no-repeat;
   border: 0;
   box-shadow: 0 5px 15px #122a2266;
@@ -26,7 +26,7 @@
 }
 .round {
   position: relative;
-  background: transparent url("assets/botao-folha.svg") center / contain
+  background: transparent url("../../assets/jogo/vida-natural/botao-folha.svg") center / contain
     no-repeat;
   border: 0;
   box-shadow: none;
@@ -43,7 +43,7 @@
   height: 30px;
   right: -8px;
   top: -10px;
-  background: url("assets/folha-interacao.svg") center / contain no-repeat;
+  background: url("../../assets/jogo/vida-natural/folha-interacao.svg") center / contain no-repeat;
   pointer-events: none;
   opacity: 0;
   transform: translate(-3px, 7px) rotate(-20deg) scale(0.5);
@@ -88,11 +88,11 @@
   position: absolute;
   right: -8px;
   bottom: -9px;
-  background: url("assets/folha-interacao.svg") center / contain no-repeat;
+  background: url("../../assets/jogo/vida-natural/folha-interacao.svg") center / contain no-repeat;
   pointer-events: none;
 }
 .joystick #stick {
-  background: #557d45 url("assets/botao-folha.svg") center / 112% 112%;
+  background: #557d45 url("../../assets/jogo/vida-natural/botao-folha.svg") center / 112% 112%;
   border: 0;
 }
 .joystick .directions,
@@ -100,7 +100,7 @@
   opacity: 0.65;
 }
 .panel.wood {
-  background: #234a33 url("assets/painel-madeira.svg") center / 100% 100%
+  background: #234a33 url("../../assets/jogo/vida-natural/painel-madeira.svg") center / 100% 100%
     no-repeat;
   border: 0;
   box-shadow: 0 20px 80px #081e19a6;
@@ -154,7 +154,7 @@
   box-shadow: 0 4px 13px #12352a33;
 }
 .panel-remodeled .wood-panel {
-  background: #76502d url("assets/painel-madeira.svg") center / 100% 100%
+  background: #76502d url("../../assets/jogo/vida-natural/painel-madeira.svg") center / 100% 100%
     no-repeat;
   border-color: #d3b275;
 }

@@ -1,8 +1,8 @@
 /* Madeira em tamanho natural. As bordas crescem; folhas, grão e personagens não esticam. */
 .encontros-natureza {
-  --encontro-wood: url("assets/madeira.svg");
-  --encontro-leaves: url("assets/folhas.svg");
-  --encontro-paper: url("assets/papel.svg");
+  --encontro-wood: url("../../assets/jogo/encontros-da-floresta/madeira.svg");
+  --encontro-leaves: url("../../assets/jogo/encontros-da-floresta/folhas.svg");
+  --encontro-paper: url("../../assets/jogo/encontros-da-floresta/papel.svg");
   --encontro-text: #493320;
 }
 .encontros-natureza.world-map .map-hotspot,

@@ -1,7 +1,7 @@
 "use strict";
 window.JornadaFinalAtlas = {
   abracos: {
-    file: "assets/abracos.webp",
+    file: "../../assets/jogo/jornada-final/abracos.webp",
     width: 2172,
     height: 724,
     frames: [
@@ -33,7 +33,7 @@ window.JornadaFinalAtlas = {
     ],
   },
   "vestir-traje": {
-    file: "assets/vestir-traje.webp",
+    file: "../../assets/jogo/jornada-final/vestir-traje.webp",
     width: 2172,
     height: 724,
     frames: [
@@ -70,7 +70,7 @@ window.JornadaFinalAtlas = {
     ],
   },
   "fauna-grande": {
-    file: "../cuidado-acessivel/assets/equilibrio-fauna-grande-113ac762.webp",
+    file: "../../assets/jogo/cuidado-acessivel/equilibrio-fauna-grande-113ac762.webp",
     width: 1536,
     height: 876,
     referenceHeight: 212.5,
@@ -126,7 +126,7 @@ window.JornadaFinalAtlas = {
     ],
   },
   "fauna-copa": {
-    file: "../cuidado-acessivel/assets/equilibrio-fauna-copa-ac085f5c.webp",
+    file: "../../assets/jogo/cuidado-acessivel/equilibrio-fauna-copa-ac085f5c.webp",
     width: 1808,
     height: 848,
     referenceHeight: 301.5,
@@ -166,7 +166,7 @@ window.JornadaFinalAtlas = {
     ],
   },
   "fauna-brasileira": {
-    file: "../cuidado-acessivel/assets/amanha-fauna-brasileira-c4a5e6ac.webp",
+    file: "../../assets/jogo/cuidado-acessivel/amanha-fauna-brasileira-c4a5e6ac.webp",
     width: 1488,
     height: 1088,
     referenceHeight: 238.5,
@@ -238,7 +238,7 @@ window.JornadaFinalAtlas = {
     ],
   },
   animais: {
-    file: "../rio-claro/assets/animais-rio.webp",
+    file: "../../assets/jogo/rio-claro/animais-rio.webp",
     width: 1280,
     height: 960,
     referenceHeight: 260,
