@@ -1,13 +1,13 @@
 window.VivaAtlas = {
   encontros: {
-    file: "assets/encontros.webp",
+    file: "../../assets/jogo/viva/encontros.webp",
     width: 1448,
     height: 1086,
     cols: 2,
     rows: 3,
   },
   "final-kai": {
-    file: "assets/final-kai.webp",
+    file: "../../assets/jogo/viva/final-kai.webp",
     width: 1246,
     height: 1263,
     referenceHeight: 557,
@@ -19,7 +19,7 @@ window.VivaAtlas = {
     ],
   },
   folhas: {
-    file: "assets/folhas.webp",
+    file: "../../assets/jogo/viva/folhas.webp",
     width: 1000,
     height: 500,
     referenceHeight: 180,
@@ -35,7 +35,7 @@ window.VivaAtlas = {
     ],
   },
   professor: {
-    file: "assets/professor.webp",
+    file: "../../assets/jogo/viva/professor.webp",
     width: 1448,
     height: 1086,
     referenceHeight: 347,

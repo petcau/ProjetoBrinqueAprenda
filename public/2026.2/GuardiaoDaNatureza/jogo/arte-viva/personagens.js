@@ -6,7 +6,7 @@
   if (window.GuardiaoVidaAtlas)
     GuardiaoVidaAtlas.flora = {
       ...sheet,
-      file: "../../arte-viva/assets/flora.webp",
+      file: "../arte-viva/flora.webp",
     };
 
   // As 16 poses frontais são as artes anteriores; só costas e perfil são novas.

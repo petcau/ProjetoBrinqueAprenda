@@ -1,3 +1,73 @@
+.hud-scroll-content {
+  display: contents;
+}
+/* Barras do navegador podem reduzir a área útil para menos de 300px. */
+@media (orientation: landscape) and (max-height: 360px) {
+  body #jogo {
+    min-height: 0;
+    height: 100dvh;
+    touch-action: manipulation;
+  }
+  body #jogo :is(#cenario, #joystick, .actions) {
+    touch-action: none;
+  }
+  body #jogo :is(.mission, .missions).hud-kit {
+    /* Espaço também para o joystick ampliado nas preferências. */
+    max-height: calc(100dvh - 146px);
+    overflow: visible !important;
+    padding: 8px 10px !important;
+  }
+  body #jogo .hud-scroll-content {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: inherit;
+    gap: inherit;
+    min-width: 0;
+    max-height: calc(100dvh - 162px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  body #jogo .mission.hud-kit:not(.expanded) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  body #jogo .missions.hud-kit:not(.expanded) #goals {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  body #jogo .hud-kit:not(.expanded) .goal {
+    display: flex !important;
+    flex-direction: column;
+    justify-content: center !important;
+    min-height: 44px !important;
+    font-size: 10px;
+    gap: 3px !important;
+  }
+  body #jogo .hud-kit:not(.expanded) .goal strong {
+    font-size: 13px !important;
+  }
+  body #jogo .hud-kit:not(.expanded) .goal-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  body #jogo .hud-kit .current-care {
+    font-size: 11px !important;
+    line-height: 1.25;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body #jogo .hud-kit:not(.expanded) .goal-label[data-short]::before {
+    white-space: nowrap;
+  }
+  body #jogo .mission.hud-kit:not(.expanded) .goal-label[data-short]::before {
+    margin-right: 3px;
+  }
+}
 /* The supplied emblems already contain their own wooden and gold rim. */
 .remodel-icon {
   display: inline-block;
@@ -284,7 +354,8 @@ body.remodelacao :is(#intro, #conversa).ra-talk.remodel-talk .remodel-action {
   min-height: 44px;
   margin: 0 !important;
   padding: 8px 28px !important;
-  background: url("assets/ui/botao-acao.webp") center/100% 100% no-repeat !important;
+  background: url("../../assets/jogo/remodelacao/ui/botao-acao.webp")
+    center/100% 100% no-repeat !important;
   border: 0 !important;
   box-shadow: none !important;
   color: #fff3ce !important;
@@ -368,7 +439,8 @@ body #jogo #loading.remodel-loading:not([hidden]) {
   translate: none !important;
   border: 0 !important;
   border-radius: 0 !important;
-  background: #123f2c url("assets/loading/fundo.webp") center/cover no-repeat !important;
+  background: #123f2c url("../../assets/jogo/remodelacao/loading/fundo.webp")
+    center/cover no-repeat !important;
   color: #fff3c7;
   box-shadow: none !important;
   overflow: hidden;
@@ -417,8 +489,8 @@ body #jogo #loading.remodel-loading:not([hidden]) {
   width: min(48vw, 620px);
   height: 58px;
   flex: none;
-  background: url("assets/ui/trilho-carregamento.webp") center/100% 100%
-    no-repeat;
+  background: url("../../assets/jogo/remodelacao/ui/trilho-carregamento.webp")
+    center/100% 100% no-repeat;
   box-sizing: border-box;
   padding: 17px 31px;
 }
@@ -702,4 +774,12 @@ body[data-loading-state="error"] #loading h1 {
     strong {
     font-size: 24px;
   }
+}
+/* O cenário recebe foco para os comandos, sem desenhar uma moldura na tela. */
+body #jogo #cenario,
+body #jogo #cenario:is(:focus, :focus-visible, :active) {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
 }

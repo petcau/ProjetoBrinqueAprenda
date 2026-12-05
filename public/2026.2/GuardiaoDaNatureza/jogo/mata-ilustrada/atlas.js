@@ -1,5 +1,5 @@
 window.MataAtlas = {
-  file: "assets/aderecos.webp",
+  file: "../../assets/jogo/mata-ilustrada/aderecos.webp",
   frames: [
     { bounds: [14, 32, 233, 208] },
     { bounds: [266, 20, 241, 220] },

@@ -1,4 +1,4 @@
-.menu-art,.crystal-light,#menuParticles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}.menu-art{object-fit:fill}.crystal-light{background:url('../assets/story/interface/menu-aprovado.png') center/100% 100%;filter:brightness(2.1) saturate(1.25);mix-blend-mode:normal;opacity:0.5;image-rendering:pixelated;will-change:opacity;transform:translateZ(0)}#menuParticles{z-index:1}.home-screen .home-menu{z-index:2}
+.menu-art,.crystal-light,#menuParticles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:crisp-edges;image-rendering:pixelated}.menu-art{object-fit:fill}.crystal-light{background:url('../assets/story/interface/menu-aprovado.png') center/100% 100%;filter:brightness(2.1) saturate(1.25);mix-blend-mode:normal;opacity:0.5;image-rendering:pixelated;will-change:opacity;transform:translateZ(0)}#menuParticles{z-index:1}.home-screen .home-menu{z-index:2}
 .game-screen{background:#05030f}
 .reduce-motion .crystal-light{opacity:.3!important}
 /* Interactive Pixel Art Menu Buttons over the Sinfonia dos Cristais Sanctuary Backdrop */
@@ -7,7 +7,7 @@
 .home-screen .menu-choice:nth-child(3){top:57.5%;--menu-color:#9feaff}
 .home-screen .menu-choice:nth-child(4){top:67.0%;--menu-color:#ff8ae2}
 
-.home-screen .menu-choice .menu-btn-art{height:100%;width:auto;max-width:100%;object-fit:contain;object-position:left center;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.75));transition:transform .05s ease-out;will-change:transform;transform:translateZ(0)}
+.home-screen .menu-choice .menu-btn-art{height:100%;width:auto;max-width:100%;object-fit:contain;object-position:left center;image-rendering:crisp-edges;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.75));transition:transform .05s ease-out;will-change:transform;transform:translateZ(0)}
 .home-screen .menu-choice:is(:hover,:focus-visible){transform:translateX(5px) scale(1.02)}
 .home-screen .menu-choice:active{transform:translateX(3px) scale(0.98)}
 .home-screen .menu-choice:is(:hover,:focus-visible,:active) .menu-btn-art{filter:drop-shadow(0 0 7px var(--menu-color)) brightness(1.22) contrast(1.05)}
@@ -27,10 +27,10 @@ dialog#creditsDialog.crystal-credits-dialog {
   border-radius: 16px;
   background: radial-gradient(circle at 50% 0%, #1d163c 0%, #0d081d 65%, #070410 100%);
   box-shadow:
-    0 0 0 3px rgba(124, 77, 255, 0.38),
-    0 20px 60px rgba(0, 0, 0, 0.92),
-    inset 0 0 32px rgba(64, 196, 255, 0.22);
+    0 0 0 2px rgba(104, 216, 255, 0.25),
+    0 12px 32px rgba(0, 0, 0, 0.65);
   color: #f3f8ff;
+  font-family: var(--game-font);
   overflow: hidden;
 }
 
@@ -44,9 +44,21 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   display: flex;
   flex-direction: column;
   max-height: 88vh;
-  padding: 20px 24px 18px;
+  padding: 18px 24px 18px;
   gap: 14px;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--game-font);
+}
+
+dialog#creditsDialog h2,
+dialog#creditsDialog h3,
+dialog#creditsDialog p,
+dialog#creditsDialog strong,
+dialog#creditsDialog span,
+dialog#creditsDialog small,
+dialog#creditsDialog .crystal-badge {
+  font-family: var(--game-font);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
 }
 
 .crystal-card-prism-border {
@@ -54,13 +66,30 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   inset: 0;
   pointer-events: none;
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(104, 216, 255, 0.22), transparent 35%, transparent 65%, rgba(224, 64, 251, 0.22));
+  background: linear-gradient(135deg, rgba(104, 216, 255, 0.16), transparent 35%, transparent 65%, rgba(224, 64, 251, 0.16));
 }
 
 .crystal-card-header {
   text-align: center;
   border-bottom: 1px solid rgba(104, 216, 255, 0.32);
   padding-bottom: 10px;
+}
+
+.crystal-credits-title-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.crystal-credits-title-row .crystal-card-gems {
+  grid-column: 2;
+  margin-bottom: 0;
+}
+
+.crystal-credits-title-row .crystal-close-x {
+  grid-column: 3;
 }
 
 .crystal-card-gems {
@@ -71,35 +100,36 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   font-size: 1.15rem;
 }
 
-.c-gem.gem-cyan, .gem-cyan { color: #40c4ff; text-shadow: 0 0 10px #40c4ff; }
-.c-gem.gem-emerald, .gem-emerald { color: #69f0ae; text-shadow: 0 0 10px #69f0ae; }
-.c-gem.gem-paraiba, .gem-paraiba { color: #18ffff; text-shadow: 0 0 10px #18ffff; }
-.c-gem.gem-opal, .gem-opal { color: #ffab40; text-shadow: 0 0 10px #ffab40; }
+.c-gem.gem-cyan, .gem-cyan { color: #40c4ff; text-shadow: 0 0 4px currentColor; }
+.c-gem.gem-emerald, .gem-emerald { color: #69f0ae; text-shadow: 0 0 4px currentColor; }
+.c-gem.gem-paraiba, .gem-paraiba { color: #18ffff; text-shadow: 0 0 4px currentColor; }
+.c-gem.gem-opal, .gem-opal { color: #ffab40; text-shadow: 0 0 4px currentColor; }
 
 .crystal-card-eyebrow {
   display: block;
-  font-size: 0.74rem;
-  letter-spacing: 0.2em;
+  font-size: 0.76rem;
+  letter-spacing: 0.16em;
   color: #80d8ff;
   font-weight: 700;
 }
 
 .crystal-card-title {
   margin: 2px 0 0;
-  font-size: 1.55rem;
-  background: linear-gradient(90deg, #ffffff, #80d8ff, #ea80fc, #ffffff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: 0 2px 14px rgba(64, 196, 255, 0.35);
+  font-size: clamp(1.45rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  background: none;
+  color: #ffffff;
+  -webkit-text-stroke: 0;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.48);
 }
 
 .crystal-card-subtitle {
   margin: 2px 0 0;
-  font-size: 0.95rem;
-  color: #ffd54f;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 0.98rem;
+  color: #ffe066;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .crystal-card-body {
@@ -115,15 +145,16 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   border: 1px solid rgba(128, 216, 255, 0.35);
   border-radius: 12px;
   padding: 11px 14px;
-  box-shadow: inset 0 0 14px rgba(104, 216, 255, 0.1);
+  box-shadow: none;
 }
 
 .crystal-block-title {
   margin: 0 0 9px;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: #80d8ff;
+  letter-spacing: 0.1em;
+  color: #92e8ff;
   text-align: center;
   display: flex;
   align-items: center;
@@ -144,7 +175,7 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   border-radius: 14px;
   padding: 3px;
   background: linear-gradient(135deg, #40c4ff, #e040fb, #ffd54f);
-  box-shadow: 0 0 16px rgba(64, 196, 255, 0.45);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
 }
 
@@ -164,12 +195,13 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
 }
 
 .crystal-advisor-meta strong {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
   color: #ffffff;
 }
 
 .crystal-advisor-meta span {
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   color: #ffd54f;
   font-weight: 600;
 }
@@ -187,9 +219,9 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 9px;
-  background: rgba(11, 8, 25, 0.68);
+  background: rgba(11, 8, 25, 0.72);
   border: 1px solid rgba(128, 216, 255, 0.24);
 }
 
@@ -199,14 +231,15 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
 }
 
 .crystal-team-item strong {
-  font-size: 0.88rem;
-  color: #f5f9ff;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 .crystal-team-item small {
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   color: #ffd54f;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .crystal-tools-badges {
@@ -219,12 +252,12 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
 .crystal-badge {
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #e0f7fa;
-  background: linear-gradient(135deg, rgba(0, 176, 255, 0.24), rgba(124, 77, 255, 0.32));
-  border: 1px solid rgba(128, 216, 255, 0.48);
-  box-shadow: 0 0 8px rgba(64, 196, 255, 0.2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #eaf8ff;
+  background: linear-gradient(135deg, rgba(0, 176, 255, 0.22), rgba(124, 77, 255, 0.28));
+  border: 1px solid rgba(128, 216, 255, 0.45);
+  box-shadow: none;
 }
 
 .crystal-uneb-card {
@@ -233,6 +266,12 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   justify-content: center;
   gap: 12px;
   text-align: left;
+}
+
+.crystal-uneb-card strong {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 .crystal-uneb-logo {
@@ -258,9 +297,12 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   border: 1px solid #b3e5fc !important;
   padding: 8px 24px !important;
   border-radius: 999px !important;
-  font-weight: 800 !important;
+  font-family: var(--game-font) !important;
+  font-weight: 700 !important;
+  -webkit-text-stroke: 0 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45) !important;
   cursor: pointer;
-  box-shadow: 0 0 16px rgba(64, 196, 255, 0.45);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 /* ============================================================================
@@ -277,7 +319,7 @@ dialog#creditsDialog.crystal-credits-dialog::backdrop {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--game-font);
 }
 
 .rolling-credits-overlay[hidden] {

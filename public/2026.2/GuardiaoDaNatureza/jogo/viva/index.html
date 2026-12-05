@@ -10,20 +10,20 @@
     <meta name="theme-color" content="#193b30" />
     <title>Guardião da Natureza · Jornada de Kai</title>
     <link rel="icon" href="../../assets/identidade-flora/favicon.ico" />
-    <link rel="stylesheet" href="ui.css?v=arte-1" />
-    <link rel="stylesheet" href="../raizes/orientacao.css?v=raizes-1" />
-    <link rel="stylesheet" href="acabamento.css?v=filme-2" />
-    <link rel="stylesheet" href="../brisa/brisa.css?v=brisa-1" />
-    <link rel="stylesheet" href="../bosque-vivo/bosque.css?v=bosque-1" />
-    <link rel="stylesheet" href="../mata-ilustrada/mata.css?v=mata-1" />
-    <link rel="stylesheet" href="../trilhas-vivas/trilhas.css?v=trilhas-1" />
+    <link rel="stylesheet" href="../brisa-suave/compilados/viva-68d75633c122.css" data-guardiao-styles="true">
+    
+    
+    
+    
+    
+    
     <link
       rel="preload"
       as="image"
-      href="../arte-viva/assets/inicio.webp"
+      href="../../assets/jogo/arte-viva/inicio.webp"
       fetchpriority="high"
     />
-    <script src="../brisa-suave/compilados/viva-00dbf6293e0c.js" defer data-guardiao-bundle="true"></script>
+    <script src="../brisa-suave/compilados/viva-bea24e35912a.js" defer data-guardiao-bundle="true"></script>
     
     
     
@@ -81,23 +81,26 @@
     
     
     
-    <link rel="stylesheet" href="../brisa-suave/interface.css?v=suave-1" />
-    <link rel="stylesheet" href="../arte-viva/interface.css?v=controles-1" />
-    <link rel="stylesheet" href="../mapa-ferido/interface.css?v=ferido-1" />
-    <link rel="stylesheet" href="../rio-claro/interface.css?v=rio-1" />
-    <link rel="stylesheet" href="../correnteza/interface.css?v=1" />
-    <link rel="stylesheet" href="../ilha-renascendo/interface.css?v=1" />
-    <link rel="stylesheet" href="../clareira/interface.css?v=1" />
-    <link rel="stylesheet" href="../gire-o-celular/tela.css?v=1" />
-    <link rel="stylesheet" href="../companheiros/painel.css?v=1" />
-    <link rel="stylesheet" href="../mochila-ilustrada/mochila.css?v=1" />
-    <link rel="stylesheet" href="../cinco-missoes/interface.css?v=1" />
-    <link rel="stylesheet" href="../recomeco/painel.css?v=1" />
-    <link rel="stylesheet" href="../sementes-nativas/ajustes.css?v=1" />
     
     
     
-    <link rel="stylesheet" href="../remodelacao/remodelacao.css?v=1" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
   </head>
   <body>
     <div class="backdrop" aria-hidden="true"></div>
@@ -123,7 +126,7 @@
           <div class="game-logo">
             <img
               class="logo-art"
-              src="../raizes/assets/titulo.webp"
+              src="../../assets/jogo/raizes/titulo.webp"
               width="1000"
               height="667"
               alt=""
@@ -185,22 +188,81 @@
           </div>
         </header>
         <p id="flora-map-line" class="flora-line" role="status" hidden></p>
-        <button
-          type="button"
-          id="map-backpack"
-          class="brisa-map-pack"
-          aria-label="Mochila de Kai"
-          aria-haspopup="dialog"
-        ></button>
-        <footer class="map-footer">
-          <p id="map-current"></p>
-          <p id="map-fragments"></p>
-          <p id="tree-state">Árvore Guardiã enfraquecida</p>
-          <button type="button" id="map-reset" class="small-button" hidden>
-            Nova jornada</button
-          ><button type="button" id="replay-ending" class="small-button" hidden>
-            Rever final
+        <footer class="map-footer map-hud" aria-label="Indicadores da jornada">
+          <p id="map-current" class="map-hud-card" data-region-state="atual">
+            <img
+              data-map-phase-icon
+              src="../../assets/jogo/remodelacao/icones/fogo.webp"
+              width="320"
+              height="320"
+              alt=""
+              loading="lazy"
+            />
+            <span class="map-hud-copy"
+              ><strong data-map-phase-name>Floresta em Chamas</strong
+              ><span data-map-phase-status>Região atual</span></span
+            >
+          </p>
+          <div
+            id="map-fragments"
+            class="map-hud-card"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <strong class="map-hud-caption">Cristais conquistados</strong>
+            <span class="map-hud-slots"></span
+            ><strong data-map-count>0/5</strong>
+          </div>
+          <p
+            id="tree-state"
+            class="map-hud-card"
+            aria-label="Árvore Guardiã enfraquecida"
+          >
+            <img
+              data-map-tree-icon
+              src="../../assets/jogo/mapa-hud/arvore-enfraquecida.webp"
+              width="382"
+              height="384"
+              alt=""
+              loading="lazy"
+            />
+            <span class="map-hud-copy"
+              ><strong>Árvore Guardiã</strong
+              ><span data-map-tree-status>Enfraquecida</span></span
+            >
+          </p>
+          <button
+            type="button"
+            id="map-backpack"
+            class="brisa-map-pack map-hud-card"
+            aria-label="Mochila de Kai"
+            aria-haspopup="dialog"
+          >
+            <img
+              src="../../assets/jogo/remodelacao/icones/mochila.webp"
+              width="320"
+              height="320"
+              alt=""
+              loading="lazy"
+            />
+            <span class="map-hud-copy"
+              ><strong>Mochila</strong><span>de Kai</span></span
+            >
           </button>
+          <nav class="map-hud-actions" aria-label="Opções da jornada">
+            <button type="button" id="map-reset" class="small-button" hidden>
+              Nova jornada
+            </button>
+            <button
+              type="button"
+              id="replay-ending"
+              class="small-button"
+              hidden
+            >
+              Rever final
+            </button>
+          </nav>
         </footer>
       </section>
       <section
@@ -215,7 +277,7 @@
               <div class="companions-picture" aria-hidden="true">
                 <img
                   class="companions-scenery"
-                  src="../companheiros/assets/floresta.webp"
+                  src="../../assets/jogo/companheiros/floresta.webp"
                   width="1402"
                   height="1122"
                   alt=""
@@ -224,7 +286,7 @@
                 />
                 <img
                   class="companions-pair"
-                  src="../companheiros/assets/kai-flora.webp"
+                  src="../../assets/jogo/companheiros/kai-flora.webp"
                   width="1312"
                   height="1199"
                   alt=""
@@ -234,7 +296,7 @@
               </div>
               <img
                 class="companions-frame"
-                src="../companheiros/assets/moldura.webp"
+                src="../../assets/jogo/companheiros/moldura.webp"
                 width="1024"
                 height="1536"
                 alt=""
@@ -516,7 +578,7 @@
                 <div class="companions-picture" aria-hidden="true">
                   <img
                     class="companions-scenery"
-                    src="../companheiros/assets/floresta.webp"
+                    src="../../assets/jogo/companheiros/floresta.webp"
                     width="1402"
                     height="1122"
                     alt=""
@@ -525,7 +587,7 @@
                   />
                   <img
                     class="companions-pair"
-                    src="../companheiros/assets/kai-flora.webp"
+                    src="../../assets/jogo/companheiros/kai-flora.webp"
                     width="1312"
                     height="1199"
                     alt=""
@@ -535,7 +597,7 @@
                 </div>
                 <img
                   class="companions-frame"
-                  src="../companheiros/assets/moldura.webp"
+                  src="../../assets/jogo/companheiros/moldura.webp"
                   width="1024"
                   height="1536"
                   alt=""
@@ -634,18 +696,44 @@
       aria-modal="true"
       aria-labelledby="return-title"
     >
-      <canvas
-        id="return-art"
-        aria-label="Regiões restauradas, animais recuperados e reencontros de Kai"
-      ></canvas>
-      <div class="return-caption">
-        <p id="return-count" class="eyebrow"></p>
+      <div class="return-backdrop" aria-hidden="true"></div>
+      <header class="return-heading">
+        <div class="memory-plate return-brand">
+          <p>GUARDIÃO DA NATUREZA</p>
+          <strong>Memórias da jornada</strong>
+        </div>
+        <div
+          class="memory-plate return-progress"
+          aria-label="Cinco cristais conquistados"
+        >
+          <strong id="return-count"></strong>
+          <div id="return-crystals"></div>
+        </div>
+      </header>
+      <div class="return-picture">
+        <img id="return-art-before" alt="" aria-hidden="true" hidden />
+        <img id="return-art" width="1672" height="941" alt="" hidden />
+      </div>
+      <div class="memory-plate return-caption">
+        <img id="return-icon" width="320" height="320" alt="" />
+        <p id="return-ally" class="eyebrow"></p>
         <h2 id="return-title"></h2>
         <p id="return-line" aria-live="polite"></p>
-        <button type="button" id="return-next" class="wood-button">
+      </div>
+      <p id="return-status" role="status" hidden></p>
+      <nav class="return-actions" aria-label="Navegação das lembranças">
+        <button
+          type="button"
+          id="return-previous"
+          class="memory-secondary"
+          disabled
+        >
+          ← Anterior
+        </button>
+        <button type="button" id="return-next" class="memory-primary">
           Próxima lembrança →
         </button>
-      </div>
+      </nav>
     </section>
     <section
       id="final-cinema"
@@ -664,7 +752,10 @@
         preload="none"
         aria-label="Kai restaura a natureza — cutscene final com créditos"
       >
-        <source src="assets/cutscene-final-com-creditos.mp4" type="video/mp4" />
+        <source
+          src="../../assets/jogo/viva/cutscene-final-com-creditos.mp4"
+          type="video/mp4"
+        />
       </video>
       <div id="cinema-gate" hidden>
         <p class="eyebrow">GUARDIÃO DA NATUREZA</p>
@@ -683,19 +774,98 @@
       class="ra-dialog forest-credits"
       aria-labelledby="credits-title"
     >
-      <p class="eyebrow">CADA CUIDADO FEZ A DIFERENÇA</p>
-      <h2 id="credits-title">A ilha voltou a florescer!</h2>
-      <div id="credits-necklace"></div>
-      <p>Criação e gestão · Iuri Barroso Nascimento</p>
-      <p>Programação · Hicham Mohamed El Attar e Eric Nascimento</p>
-      <p>Design · Natson Evangelista</p>
-      <p>Professor Peterson Lobato · UNEB · Web 1</p>
-      <div class="ra-dialog-actions">
-        <button type="button" id="ending-island">Voltar à ilha</button
-        ><button type="button" class="primary" id="ending-restart">
-          Jogar do início
-        </button>
+      <figure class="credits-landscape">
+        <header class="memory-plate">
+          <p>UMA JORNADA CONCLUÍDA</p>
+          <h2>A natureza agradece!</h2>
+        </header>
+        <div class="credits-picture">
+          <img
+            src="../../assets/jogo/reencontros-finais/cenario-final.webp"
+            width="1672"
+            height="941"
+            alt="Kai e Flora diante da Árvore Guardiã restaurada"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+        <figcaption class="memory-plate credits-amulet">
+          <div id="credits-necklace"></div>
+          <div>
+            <strong>5 de 5 cristais</strong>
+            <p>O poder de cuidar juntos.</p>
+          </div>
+        </figcaption>
+      </figure>
+      <div class="credits-copy">
+        <p class="eyebrow">CADA CUIDADO FEZ A DIFERENÇA</p>
+        <h2 id="credits-title" tabindex="-1">A ilha voltou a florescer!</h2>
+        <p>Obrigado por fazer parte desta aventura.</p>
+        <dl class="credits-team">
+          <div>
+            <dt>Criação e gestão</dt>
+            <dd>Iuri Barroso Nascimento</dd>
+          </div>
+          <div>
+            <dt>Programação</dt>
+            <dd>Hicham Mohamed El Attar<br />Eric Nascimento</dd>
+          </div>
+          <div>
+            <dt>Design</dt>
+            <dd>Natson Evangelista</dd>
+          </div>
+          <div>
+            <dt>Orientação acadêmica</dt>
+            <dd>Professor Peterson Lobato<small>UNEB · Web 1</small></dd>
+          </div>
+        </dl>
+        <section
+          class="credits-technologies"
+          aria-label="Ferramentas e tecnologias"
+        >
+          <h3>Ferramentas e tecnologias</h3>
+          <p>HTML · CSS · JavaScript · Figma · ChatGPT · Codex</p>
+        </section>
       </div>
+      <footer class="credits-footer">
+        <div class="ra-dialog-actions">
+          <button type="button" id="ending-island" class="memory-primary">
+            Voltar à ilha
+          </button>
+          <button type="button" id="ending-restart" class="memory-primary">
+            <svg
+              class="restart-leaf"
+              viewBox="0 0 32 32"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M7 10a11 11 0 1 1-1 12M7 10V4m0 6h6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M13 22c-3-8 2-12 10-12 1 7-3 13-10 12Z"
+                fill="#a8ce64"
+                stroke="#ffe6a0"
+                stroke-width="1.2"
+              />
+              <path
+                d="m11 25 8-11"
+                fill="none"
+                stroke="#ffe6a0"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>Jogar do início</span>
+          </button>
+        </div>
+        <p class="credits-note">Uma aventura de educação ambiental.</p>
+      </footer>
     </dialog>
     <p id="raizes-status" role="status" hidden></p>
   </body>

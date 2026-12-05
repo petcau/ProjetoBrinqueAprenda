@@ -1,6 +1,6 @@
 window.BosqueKaiAtlas = {
   equipamentos: {
-    file: "assets/equipamentos.webp",
+    file: "../../assets/jogo/bosque-vivo/equipamentos.webp",
     width: 1280,
     height: 853,
     cols: 6,
@@ -34,7 +34,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   explorador: {
-    file: "assets/explorador.webp",
+    file: "../../assets/jogo/bosque-vivo/explorador.webp",
     width: 1374,
     height: 1145,
     cols: 6,
@@ -74,7 +74,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   protecao: {
-    file: "assets/protecao.webp",
+    file: "../../assets/jogo/bosque-vivo/protecao.webp",
     width: 1374,
     height: 1145,
     cols: 6,
@@ -114,7 +114,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   resgate: {
-    file: "assets/resgate.webp",
+    file: "../../assets/jogo/bosque-vivo/resgate.webp",
     width: 1374,
     height: 1145,
     cols: 6,
@@ -154,7 +154,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   voluntario: {
-    file: "assets/voluntario.webp",
+    file: "../../assets/jogo/bosque-vivo/voluntario.webp",
     width: 1374,
     height: 1145,
     cols: 6,
@@ -194,7 +194,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   plantio: {
-    file: "assets/plantio.webp",
+    file: "../../assets/jogo/bosque-vivo/plantio.webp",
     width: 1374,
     height: 1145,
     cols: 6,
@@ -234,7 +234,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   mangueira: {
-    file: "assets/mangueira.webp",
+    file: "../../assets/jogo/bosque-vivo/mangueira.webp",
     width: 1374,
     height: 1145,
     cols: 6,
@@ -394,7 +394,7 @@ window.BosqueKaiAtlas = {
     ],
   },
   tarefas: {
-    file: "assets/tarefas.webp",
+    file: "../../assets/jogo/bosque-vivo/tarefas.webp",
     width: 1374,
     height: 916,
     cols: 6,

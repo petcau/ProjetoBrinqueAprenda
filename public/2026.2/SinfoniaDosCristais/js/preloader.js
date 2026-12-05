@@ -10,31 +10,41 @@
   const R = Math.round;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  // Manifest completo dos recursos essenciais ativos do jogo (Menu, Mapa e Trilhas)
+  // Camada 1 (Boot): recursos essenciais de Onboarding, Menu, Mapa e Mundo 1 (Caverna)
   const IMAGE_MANIFEST = [
+    { id: 'brinque_logo', src: 'assets/credits/brinque-e-aprenda-logo.png', label: 'Logo Brinque e Aprenda' },
+    { id: 'uneb_logo', src: 'assets/credits/uneb-logo.png', label: 'Brasão UNEB' },
     { id: 'menu_aprovado', src: 'assets/story/interface/menu-aprovado.png', label: 'Pórtico do Menu' },
     { id: 'btn_novo_jogo', src: 'assets/story/interface/btn-novo-jogo.png', label: 'Botão Novo Jogo' },
     { id: 'btn_continuar', src: 'assets/story/interface/btn-continuar.png', label: 'Botão Continuar' },
     { id: 'btn_opcoes', src: 'assets/story/interface/btn-opcoes.png', label: 'Botão Opções' },
     { id: 'btn_creditos', src: 'assets/story/interface/btn-creditos.png', label: 'Botão Créditos' },
-    { id: 'btn_sair', src: 'assets/story/interface/btn-sair.png', label: 'Botão Sair' },
     { id: 'paineis_mundos', src: 'assets/story/interface-extra/paineis-mundos.png', label: 'Painéis dos Mundos' },
     { id: 'mapa_sem_personagem', src: 'assets/story/interface-extra/mapa-sem-personagem.png', label: 'Caminho do Mapa' }
   ];
 
-  const AUDIO_MANIFEST = [
+  const BOOT_AUDIO_MANIFEST = [
     { id: 'musica_menu', src: 'assets/audio/musica-menu.mp3', label: 'Sinfonia do Santuário' },
-    { id: 'era_uma_vez_caverna', src: 'assets/audio/era-uma-vez-caverna.mp3', label: 'A Canção da Ordem' },
-    { id: 'o_que_um_cristal_pode_fazer', src: 'assets/audio/o-que-um-cristal-pode-fazer.mp3', label: 'Apresentação Final' },
-    { id: 'musica_floresta_fases', src: 'assets/audio/musica-floresta-fases.mp3', label: 'Floresta: Sussurros da Mata' },
-    { id: 'musica_floresta_especial', src: 'assets/audio/musica-floresta-especial.mp3', label: 'Floresta: O Despertar da Esmeralda' },
-    { id: 'musica_rio_fases', src: 'assets/audio/musica-rio-fases.mp3', label: 'Rio: Correnteza Turquesa' },
-    { id: 'musica_rio_especial', src: 'assets/audio/musica-rio-especial.mp3', label: 'Rio: A Dança das Cascatas' },
-    { id: 'musica_caatinga_fases', src: 'assets/audio/musica-caatinga-fases.mp3', label: 'Caatinga: Sol Sobre o Arenito' },
-    { id: 'musica_caatinga_especial', src: 'assets/audio/musica-caatinga-especial.mp3', label: 'Caatinga: O Baião da Opala de Fogo' }
+    { id: 'era_uma_vez_caverna', src: 'assets/audio/era-uma-vez-caverna.mp3', label: 'A Canção da Ordem' }
   ];
 
-  const TOTAL_RESOURCES = IMAGE_MANIFEST.length + AUDIO_MANIFEST.length;
+  // Camada 2 (Lazy / Idle): áudios exclusivos dos Mundos 2, 3 e 4
+  const WORLD_AUDIO_MANIFEST = {
+    forest: [
+      'assets/audio/musica-floresta-fases.mp3',
+      'assets/audio/musica-floresta-especial.mp3'
+    ],
+    river: [
+      'assets/audio/musica-rio-fases.mp3',
+      'assets/audio/musica-rio-especial.mp3'
+    ],
+    caatinga: [
+      'assets/audio/musica-caatinga-fases.mp3',
+      'assets/audio/musica-caatinga-especial.mp3'
+    ]
+  };
+
+  const TOTAL_RESOURCES = IMAGE_MANIFEST.length + BOOT_AUDIO_MANIFEST.length;
 
   const AssetPreloader = {
     active: true,
@@ -47,12 +57,110 @@
       images: {},
       audios: {}
     },
+    manifests: {
+      images: IMAGE_MANIFEST,
+      bootAudio: BOOT_AUDIO_MANIFEST,
+      worldAudio: WORLD_AUDIO_MANIFEST
+    },
     particles: [],
     startTime: 0,
     fadeAlpha: 0,
     fadingOut: false,
+    _afterDismissCallbacks: [],
+    _idlePreloadScheduled: false,
+
+    normalizeAudioKey(src) {
+      if (!src) return '';
+      let clean = String(src).split('#')[0].split('?')[0].trim();
+      const idx = clean.indexOf('assets/');
+      if (idx > 0) clean = clean.slice(idx);
+      return clean;
+    },
+
+    resolveAssetUrl(relPath) {
+      try {
+        const base = (typeof document !== 'undefined' && (document.querySelector?.('base')?.href || document.baseURI)) || (typeof location !== 'undefined' ? location.href : '');
+        if (base) return new URL(relPath, base).href;
+      } catch (_) {}
+      return relPath;
+    },
+
+    acquireAudio(src, opts = {}) {
+      const key = this.normalizeAudioKey(src);
+      if (!key || typeof Audio === 'undefined') return null;
+
+      let cached = this.cache.audios[key];
+      if (!cached) {
+        cached = new Audio();
+        cached.preload = opts.preload || 'auto';
+        cached._src = key;
+        cached.src = this.resolveAssetUrl(key);
+        try { cached.load?.(); } catch (_) {}
+        this.cache.audios[key] = cached;
+      }
+
+      if (opts.reserveForMenu) {
+        cached._reservedForMenu = true;
+        return cached;
+      }
+
+      if (cached._reservedForMenu) {
+        const clone = new Audio();
+        clone.preload = opts.preload || 'auto';
+        clone._src = key;
+        clone.src = cached.src || this.resolveAssetUrl(key);
+        return clone;
+      }
+
+      return cached;
+    },
+
+    preloadWorldAudio(worldKey) {
+      const list = WORLD_AUDIO_MANIFEST[worldKey];
+      if (!Array.isArray(list) || !list.length) return [];
+      return list.map((src) => this.acquireAudio(src, { preload: 'auto' })).filter(Boolean);
+    },
+
+    scheduleIdleWorldAudioPreload() {
+      if (this._idlePreloadScheduled || typeof Audio === 'undefined') return;
+      this._idlePreloadScheduled = true;
+      const worldKeys = Object.keys(WORLD_AUDIO_MANIFEST);
+      let idx = 0;
+      const step = () => {
+        if (idx >= worldKeys.length) return;
+        const key = worldKeys[idx++];
+        this.preloadWorldAudio(key);
+        if (idx < worldKeys.length) {
+          const t = setTimeout(step, 900);
+          if (t && typeof t.unref === 'function') t.unref();
+        }
+      };
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(() => step());
+      } else {
+        const t = setTimeout(step, 800);
+        if (t && typeof t.unref === 'function') t.unref();
+      }
+    },
+
+    onAfterDismiss(cb) {
+      if (typeof cb !== 'function') return;
+      if (!this.active || global.CrystalAssetsReady) {
+        cb();
+        return;
+      }
+      this._afterDismissCallbacks.push(cb);
+    },
 
     init() {
+      this.active = true;
+      this.ready = false;
+      this.fadingOut = false;
+      this.loadedCount = 0;
+      this.totalCount = TOTAL_RESOURCES;
+      this.smoothRatio = 0;
+      this._afterDismissCallbacks = [];
+      this._idlePreloadScheduled = false;
       global.CrystalAssetsReady = false;
       global.CrystalAssetCache = this.cache;
 
@@ -168,9 +276,16 @@
         img.src = item.src;
       });
 
-      // 2. Carrega e decodifica os áudios com timeout seguro
-      AUDIO_MANIFEST.forEach((item) => {
-        const audio = new Audio();
+      // 2. Carrega apenas os áudios essenciais do boot (Menu + Mundo 1 / Caverna)
+      BOOT_AUDIO_MANIFEST.forEach((item) => {
+        const key = this.normalizeAudioKey(item.src);
+        let audio = this.cache.audios[key];
+        if (!audio) {
+          audio = new Audio();
+          audio.preload = 'auto';
+          audio._src = key;
+          this.cache.audios[key] = audio;
+        }
         let finished = false;
         const mark = (ok) => {
           if (finished) return;
@@ -178,20 +293,25 @@
           clearTimeout(safetyTimer);
           audio.removeEventListener('canplaythrough', onCanPlay);
           audio.removeEventListener('error', onError);
-          this.cache.audios[item.src] = audio;
+          this.cache.audios[key] = audio;
           onItemLoaded(item, ok);
         };
 
         const onCanPlay = () => mark(true);
         const onError = () => mark(false);
 
-        // Timeout de fallback para não prender a tela caso o navegador restrinja codec
-        const safetyTimer = setTimeout(() => mark(true), 3500);
+        // Timeout curto de fallback para não prender a tela caso o navegador restrinja codec
+        const safetyTimer = setTimeout(() => mark(true), 1500);
+        if (safetyTimer && typeof safetyTimer.unref === 'function') safetyTimer.unref();
+
+        if (typeof audio.readyState === 'number' && audio.readyState >= 3) {
+          mark(true);
+          return;
+        }
 
         audio.addEventListener('canplaythrough', onCanPlay, { once: true });
         audio.addEventListener('error', onError, { once: true });
-        audio.preload = 'auto';
-        audio.src = item.src;
+        audio.src = this.resolveAssetUrl(key);
         try {
           audio.load();
         } catch (_) {
@@ -201,43 +321,45 @@
     },
 
     onAllLoaded() {
-      // Confirmação de harmonia completa
       this.currentLabel = 'Cristais em harmonia';
+      this.smoothRatio = 1;
+      this.ready = true;
       global.CrystalAssetsReady = true;
-
-      // Mantém a prontidão visível e libera a transição automaticamente
-      setTimeout(() => {
-        this.ready = true;
-        setTimeout(() => this.finishAndEnterGame(), 400);
-      }, 350);
+      this.finishAndEnterGame();
     },
 
     finishAndEnterGame() {
       if (this.fadingOut) return;
       this.fadingOut = true;
+      this.active = false;
 
-      // Destrava o áudio do navegador imediatamente no gesto do usuário
+      const root = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+        ? document.getElementById('preloaderScreen')
+        : null;
+      if (root) {
+        root.hidden = true;
+        if (typeof root.remove === 'function') root.remove();
+      }
+
+      const callbacks = this._afterDismissCallbacks.splice(0);
+      for (const cb of callbacks) {
+        try { cb(); } catch (_) {}
+      }
+
       try {
         if (global.CrystalAudio && typeof global.CrystalAudio.unlock === 'function') {
           global.CrystalAudio.unlock();
         }
-        if (global.CrystalMenuAudio && typeof global.CrystalMenuAudio.autoStart === 'function') {
+        if (
+          global.CrystalMenuAudio &&
+          typeof global.CrystalMenuAudio.autoStart === 'function' &&
+          !global.CrystalOnboarding?.brinqueSplashActive
+        ) {
           global.CrystalMenuAudio.autoStart();
         }
       } catch (_) {}
 
-      // Fade-out suave do overlay de carregamento
-      const root = document.getElementById('preloaderScreen');
-      if (root) {
-        root.style.transition = 'opacity 0.45s ease-out';
-        root.style.opacity = '0';
-        setTimeout(() => {
-          root.remove();
-          this.active = false;
-        }, 460);
-      } else {
-        this.active = false;
-      }
+      this.scheduleIdleWorldAudioPreload();
     },
 
     startLoop() {
@@ -629,13 +751,14 @@
     }
   };
 
+  global.CrystalAssetCache = AssetPreloader.cache;
+  global.AssetPreloader = AssetPreloader;
+
   if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
+    if (document.readyState === 'loading' && !document.body) {
       document.addEventListener('DOMContentLoaded', () => AssetPreloader.init());
     } else {
       AssetPreloader.init();
     }
   }
-
-  global.AssetPreloader = AssetPreloader;
 })(typeof window !== 'undefined' ? window : globalThis);

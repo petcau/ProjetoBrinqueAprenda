@@ -6,12 +6,12 @@ registrada e preserve adaptações que existam apenas no portal.
 
 | Jogo | Repositório | Branch | Commit integrado | Destino no portal | Adaptações locais |
 |---|---|---|---|---|---|
-| Algoritimando | `https://github.com/helder41/Algoritimando-1` | `main` | `d330653080b3b6ae2c5ec2f9333546f1482c7dc4` | `public/2026.2/Algoritimando/` | Progresso adaptado pelo catálogo; capa criada para o portal. |
+| Algoritimando | `https://github.com/helder41/Algoritimando-1` | `main` | `c3ab7b1a7970bedabb0c81a429ab3d27c62d69ad` | `public/2026.2/Algoritimando/` | Progresso adaptado pelo catálogo; capa criada para o portal. |
 | Ilha do Conhecimento | `https://github.com/danielpsts07/Ilha-do-Conhecimento` | `main` | `3c16b61ed6512143967821d2a1c37f73d29b2de8` | `public/2026.2/IlhaDoConhecimento/` | Sem alteração no código do jogo; capa criada para o portal. |
 | Robô Ritimado | `https://github.com/asethrya/robo-ritmado` | `main` | `91cb9f5507da562ef2c3f0300de75ee04303f1f1` | `public/2026.2/RoboRitimado/` | Progresso adaptado pelo catálogo; capa criada para o portal. |
-| Sinfonia dos Cristais | `https://github.com/Italoviski/Sinfonia-dos-Cristais` | `main` | `223e061feb62a1e858db66180c862bcd2ecde370` | `public/2026.2/SinfoniaDosCristais/` | Progresso adaptado pelo catálogo; capa criada para o portal. |
-| RocketBloom | `https://github.com/sm64isdabest/RocketBloom` | `main` | `68bcef4becacb6a96989746a3fab90cebd50d852` | `public/2026.2/RocketBloom/` | Build com base do portal; progresso adaptado pelo catálogo; capa criada para o portal. |
-| Guardião da Natureza | `https://github.com/iuribrns/GUARDIAO_DA_NATUREZA` | `main` | `c79728ac87a16e869c2b19b6eebabed6790cf20b` | `public/2026.2/GuardiaoDaNatureza/` | Artefato oficial do GitHub Actions; progresso adaptado pelo catálogo; capa criada para o portal. |
+| Sinfonia dos Cristais | `https://github.com/Italoviski/Sinfonia-dos-Cristais` | `main` | `9db0025f7cb38a64969b35c25d2b2409bdca35d0` | `public/2026.2/SinfoniaDosCristais/` | Progresso adaptado pelo catálogo; capa criada para o portal. |
+| RocketBloom | `https://github.com/sm64isdabest/RocketBloom` | `main` | `8431e4b999877823be6663367a0168489ca7b019` | `public/2026.2/RocketBloom/` | Build com base do portal; progresso adaptado pelo catálogo; capa criada para o portal. |
+| Guardião da Natureza | `https://github.com/iuribrns/GUARDIAO_DA_NATUREZA` | `main` | `621e5f51b1ca7e72493a242056357405f8003460` | `public/2026.2/GuardiaoDaNatureza/` | Artefato oficial do GitHub Actions; progresso adaptado pelo catálogo; capa criada para o portal. |
 
 ## Algoritimando
 
@@ -21,6 +21,10 @@ registrada e preserve adaptações que existam apenas no portal.
 - Atualizado em 25 de novembro de 2026 (70 commits: animação final, álbum de
   figurinhas, certificado para imprimir, novas montagens com bancada, opção
   "Cartas no lugar", "Meus aprendizados" e modo instalável/PWA).
+- Atualizado em 5 de dezembro de 2026 (35 commits, versão 1.60: menu ajustado
+  no celular deitado, recarga automática quando o modo offline recebe versão
+  nova e correções de textos). A pasta `antigos/` do repositório não é usada
+  pelo jogo e não é publicada.
 - Arquivos publicados: `index.html`, `editor.html`, CSS, JavaScript, fontes,
   imagens, áudio, licença MIT e, desde 25/11, `manifest.webmanifest` e `sw.js`.
 - O `sw.js` (modo offline) fica restrito a `/2026.2/Algoritimando/`, é
@@ -89,11 +93,19 @@ registrada e preserve adaptações que existam apenas no portal.
   interativos, diálogos reescritos, ajustes de fases e nova introdução).
   Os arquivos foram copiados com `git archive` das mesmas pastas que o
   `scripts/build.mjs` copia, sem executar o script.
+- Atualizado em 5 de dezembro de 2026. O histórico do repositório foi
+  reescrito (force push), então a comparação com o commit anterior aparece
+  como divergente; foi integrada a ponta da `main`. Mudanças: campanha
+  unificada de 21 fases, tela de abertura da UNEB, pré-carregamento, novo
+  áudio, ajustes de interface e acessibilidade, e limpeza de mídias antigas.
 - Versão integrada: 1.1.0.
 - O Modo Livre (God Mode), nas configurações, libera todas as fases para
   escolha, mas não marca fases como concluídas nem altera o progresso salvo.
-- Arquivos publicados a partir do build oficial: `index.html`, `assets/`, `css/`,
-  `data/` e `js/`.
+- Desde 5/12, o `scripts/build.mjs` publica só uma lista fechada de 42
+  arquivos (`PRODUCTION_FILES`) e tira do `index.html` a linha do
+  `js/test-harness.js`. O portal reproduz isso copiando a mesma lista e
+  removendo a mesma linha, sem executar o script. A pasta `data/` deixou de
+  ser publicada.
 - Dependências, testes, scripts, documentação e demais materiais de
   desenvolvimento não são publicados no portal.
 - Chave de progresso preservada: `crystal-campaign-v4`.
@@ -113,6 +125,9 @@ registrada e preserve adaptações que existam apenas no portal.
   globais, laboratório orbital redesenhado e remoção dos desafios especiais e
   dos diamantes). Nessa atualização, os 273 testes passaram. Como os diamantes
   saíram do jogo, a ficha do catálogo passou a mostrar "Moedas coletadas".
+- Atualizado em 5 de dezembro de 2026 (3 commits: retorno do voo,
+  acessibilidade, áudio dos planetas, progressão do laboratório e da campanha,
+  controles e boas-vindas). Nessa atualização, os 290 testes passaram.
 - Versão integrada: 0.1.0.
 - Build do Vite gerado com `--base /2026.2/RocketBloom/`, sem alterar os
   arquivos-fonte do repositório. No Git Bash do Windows, rode com
@@ -138,8 +153,14 @@ registrada e preserve adaptações que existam apenas no portal.
   painéis, mochila, HUD e conclusões, carregamento real das cinco fases,
   sementes nativas ameaçadas e cinemática final com créditos). O vídeo final
   (`jogo/viva/assets/cutscene-final-com-creditos.mp4`) tem cerca de 20 MB.
+- Atualizado em 5 de dezembro de 2026 (14 commits: painéis e controles em
+  telas pequenas, reencontros e créditos finais com as artes do kit, transição
+  "Portal da floresta", passagens do Resgate da Fauna e nível de água). Os
+  recursos foram centralizados em `assets/`; o vídeo final passou para
+  `assets/jogo/viva/cutscene-final-com-creditos.mp4`.
 - Somente os arquivos publicados no artefato foram copiados (276 na
-  integração inicial, 335 na atualização de 18/11, 469 na de 25/11); histórico,
+  integração inicial, 335 na atualização de 18/11, 469 na de 25/11 e 510 na
+  de 5/12); histórico,
   versões arquivadas, ferramentas e materiais de desenvolvimento ficaram fora.
 - Chave principal de progresso preservada: `guardiao.mapa.progresso.v1`.
 - O código do jogo foi mantido sem adaptações locais para permitir atualizações

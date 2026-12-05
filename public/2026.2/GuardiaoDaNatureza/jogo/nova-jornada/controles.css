@@ -13,7 +13,7 @@
   flex: none;
   background:
     linear-gradient(#457648, #285437) padding-box,
-    url("../encontros-da-floresta/assets/madeira.svg") border-box !important;
+    url("../../assets/jogo/encontros-da-floresta/madeira.svg") border-box !important;
   background-size:
     auto,
     192px 96px !important;
@@ -113,7 +113,7 @@
 .nova-jornada-controles #nova-jornada button:not(.viewport-control) {
   background:
     linear-gradient(#4d8050, #2c5f3a) padding-box,
-    url("../encontros-da-floresta/assets/madeira.svg") border-box !important;
+    url("../../assets/jogo/encontros-da-floresta/madeira.svg") border-box !important;
   background-size:
     auto,
     192px 96px !important;
@@ -133,8 +133,8 @@
   border: 7px solid transparent;
   border-radius: 20px;
   background:
-    url("../encontros-da-floresta/assets/papel.svg") padding-box,
-    url("../encontros-da-floresta/assets/madeira.svg") border-box;
+    url("../../assets/jogo/encontros-da-floresta/papel.svg") padding-box,
+    url("../../assets/jogo/encontros-da-floresta/madeira.svg") border-box;
   background-size:
     160px 160px,
     192px 96px;
@@ -165,7 +165,7 @@
 .nova-jornada-controles #nova-jornada [data-new-cancel] {
   background:
     linear-gradient(#eee0b5, #dac89d) padding-box,
-    url("../encontros-da-floresta/assets/madeira.svg") border-box !important;
+    url("../../assets/jogo/encontros-da-floresta/madeira.svg") border-box !important;
   background-size:
     auto,
     192px 96px !important;

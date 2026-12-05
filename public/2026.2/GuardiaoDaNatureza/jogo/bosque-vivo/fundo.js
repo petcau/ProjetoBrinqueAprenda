@@ -9,9 +9,9 @@
     im.fetchPriority = "high";
     im.decoding = "async";
     const src = new URL(
-      "../arte-viva/assets/inicio.webp",
+      "../../assets/jogo/arte-viva/inicio.webp",
       document.currentScript?.src ||
-        new URL("../bosque-vivo/fundo.js", location.href),
+        new URL("fundo.js", location.href),
     ).href;
     let attempts = 0;
     im.onload = () => {

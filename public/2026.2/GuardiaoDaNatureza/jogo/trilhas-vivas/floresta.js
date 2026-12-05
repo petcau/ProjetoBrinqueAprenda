@@ -1125,7 +1125,13 @@
     ctx.scale(s, s);
     document.body.classList.toggle(
       "player-near-hud",
-      viewport.w < 700 && player.y * s + oy < 195,
+      viewport.w < 700 &&
+        GuardiaoEtiquetas.occludesHud(
+          player.x * s + ox,
+          (player.y - ui.height()) * s + oy,
+          22 * s,
+          83 * s,
+        ),
     );
     world.ground(ctx, fires, uiTime, reduced(), completed);
     life.ground(ctx, player, uiTime, reduced());

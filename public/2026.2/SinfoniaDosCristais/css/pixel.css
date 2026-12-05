@@ -623,14 +623,42 @@ dialog::backdrop { background: #030720c9; backdrop-filter: blur(5px); }
   --muted: #ffffaa;
   --ice: #e1faff;
 }
-.high-contrast .screen-bar { background: #070b22; }
+.high-contrast .screen-bar { background: #070b22; border-bottom: 2px solid #ffea31; }
+.high-contrast .pixel-button,
+.high-contrast .square-button,
+.high-contrast .crystal-settings-card,
+.high-contrast .crystal-credits-card,
+.high-contrast .setting-row {
+  border-color: #ffea31 !important;
+  background-color: #060918 !important;
+  color: #ffffff !important;
+}
+.high-contrast .toast {
+  background: #050814 !important;
+  border: 2px solid #ffea31 !important;
+  color: #ffff00 !important;
+}
+.colorblind-mode .crystal-settings-card {
+  border-color: #56b4e9;
+}
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
 .reduce-motion * { animation: none !important; scroll-behavior: auto !important; transition: none !important; }
 
 @media (max-width: 700px) {
   .screen { min-height: 440px; }
   .screen-bar { padding: 15px; gap: 12px; }
   .screen-bar .eyebrow { font-size: .75rem; }
-  .square-button { width: 40px; height: 40px; font-size: 24px; }
+  .square-button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; font-size: 24px; }
   .settings-tabs { padding: 18px 16px 0; gap: 6px; }
   .settings-tabs button { font-size: 1rem; padding: 12px 5px; }
   [role="tabpanel"] { margin: 0 12px; padding: 14px; }
@@ -699,6 +727,26 @@ dialog::backdrop { background: #030720c9; backdrop-filter: blur(5px); }
   margin: 0;
   text-shadow: none;
   -webkit-text-stroke: 0;
+}
+.splash-skip-hint {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: clamp(14px, 3.2vh, 26px);
+  margin: 0;
+  text-align: center;
+  font-family: var(--game-font);
+  font-size: clamp(12px, 1.35vw, 14px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(31, 41, 55, 0.72);
+  pointer-events: none;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+.high-contrast .splash-skip-hint {
+  color: #111827;
+  font-weight: 700;
 }
 
 /* Splash Screen Projeto Brinque e Aprenda (antes da UNEB) */
@@ -994,7 +1042,18 @@ dialog::backdrop { background: #030720c9; backdrop-filter: blur(5px); }
   border: 2px solid #68d8ff;
   border-radius: 8px;
   outline: none;
+  -webkit-user-select: text !important;
+  -moz-user-select: text !important;
+  user-select: text !important;
   transition: border-color 0.15s, box-shadow 0.15s;
+}
+#playerNameInput::selection {
+  background: rgba(104, 216, 255, 0.45) !important;
+  color: #ffffff !important;
+}
+#playerNameInput::-moz-selection {
+  background: rgba(104, 216, 255, 0.45) !important;
+  color: #ffffff !important;
 }
 #playerNameInput:focus {
   border-color: #ffe033;
@@ -1088,4 +1147,45 @@ dialog::backdrop { background: #030720c9; backdrop-filter: blur(5px); }
 }
 .character-gender-card.selected .character-gender-badge {
   opacity: 1;
+}
+
+/* Pílulas discretas de Acessibilidade e Perfil no Menu Principal */
+.home-quick-pills {
+  position: absolute;
+  left: clamp(14px, 5.6vw, 48px);
+  bottom: clamp(12px, 2.8vh, 24px);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.home-pill-btn {
+  appearance: none;
+  border: 1px solid rgba(168, 121, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(24, 15, 52, 0.72);
+  backdrop-filter: blur(6px);
+  color: #e6f6ff;
+  font-family: var(--game-font);
+  font-size: clamp(12px, 1.35vw, 14px);
+  font-weight: 600;
+  padding: 6px 14px;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  -webkit-text-stroke: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.home-pill-btn:hover,
+.home-pill-btn:focus-visible {
+  background: rgba(48, 28, 96, 0.9);
+  border-color: #92e8ff;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.high-contrast .home-pill-btn {
+  background: #0a061c;
+  border: 2px solid #ffe033;
+  color: #ffffff;
 }

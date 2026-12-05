@@ -2,8 +2,6 @@
 .home-screen{min-height:100dvh;background:#080f25}
 .home-screen .cave-backdrop{filter:blur(15px) brightness(.45);transform:scale(1.05)}
 .menu-film-frame{position:absolute;width:var(--film-width,100vw);height:var(--film-height,56.25vw);left:var(--film-left,0);top:50%;transform:translateY(-50%);isolation:isolate}
-.menu-video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;pointer-events:none;opacity:0;transition:opacity .35s;background:#0a1431}
-.menu-video.ready{opacity:1}
 .visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
 .home-screen .home-menu{display:block;position:absolute;inset:0;width:auto;max-width:none;margin:0;pointer-events:none}
 .home-screen .menu-choice{--menu-color:#ffe033;position:absolute;left:5.6%;top:38.5%;width:28%;height:7.2%;padding:0 2.3%;border:1px solid transparent;border-left:2px solid transparent;border-radius:0;background:transparent;display:flex;align-items:center;justify-content:space-between;gap:0;pointer-events:auto;overflow:visible;font-family:var(--game-font,'Fredoka','Trebuchet MS',sans-serif);font-size:var(--menu-font,28px);font-weight:700;line-height:1;transform:none;transition:background .16s,border-color .16s,box-shadow .16s}
@@ -28,9 +26,9 @@
 .high-contrast .home-screen .menu-choice{background:#06152afa;border:1px solid #bfeaff}
 .high-contrast .home-screen .menu-choice span{color:white}
 .reduce-motion .home-screen .menu-choice span,.reduce-motion .home-screen .menu-choice i{transform:none!important}
-@media(prefers-reduced-motion:reduce){.home-screen .menu-choice span,.home-screen .menu-choice i{transform:none!important}.menu-video{transition:none}}
+@media(prefers-reduced-motion:reduce){.home-screen .menu-choice span,.home-screen .menu-choice i{transform:none!important}}
 @media(max-width:600px){.home-screen .menu-choice{font-size:clamp(22px,var(--menu-font),34px)}}
 
 /* Preloader Funcional em True Pixel Art */
-#preloaderScreen{position:fixed;inset:0;z-index:99999;background:#05030f;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;cursor:pointer;overflow:hidden}
+#preloaderScreen{position:fixed;inset:0;z-index:100020;background:#05030f;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;cursor:pointer;overflow:hidden}
 #preloaderCanvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#05030f}

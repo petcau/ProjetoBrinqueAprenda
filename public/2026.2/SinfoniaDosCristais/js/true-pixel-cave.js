@@ -10,11 +10,14 @@
   if (!E) return;
 
   const {
-    W, H, SPRITE_FPS, SIM_HZ, bay, mulberry, c32, fromMap, silhouette,
+    W, H, SPRITE_FPS, SIM_HZ, bay, mulberry, c32, mk, fromMap, silhouette, bakeBufferToCanvas, ensureSpriteModules,
     P1, drawRing, drawStar, drawPixelText, drawPixelTextCentered, measurePixelText, drawJustifiedPixelText, drawParchmentBox,
     TextOverlay,
     ActorAnimator, IrisTransition, DialogueBox, TutorialModal, GameHUD, VictoryChoreography, StandardTutorialCards
   } = E;
+  const WORLD_SPRITES = (typeof ensureSpriteModules === 'function'
+    ? ensureSpriteModules(['SHARD_ROWS', 'SHARD_PALETTES', 'CAVE_GEM_PALETTES', 'EXTERNAL_ORB_ARCS_CAVE'], ['world-sprites.js'])
+    : global.TruePixelSprites) || {};
   const R = Math.round;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const easeInOut = p => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
@@ -115,29 +118,7 @@
   }
 
   // Paleta Owlboy pictórica quente e suave (cristais sombrios preservam a cor equivalente em tom denso/corrompido)
-  const GEM_PALETTES = {
-    white_pure: {
-      W: '#ffffff', H: '#e3f4f7', L: '#a8d8e6', M: '#6caac4', D: '#437794', K: '#294c66'
-    },
-    white_shadow: {
-      W: '#d8f3fa', H: '#9ad0e3', L: '#5b9bb8', M: '#386c8a', D: '#1f425c', K: '#2a123d'
-    },
-    rose_pure: {
-      W: '#fff2f5', H: '#f7cad8', L: '#e396b1', M: '#bf6588', D: '#8c3f60', K: '#59223b'
-    },
-    rose_shadow: {
-      W: '#ffe0eb', H: '#eba0bc', L: '#c45e86', M: '#8f355b', D: '#591936', K: '#2d0b2e'
-    },
-    opal_pure: {
-      W: '#fff6cc', H: '#f7c97e', L: '#e68a49', M: '#c45131', D: '#8c2d1f', K: '#541812'
-    },
-    opal_shadow: {
-      W: '#ffe8b8', H: '#e89e54', L: '#c45e28', M: '#8c3314', D: '#54180b', K: '#2b0924'
-    },
-    flash: {
-      W: '#ffffff', H: '#ffffff', L: '#ffffff', M: '#ffffff', D: '#e8f6ff', K: '#b8ecff'
-    }
-  };
+  const GEM_PALETTES = WORLD_SPRITES.CAVE_GEM_PALETTES || {};
 
   const GEM_SPRITES = {
     white_pure: buildHiBitGem('quartz', GEM_PALETTES.white_pure),
@@ -149,18 +130,14 @@
     flash: buildHiBitGem('quartz', GEM_PALETTES.flash)
   };
 
-  const SHARD_ROWS = [
-    ['..W..', '.LWM.', 'LLMMD', '.MDD.', '..D..'],
-    ['.LW..', 'LLMMD', '.MDDD', '..D..'],
-    ['.LW.', 'WMMD', 'MDDD', '.DD.'],
-    ['..WW.', '.LMMM', 'DDDD.']
-  ];
+  const SHARD_ROWS = WORLD_SPRITES.SHARD_ROWS || [];
+  const SHARD_PALETTES = WORLD_SPRITES.SHARD_PALETTES || {};
   const SHARD_SPR = {
-    pure: SHARD_ROWS.map(r => fromMap(r, { W: '#ffffff', L: '#dff4ff', M: '#6caac4', D: '#437794' })),
-    rose: SHARD_ROWS.map(r => fromMap(r, { W: '#ffffff', L: '#f7cad8', M: '#bf6588', D: '#8c3f60' })),
-    opal: SHARD_ROWS.map(r => fromMap(r, { W: '#fff6cc', L: '#e68a49', M: '#c45131', D: '#8c2d1f' })),
-    shadow: SHARD_ROWS.map(r => fromMap(r, { W: '#b8a6d9', L: '#5e4d82', M: '#413361', D: '#2a1f42' })),
-    rock: SHARD_ROWS.map(r => fromMap(r, { W: '#6e635f', L: '#524846', M: '#3b3332', D: '#262020' }))
+    pure: SHARD_ROWS.map(r => fromMap(r, SHARD_PALETTES.pure)),
+    rose: SHARD_ROWS.map(r => fromMap(r, SHARD_PALETTES.rose)),
+    opal: SHARD_ROWS.map(r => fromMap(r, SHARD_PALETTES.opal)),
+    shadow: SHARD_ROWS.map(r => fromMap(r, SHARD_PALETTES.shadow)),
+    rock: SHARD_ROWS.map(r => fromMap(r, SHARD_PALETTES.rock))
   };
 
   // ============================================================================
@@ -168,16 +145,21 @@
   // Facetas do cristal 100% limpas; as unidades (1 a 6) flutuam em um arco
   // harmonioso logo acima/ao redor do cristal com sombreamento esférico e brilho.
   // ============================================================================
-  const EXTERNAL_ORB_ARCS = {
-    1: [[0, -14.5]],
-    2: [[-4.5, -14], [4.5, -14]],
-    3: [[-7.5, -12.5], [0, -15], [7.5, -12.5]],
-    4: [[-9.5, -11], [-3.5, -14.5], [3.5, -14.5], [9.5, -11]],
-    5: [[-11, -9.5], [-6, -13.5], [0, -15.5], [6, -13.5], [11, -9.5]],
-    6: [[-12, -8.5], [-7.5, -12.5], [-2.5, -15], [2.5, -15], [7.5, -12.5], [12, -8.5]]
-  };
+  const EXTERNAL_ORB_ARCS = WORLD_SPRITES.EXTERNAL_ORB_ARCS_CAVE || {};
 
-  function drawExternalOrb(ctx, ox, oy, coreCol, midCol, rimCol, pulse = false, specCol = '#ffffff') {
+  function drawExternalOrb(ctx, ox, oy, coreCol, midCol, rimCol, pulse = false, specCol = '#ffffff', pieceType = 'white', isShadow = false) {
+    if (E.CanvasA11y && typeof E.CanvasA11y.drawCodedOrb === 'function') {
+      E.CanvasA11y.drawCodedOrb(ctx, ox, oy, {
+        type: pieceType,
+        shadow: isShadow,
+        coreCol,
+        midCol,
+        rimCol,
+        specCol,
+        pulse
+      });
+      return;
+    }
     ox = RH(ox);
     oy = RH(oy);
     const r = pulse ? 3.0 : 2.5;
@@ -210,9 +192,14 @@
     const [tx, ty] = ActorAnimator.getCrystalTrembleOffset(t, isTrembling, ctx, piece.x, piece.y);
     const idle = ActorAnimator.getCrystalIdleAnim(piece, t);
     const x = RH(piece.x + tx), y = RH(piece.y + ty + idle.bobY);
+    const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
 
     if (piece.shadow) {
       ActorAnimator.drawShadowCrystalAura(ctx, x, y, t, idle.phase, 11.5);
+    }
+
+    if (hc) {
+      drawRing(ctx, R(x), R(y), 11, piece.shadow ? '#ffea31' : '#ffffff');
     }
 
     if (piece.dragging) {
@@ -256,7 +243,8 @@
     const specCol = piece.shadow
       ? (piece.type === 'rose' ? '#f472b6' : (piece.type === 'opal' ? '#fb923c' : '#c084fc'))
       : '#ffffff';
-    const linkCol = piece.shadow ? '#4c1d95' : (piece.type === 'opal' ? '#e68a49' : (piece.type === 'rose' ? '#d97a9c' : '#569bb0'));
+    const linkCol = (E.CanvasA11y?.getGemAccessibilityProfile?.(piece.type, piece.shadow)?.link)
+      || (piece.shadow ? '#4c1d95' : (piece.type === 'opal' ? '#e68a49' : (piece.type === 'rose' ? '#d97a9c' : '#569bb0')));
 
     // Filamento energético conectando o arco de bolinhas externas ao topo do cristal
     ctx.fillStyle = linkCol;
@@ -274,8 +262,10 @@
 
     for (let i = 0; i < orbCoords.length; i++) {
       const [ox, oy] = orbCoords[i];
-      drawExternalOrb(ctx, x + ox, y + oy, coreCol, midCol, rimCol, recentlyChanged, specCol);
+      drawExternalOrb(ctx, x + ox, y + oy, coreCol, midCol, rimCol, recentlyChanged, specCol, piece.type || 'white', Boolean(piece.shadow));
     }
+
+    E.CanvasA11y?.drawGemTypeBadge?.(ctx, x, y + 9, piece.type || 'white', Boolean(piece.shadow));
   }
 
   function getDynamicEquationRadius(eq, members = []) {
@@ -308,13 +298,14 @@
     const isReceptive = Boolean(eq.expanded || eq.dropHover || eq.removeHover);
     const { rx, ry } = getDynamicEquationRadius(eq, members);
     const cx = R(eq.x), cy = R(eq.y);
+    const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
 
-    if (isReceptive) {
-      const fillCol = eq.dropHover ? '#243c4a' : (eq.shadow ? '#241836' : '#1c2c3d');
+    if (isReceptive || hc) {
+      const fillCol = hc ? '#050814' : (eq.dropHover ? '#243c4a' : (eq.shadow ? '#241836' : '#1c2c3d'));
       ctx.fillStyle = fillCol;
       for (let dy = -ry + 2; dy <= ry - 2; dy++) {
         for (let dx = -rx + 2; dx <= rx - 2; dx++) {
-          if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 0.92 && bay(cx + dx, cy + dy) < (eq.dropHover ? 9 : 6)) {
+          if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 0.92 && (hc || bay(cx + dx, cy + dy) < (eq.dropHover ? 9 : 6))) {
             ctx.fillRect(cx + dx, cy + dy, 1, 1);
           }
         }
@@ -325,12 +316,12 @@
       ? '#f2cc6b'
       : eq.removeHover
         ? '#e68a49'
-        : (eq.shadow ? '#b8a6d9' : (eq.expanded ? '#a8d8e6' : '#d9c398'));
+        : (hc ? (eq.shadow ? '#ffea31' : '#ffffff') : (eq.shadow ? '#b8a6d9' : (eq.expanded ? '#a8d8e6' : '#d9c398')));
     const rimB = eq.dropHover
       ? '#a8d8e6'
       : eq.removeHover
         ? '#c45131'
-        : (eq.shadow ? '#5e4d82' : (eq.expanded ? '#5e96ab' : '#8c7248'));
+        : (hc ? (eq.shadow ? '#c084fc' : '#92e8ff') : (eq.shadow ? '#5e4d82' : (eq.expanded ? '#5e96ab' : '#8c7248')));
 
     const numDots = Math.max(76, Math.round(rx * 1.8));
     for (let a = 0; a < numDots; a++) {
@@ -526,7 +517,7 @@
             farPillar: '#1b2430', midPillar: '#141b24', midPillarHi: '#2c3b4d',
             rock0: '#1c1717', rock1: '#2b2423', rock2: '#3d3432', rock3: '#544845',
             moss0: '#224720', moss1: '#34692f', moss2: '#4b8c41', moss3: '#68ad58',
-            cA: '#4b8a9c', cAHi: '#a8e6f0', cALo: '#274d59'
+            cA: '#355c69', cAHi: '#568594', cALo: '#1f3942'
           };
 
     const put = (x, y, h) => {
@@ -658,16 +649,12 @@
       }
     }
 
-    // 8. Cristais minerais do ambiente (que permanecem acesos na escuridão cinemática!)
+    // 8. Cristais minerais discretos apenas nas bordas laterais (fora da área central dos cristais jogáveis)
     const envCrystals = [
-      [44, 282, 32, 10, -0.15],
-      [58, 282, 44, 14, 0.05],
-      [124, 282, 26, 10, -0.15],
-      [138, 282, 36, 14, 0.0],
-      [152, 282, 32, 14, 0.08],
-      [166, 282, 28, 10, 0.2],
-      [576, 282, 40, 14, -0.1],
-      [592, 282, 30, 10, 0.2]
+      [18, 282, 24, 8, -0.1],
+      [30, 282, 32, 10, 0.05],
+      [598, 282, 34, 10, -0.08],
+      [612, 282, 26, 8, 0.15]
     ];
     for (const [cx, base, h, w, lean] of envCrystals) {
       const hw = w >> 1;
@@ -693,11 +680,23 @@
     return buf;
   }
 
-  const BG_DARK = buildCaveBackground('dark');
-  const BG_CINEMATIC = buildCaveBackground('cinematic_crystals');
-  const BG_LIT = buildCaveBackground('lit');
-  const BG_IMAGE = new ImageData(HW, HH);
-  const BG_U32 = new Uint32Array(BG_IMAGE.data.buffer);
+  const CAVE_BG_BUFFERS = {};
+  const CAVE_BG_CANVAS_CACHE = new Map();
+
+  function getCaveBgCanvas(mode, highContrast = false) {
+    const key = `${mode}|hc:${highContrast ? 1 : 0}`;
+    let cv = CAVE_BG_CANVAS_CACHE.get(key);
+    if (!cv) {
+      if (!CAVE_BG_BUFFERS[mode]) {
+        CAVE_BG_BUFFERS[mode] = buildCaveBackground(mode);
+      }
+      cv = typeof bakeBufferToCanvas === 'function'
+        ? bakeBufferToCanvas(CAVE_BG_BUFFERS[mode], HW, HH, highContrast, 0.52)
+        : mk(HW, HH)[0];
+      CAVE_BG_CANVAS_CACHE.set(key, cv);
+    }
+    return cv;
+  }
 
   function drawMagicCushion(ctx, cx, cy, progress, t) {
     if (progress <= 0) return;
@@ -738,9 +737,12 @@
         P1(ctx, x, y, col);
       }
     }
-    if (decayRatio < 0.9) {
-      const f6 = Math.floor(t * 6);
-      drawRing(ctx, ox, baseY - R(curH * 0.5), 5, (f6 & 1) ? '#b070ff' : '#5a3296');
+    if (decayRatio < 0.9 && curH >= 12) {
+      // Veio mineral estático sutil na rocha (sem anel piscante que pareça orbe clicável)
+      const vy = baseY - R(curH * 0.5);
+      P1(ctx, ox - 2, vy - 1, '#382e63');
+      P1(ctx, ox - 1, vy, '#4e3f85');
+      P1(ctx, ox + 1, vy + 1, '#382e63');
     }
   }
 
@@ -1049,23 +1051,23 @@
   }
 
   function drawCloudThoughtBubble(ctx, mt, t, ordemX = 104, ordemY = 140) {
-    const bx = 84, by = 16, bw = 152, bh = 72;
+    const bx = 84, by = Math.max(24, E.SAFE_ZONES?.CONTENT_MIN_Y || 24), bw = 152, bh = 68;
     const f12 = Math.floor(t * SPRITE_FPS);
 
-    // Bolinhas de pensamento pictóricas subindo da Ordem até a nuvem
+    // Bolinhas de pensamento pictóricas subindo da Ordem até a nuvem (folga clara acima da Ordem e abaixo do HUD)
     const tailX = clamp(ordemX + 6, bx + 20, bx + bw - 20);
     ctx.fillStyle = '#3b2d26';
-    ctx.fillRect(RH(tailX - 2), RH(ordemY - 46), 5, 5);
-    ctx.fillRect(RH(tailX + 2), RH(ordemY - 56), 7, 6);
+    ctx.fillRect(RH(tailX - 2), RH(ordemY - 40), 5, 5);
+    ctx.fillRect(RH(tailX + 2), RH(ordemY - 49), 7, 6);
     ctx.fillStyle = '#f7f3e8';
-    ctx.fillRect(RH(tailX - 1), RH(ordemY - 45), 3, 3);
-    ctx.fillRect(RH(tailX + 3), RH(ordemY - 55), 5, 4);
+    ctx.fillRect(RH(tailX - 1), RH(ordemY - 39), 3, 3);
+    ctx.fillRect(RH(tailX + 3), RH(ordemY - 48), 5, 4);
 
     // Contorno e volume fofo de nuvem em Hi-Bit Owlboy (sombra quente + creme claro)
     const puffs = [
       [bx + 20, by + 22, 16], [bx + 46, by + 14, 18], [bx + 76, by + 12, 20],
       [bx + 106, by + 14, 18], [bx + 132, by + 22, 16],
-      [bx + 24, by + 50, 16], [bx + 56, by + 54, 18], [bx + 94, by + 54, 18], [bx + 128, by + 50, 16]
+      [bx + 24, by + 46, 16], [bx + 56, by + 50, 18], [bx + 94, by + 50, 18], [bx + 128, by + 46, 16]
     ];
     ctx.fillStyle = '#3b2d26';
     for (const [px, py, r] of puffs) {
@@ -1942,25 +1944,77 @@
     feedbacks: [],
     particles: [],
     practiceHits: 0,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    hitCount: 0,
+    perfectCount: 0,
+    goodCount: 0,
+    stars: 1,
+    lastPointsGained: 0,
 
-    layoutPhrase(phrase, box = { x: 10, y: 153, w: 300, h: 25 }) {
+    computeStars() {
+      // Acessibilidade (AGENTS.md): Modo Calmo nunca penaliza pontos nem estrelas
+      if (this.score >= 600 || this.hitCount >= 12) return 3;
+      if (this.score >= 250 || this.hitCount >= 5) return 2;
+      return 1;
+    },
+
+    fontPx: 8.6,
+
+    getWordY(box = { x: 10, y: 153, w: 300, h: 25 }) {
+      return box.y + Math.max(7, (box.h || 25) - 13);
+    },
+
+    getArcBaseY(box = { x: 10, y: 153, w: 300, h: 25 }) {
+      return this.getWordY(box) - 3;
+    },
+
+    constrainArcHeight(rawHeight, yBase, box) {
+      if (!box || !Number.isFinite(box.y)) return rawHeight;
+      const minY = box.y + 2;
+      const maxAllowed = Math.max(2, yBase - minY);
+      if (maxAllowed >= 25) return clamp(rawHeight, 2, maxAllowed);
+      return clamp(Math.round((rawHeight / 25) * maxAllowed), 2, maxAllowed);
+    },
+
+    layoutPhrase(phrase, box = { x: 10, y: 153, w: 300, h: 25 }, ctx = null) {
       if (!phrase || !phrase.words || !phrase.words.length) return 0;
       const words = phrase.words;
+      const useOverlay = Boolean(
+        TextOverlay &&
+        (ctx ? TextOverlay.isActiveFor(ctx) : (TextOverlay.active && TextOverlay.targetCanvas))
+      );
+      let gap;
+      if (useOverlay) {
+        const spW = TextOverlay.measureLogicalText(ctx, ' ', this.fontPx) || 3;
+        gap = words.length > 7 ? Math.max(3.4, spW * 1.35) : Math.max(4.2, spW * 1.6);
+      } else {
+        gap = words.length > 7 ? 4 : 5;
+      }
       let totalW = 0;
-      const gap = words.length > 7 ? 4 : 5;
       for (let i = 0; i < words.length; i++) {
         const w = words[i];
-        if (w.width === undefined) w.width = measurePixelText(w.text);
+        if (useOverlay) {
+          const mw = TextOverlay.measureLogicalText(ctx, w.text, this.fontPx);
+          w.width = (mw !== null && Number.isFinite(mw) && mw > 0) ? mw : measurePixelText(w.text);
+        } else {
+          w.width = measurePixelText(w.text);
+        }
         totalW += w.width + (i > 0 ? gap : 0);
       }
-      const startX = Math.round(box.x + Math.max(6, (box.w - totalW) / 2));
+      const startX = useOverlay
+        ? (box.x + Math.max(6, (box.w - totalW) / 2))
+        : Math.round(box.x + Math.max(6, (box.w - totalW) / 2));
       let curX = startX;
-      const wordY = box.y + 7;
+      const wordY = this.getWordY(box);
       for (let i = 0; i < words.length; i++) {
         const w = words[i];
         w.x = curX;
         w.y = wordY;
-        w.midX = Math.round(curX + w.width / 2);
+        w.midX = useOverlay
+          ? Math.round(curX + w.width / 2 - 0.5)
+          : Math.round(curX + w.width / 2);
         curX += w.width + gap;
       }
       return totalW;
@@ -1976,6 +2030,19 @@
     resetSong() {
       this.feedbacks = [];
       this.particles = [];
+      this.score = 0;
+      this.combo = 0;
+      this.maxCombo = 0;
+      this.hitCount = 0;
+      this.perfectCount = 0;
+      this.goodCount = 0;
+      this.stars = 1;
+      this.lastPointsGained = 0;
+      if (typeof CaveChapter1 !== 'undefined') {
+        CaveChapter1.musicalScore = 0;
+        CaveChapter1.musicalCombo = 0;
+        CaveChapter1.musicalStars = 1;
+      }
       for (const phrase of this.phrases) {
         if (!phrase.words) continue;
         for (const w of phrase.words) {
@@ -2066,13 +2133,47 @@
         if (hit) {
           const target = hit.target;
           target.judged = true;
+
+          let earned = hit.score;
+          if (!isPractice) {
+            if (hit.grade === 'perfeito' || hit.grade === 'otimo') {
+              this.combo = (this.combo || 0) + 1;
+              this.maxCombo = Math.max(this.maxCombo || 0, this.combo);
+            } else {
+              this.combo = 0;
+            }
+            const comboBonus = this.combo >= 3 ? Math.min(50, Math.floor(this.combo / 3) * 10) : 0;
+            earned = hit.score + comboBonus;
+            this.score = (this.score || 0) + earned;
+            this.lastPointsGained = earned;
+            this.hitCount = (this.hitCount || 0) + 1;
+            if (hit.grade === 'perfeito') this.perfectCount = (this.perfectCount || 0) + 1;
+            else if (hit.grade === 'otimo') this.goodCount = (this.goodCount || 0) + 1;
+            this.stars = this.computeStars();
+
+            hit.earned = earned;
+            hit.combo = this.combo;
+            hit.totalScore = this.score;
+            hit.stars = this.stars;
+
+            if (typeof CaveChapter1 !== 'undefined') {
+              CaveChapter1.musicalScore = this.score;
+              CaveChapter1.musicalCombo = this.combo;
+              CaveChapter1.musicalStars = this.stars;
+            }
+          }
+
           if (hit.grade === 'cedo_demais' || hit.grade === 'tarde') {
             GameHUD.playSfx('click');
+            this.spawnSparks(target.midX || 160, (target.y || 160) - 4, '#ff9c42', 2);
           } else if (hit.grade === 'perfeito') {
             GameHUD.playSfx('clink');
+            if (!isPractice && this.combo >= 3 && (this.combo % 3 === 0)) {
+              global.CrystalAudio?.comboChime?.(Math.min(this.combo, 5));
+            }
             this.spawnSparks(target.midX || 160, (target.y || 160) - 4, '#ffe033', 6);
           } else {
-            GameHUD.playSfx('click');
+            GameHUD.playSfx('clink');
             this.spawnSparks(target.midX || 160, (target.y || 160) - 4, '#68e3a2', 4);
           }
 
@@ -2082,8 +2183,11 @@
             target.holdSuccess = false;
           }
 
+          const fbText = isPractice
+            ? hit.text
+            : (this.combo >= 2 ? `${hit.text} +${earned} (${this.combo}x)` : `${hit.text} +${earned}`);
           this.feedbacks.push({
-            text: hit.text,
+            text: fbText,
             col: hit.col,
             x: target.midX || 160,
             y: (target.y || 160) - 12,
@@ -2107,6 +2211,12 @@
             if (elapsed < w.holdDur * 0.72) {
               w.holding = false;
               w.holdFailed = true;
+              if (!isPractice) {
+                this.combo = 0;
+                if (typeof CaveChapter1 !== 'undefined') {
+                  CaveChapter1.musicalCombo = 0;
+                }
+              }
               this.feedbacks.push({
                 text: 'Soltou cedo',
                 col: '#ff9c42',
@@ -2160,6 +2270,12 @@
           if (!w.judged && time > w.t + 0.38) {
             w.judged = true;
             w.missed = true;
+            if (!isPractice) {
+              this.combo = 0;
+              if (typeof CaveChapter1 !== 'undefined') {
+                CaveChapter1.musicalCombo = 0;
+              }
+            }
           }
           if (w.isHold && !w.holdFailed && !w.holdSuccess) {
             if (w.holding) {
@@ -2171,10 +2287,23 @@
               if ((time - w.t) >= w.holdDur * 0.88) {
                 w.holdSuccess = true;
                 w.holding = false;
+                if (!isPractice) {
+                  const holdBonus = 30;
+                  this.combo = (this.combo || 0) + 1;
+                  this.maxCombo = Math.max(this.maxCombo || 0, this.combo);
+                  this.score = (this.score || 0) + holdBonus;
+                  this.lastPointsGained = holdBonus;
+                  this.stars = this.computeStars();
+                  if (typeof CaveChapter1 !== 'undefined') {
+                    CaveChapter1.musicalScore = this.score;
+                    CaveChapter1.musicalCombo = this.combo;
+                    CaveChapter1.musicalStars = this.stars;
+                  }
+                }
                 GameHUD.playSfx('clink');
                 this.spawnSparks(w.midX || 160, (w.y || 160) - 6, '#ffd700', 8);
                 this.feedbacks.push({
-                  text: 'Sustentado!',
+                  text: isPractice ? 'Sustentado!' : 'Sustentado! +30',
                   col: '#ffe033',
                   x: w.midX || 160,
                   y: (w.y || 160) - 14,
@@ -2199,13 +2328,14 @@
       };
     },
 
-    renderTrajectoryArc(ctx, x0, x1, yBase, arcHeight, currentU = 0) {
+    renderTrajectoryArc(ctx, x0, x1, yBase, arcHeight, currentU = 0, minY = null) {
       if (arcHeight <= 0) return;
       const steps = Math.max(12, Math.round(Math.abs(x1 - x0) / 2.5));
       for (let s = 0; s <= steps; s++) {
         const u = s / steps;
         const px = Math.round(x0 + (x1 - x0) * u);
         const py = Math.round(yBase - 4 * arcHeight * u * (1 - u));
+        if (minY !== null && py < minY) continue;
         if (currentU > 0 && u <= currentU) {
           // Pontos já percorridos pela bolinha: iluminados em dourado vibrante (#ffea31)
           ctx.fillStyle = '#ffea31';
@@ -2268,12 +2398,16 @@
 
     renderPhraseTrajectories(ctx, phrase, box, time) {
       if (!phrase || !phrase.words || !phrase.words.length) return;
+      const effBox = box || { x: 10, y: 153, w: 300, h: 25 };
       const words = phrase.words;
-      if (words[0].midX === undefined) {
-        this.layoutPhrase(phrase, box);
-      }
-      const wordY = box.y + 7;
-      const baseY = wordY - 5;
+      this.layoutPhrase(phrase, effBox, ctx);
+      const baseY = this.getArcBaseY(effBox);
+      const minY = effBox.y + 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(effBox.x + 2, effBox.y + 2, effBox.w - 4, effBox.h - 4);
+      ctx.clip();
 
       // 1. Traço horizontal guia sobre palavras sustentadas (isHold)
       for (let i = 0; i < words.length; i++) {
@@ -2291,27 +2425,27 @@
       }
 
       // 2. Todos os arcos de salto entre as palavras do trecho já ficam traçados desde o início do trecho
-      const arcs = this.getPhraseArcs(phrase, box, time);
+      const arcs = this.getPhraseArcs(phrase, effBox, time);
       for (let i = 0; i < arcs.length; i++) {
         const seg = arcs[i];
-        this.renderTrajectoryArc(ctx, seg.x0, seg.x1, baseY, seg.height, seg.u);
+        const effH = this.constrainArcHeight(seg.height, baseY, effBox);
+        this.renderTrajectoryArc(ctx, seg.x0, seg.x1, baseY, effH, seg.u, minY);
       }
+
+      ctx.restore();
     },
 
     getBallPosition(time, isPractice = false, customBox = null) {
       const phrase = this.getCurrentPhrase(time, isPractice);
       const box = customBox || (isPractice ? { x: 36, y: 56, w: 248, h: 32 } : { x: 10, y: 153, w: 300, h: 25 });
-      const defaultY = box.y + 7 - 5;
+      const baseY = this.getArcBaseY(box);
+      const minBallY = box.y + 4;
       if (!phrase || !phrase.words || !phrase.words.length) {
-        return { x: 160, y: defaultY, arcActive: false, arcHeight: 0, isGlow: false };
+        return { x: 160, y: baseY, arcActive: false, arcHeight: 0, isGlow: false };
       }
 
       const words = phrase.words;
-      if (words[0].midX === undefined) {
-        this.layoutPhrase(phrase, box);
-      }
-      const wordY = box.y + 7;
-      const baseY = wordY - 5;
+      this.layoutPhrase(phrase, box);
       const firstW = words[0];
       const lastW = words[words.length - 1];
 
@@ -2331,8 +2465,9 @@
         const tau = Math.max(0.1, firstW.t - tLaunch);
         const p = clamp((time - tLaunch) / tau, 0, 1);
         const arc = this.computeJumpArc(tau, hopDist);
+        const effH = this.constrainArcHeight(arc.height, baseY, box);
         const ballX = Math.round(startX + (targetFirstX - startX) * p);
-        const ballY = baseY - Math.round(4 * arc.height * p * (1 - p));
+        const ballY = Math.max(minBallY, baseY - Math.round(4 * effH * p * (1 - p)));
         return {
           x: ballX,
           y: ballY,
@@ -2365,10 +2500,10 @@
                   ballY = baseY + Math.round(1 * pRampIn);
                 } else if (curW.holding || curW.holdSuccess) {
                   const targetElev = -5 + Math.sin(time * 12) * 1.5;
-                  ballY = baseY + Math.round(targetElev * pRampIn);
+                  ballY = Math.max(minBallY, baseY + Math.round(targetElev * pRampIn));
                 } else {
                   const targetElev = -1 + Math.sin(time * 10) * 1.0;
-                  ballY = baseY + Math.round(targetElev * pRampIn);
+                  ballY = Math.max(minBallY, baseY + Math.round(targetElev * pRampIn));
                 }
                 const guideStart = Math.round(curW.x + curW.width - 3);
                 const flightDur = Math.max(0.05, nextW.t - tHoldEnd);
@@ -2388,10 +2523,11 @@
                 const flightDur = Math.max(0.05, nextW.t - tHoldEnd);
                 const p = clamp((time - tHoldEnd) / flightDur, 0, 1);
                 const arc = this.computeJumpArc(flightDur, nextTargetX - xStart);
+                const effH = this.constrainArcHeight(arc.height, baseY, box);
                 const ballX = Math.round(xStart + (nextTargetX - xStart) * p);
-                const yStart = (curW.holding || curW.holdSuccess) ? (baseY - 5) : (curW.holdFailed ? (baseY + 1) : (baseY - 1));
+                const yStart = (curW.holding || curW.holdSuccess) ? Math.max(minBallY, baseY - 5) : (curW.holdFailed ? (baseY + 1) : (baseY - 1));
                 const yBaseCur = yStart + (baseY - yStart) * p;
-                const ballY = Math.round(yBaseCur - 4 * arc.height * p * (1 - p));
+                const ballY = Math.max(minBallY, Math.round(yBaseCur - 4 * effH * p * (1 - p)));
                 return {
                   x: ballX,
                   y: ballY,
@@ -2411,7 +2547,7 @@
               if (time < curW.t + dwell) {
                 const pBounce = (time - curW.t) / dwell;
                 const ballX = curW.midX;
-                const ballY = baseY - Math.round(Math.sin(pBounce * Math.PI) * 2.5);
+                const ballY = Math.max(minBallY, baseY - Math.round(Math.sin(pBounce * Math.PI) * 2.5));
                 return {
                   x: ballX,
                   y: ballY,
@@ -2426,8 +2562,9 @@
                 const tLaunch = curW.t + dwell;
                 const flightDur = Math.max(0.05, nextW.t - tLaunch);
                 const p = clamp((time - tLaunch) / flightDur, 0, 1);
+                const effH = this.constrainArcHeight(arc.height, baseY, box);
                 const ballX = Math.round(xStart + (nextTargetX - xStart) * p);
-                const ballY = baseY - Math.round(4 * arc.height * p * (1 - p));
+                const ballY = Math.max(minBallY, baseY - Math.round(4 * effH * p * (1 - p)));
                 return {
                   x: ballX,
                   y: ballY,
@@ -2456,16 +2593,16 @@
                   ballY = baseY + Math.round(1 * pRampIn);
                 } else if (curW.holding || curW.holdSuccess) {
                   const targetElev = -5 + Math.sin(time * 12) * 1.5;
-                  ballY = baseY + Math.round(targetElev * pRampIn);
+                  ballY = Math.max(minBallY, baseY + Math.round(targetElev * pRampIn));
                 } else {
                   const targetElev = -1 + Math.sin(time * 10) * 1.0;
-                  ballY = baseY + Math.round(targetElev * pRampIn);
+                  ballY = Math.max(minBallY, baseY + Math.round(targetElev * pRampIn));
                 }
                 return { x: ballX, y: ballY, arcActive: false, arcHeight: 0, isGlow: true };
               } else {
                 const ballX = Math.round(curW.x + curW.width - 3);
                 const pSettle = clamp((time - tHoldEnd) / 0.15, 0, 1);
-                const yHoldExit = (curW.holding || curW.holdSuccess) ? (baseY - 5) : (curW.holdFailed ? (baseY + 1) : (baseY - 1));
+                const yHoldExit = (curW.holding || curW.holdSuccess) ? Math.max(minBallY, baseY - 5) : (curW.holdFailed ? (baseY + 1) : (baseY - 1));
                 const ballY = Math.round(yHoldExit + (baseY - yHoldExit) * pSettle);
                 return { x: ballX, y: ballY, arcActive: false, arcHeight: 0, isGlow: false };
               }
@@ -2473,7 +2610,7 @@
               if (time <= curW.t + 0.16) {
                 const pBounce = clamp((time - curW.t) / 0.16, 0, 1);
                 const ballX = curW.midX;
-                const ballY = baseY - Math.round(Math.sin(pBounce * Math.PI) * 2.5);
+                const ballY = Math.max(minBallY, baseY - Math.round(Math.sin(pBounce * Math.PI) * 2.5));
                 return { x: ballX, y: ballY, arcActive: false, arcHeight: 0, isGlow: true };
               } else {
                 return { x: curW.midX, y: baseY, arcActive: false, arcHeight: 0, isGlow: false };
@@ -2487,9 +2624,32 @@
       return { x: lastEndX, y: baseY, arcActive: false, arcHeight: 0, isGlow: false };
     },
 
-    render(ctx, time, isPractice = false, customBox = null) {
+    render(ctx, time, isPractice = false, customBox = null, opts = null) {
       const box = customBox || (isPractice ? { x: 36, y: 56, w: 248, h: 32 } : { x: 10, y: 153, w: 300, h: 25 });
       drawParchmentBox(ctx, box.x, box.y, box.w, box.h);
+
+      // Painel compacto de pontuação, combo e estrelas no modo musical da Caverna
+      if (!isPractice) {
+        const hudRect = { x: 6, y: 22, w: 132, h: 14 };
+        drawParchmentBox(ctx, hudRect.x, hudRect.y, hudRect.w, hudRect.h);
+        const ptsLabel = `Pts: ${this.score || 0}`;
+        drawPixelText(ctx, ptsLabel, hudRect.x + 5, hudRect.y + 3, '#ffea31', '#000000', 54, 8);
+        if ((this.combo || 0) >= 2) {
+          drawPixelText(ctx, `x${this.combo}`, hudRect.x + 62, hudRect.y + 3, '#68e3a2', '#000000', 26, 8);
+        }
+        const earnedStars = this.computeStars();
+        for (let s = 0; s < 3; s++) {
+          const sx = hudRect.x + 96 + s * 11;
+          const sy = hudRect.y + 7;
+          const lit = s < earnedStars;
+          ctx.fillStyle = lit ? '#ffea31' : '#4a3d52';
+          ctx.fillRect(sx - 2, sy - 2, 5, 5);
+          if (lit) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(sx - 1, sy - 1, 2, 2);
+          }
+        }
+      }
 
       const phrase = this.getCurrentPhrase(time, isPractice);
       if (!phrase) return;
@@ -2502,9 +2662,11 @@
       const words = phrase.words;
       if (!words || !words.length) return;
 
-      this.layoutPhrase(phrase, box);
-      const wordY = box.y + 7;
-      const baseY = wordY - 5;
+      this.layoutPhrase(phrase, box, ctx);
+      const wordY = this.getWordY(box);
+      const baseY = this.getArcBaseY(box);
+      const minArcY = box.y + 2;
+      const useOverlay = Boolean(TextOverlay && TextOverlay.isActiveFor(ctx));
 
       let activeIndex = -1;
       for (let i = 0; i < words.length; i++) {
@@ -2525,7 +2687,13 @@
       this.renderPhraseTrajectories(ctx, phrase, box, time);
       // Caso a bolinha esteja no salto inicial de entrada antes da primeira palavra, desenha também o arco de entrada
       if (time < words[0].t && ballPos.arcActive && ballPos.arcX0 !== undefined && ballPos.arcX1 !== undefined) {
-        this.renderTrajectoryArc(ctx, ballPos.arcX0, ballPos.arcX1, baseY, ballPos.arcHeight, ballPos.arcU);
+        const effEntryH = this.constrainArcHeight(ballPos.arcHeight, baseY, box);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4);
+        ctx.clip();
+        this.renderTrajectoryArc(ctx, ballPos.arcX0, ballPos.arcX1, baseY, effEntryH, ballPos.arcU, minArcY);
+        ctx.restore();
       }
 
       // Approach Circle: círculo que se fecha sobre a palavra alvo no tempo exato
@@ -2541,9 +2709,9 @@
         const pRing = clamp((time - (targetWord.t - 0.65)) / 0.65, 0, 1);
         const radius = Math.round(20 * (1 - pRing) + 5 * pRing);
         const ringCol = pRing > 0.85 ? '#ffea31' : '#7aeaff';
-        drawRing(ctx, targetWord.midX, wordY - 4, radius, ringCol);
+        drawRing(ctx, targetWord.midX, baseY, radius, ringCol);
         if (targetWord.isHold && pRing > 0.35) {
-          drawRing(ctx, targetWord.midX, wordY - 4, radius + 2, '#ffea31');
+          drawRing(ctx, targetWord.midX, baseY, radius + 2, '#ffea31');
         }
       }
 
@@ -2555,32 +2723,46 @@
         const isCurrent = (i === activeIndex);
 
         if (isCurrent && w.isHold) {
-          const useOv = TextOverlay && TextOverlay.isActiveFor(ctx);
-          const measuredW = useOv ? TextOverlay.measureLogicalText(ctx, w.text, 8.6) : null;
-          const drawW = (measuredW && measuredW > 0) ? measuredW : w.width;
+          const drawW = w.width;
           // Palavra apagada na base
-          drawPixelText(ctx, w.text, w.x, w.y, '#6c5b52', null);
+          if (useOverlay) {
+            TextOverlay.drawLine(ctx, w.text, w.x, w.y, '#6c5b52', null, 999, 10, 'left', { fontPx: this.fontPx });
+          } else {
+            drawPixelText(ctx, w.text, w.x, w.y, '#6c5b52', null);
+          }
           const pHold = clamp((time - w.t) / (w.holdDur || w.dur), 0, 1);
-          const fillW = Math.round(drawW * pHold);
+          const fillW = useOverlay ? (drawW * pHold) : Math.round(drawW * pHold);
           if (fillW > 0) {
             ctx.save();
             ctx.beginPath();
-            ctx.rect(w.x, w.y - 3, fillW, 16);
+            ctx.rect(w.x, w.y - 3, fillW, 15);
             ctx.clip();
-            TextOverlay?.pushClipRect?.(ctx, w.x, w.y - 3, fillW, 16);
-            drawPixelText(ctx, w.text, w.x, w.y, '#ffe033', '#2c221e');
+            TextOverlay?.pushClipRect?.(ctx, w.x, w.y - 3, fillW, 15);
+            if (useOverlay) {
+              TextOverlay.drawLine(ctx, w.text, w.x, w.y, '#ffe033', '#2c221e', 999, 10, 'left', { fontPx: this.fontPx });
+            } else {
+              drawPixelText(ctx, w.text, w.x, w.y, '#ffe033', '#2c221e');
+            }
             TextOverlay?.popClipRect?.(ctx);
             ctx.restore();
             ctx.fillStyle = '#ffffff';
-            ctx.fillRect(w.x + fillW, w.y - 1, 1, 9);
+            ctx.fillRect(Math.round(w.x + fillW), w.y - 1, 1, 9);
             ctx.fillStyle = '#ffea31';
-            ctx.fillRect(w.x + fillW - 1, w.y, 1, 7);
+            ctx.fillRect(Math.round(w.x + fillW - 1), w.y, 1, 7);
           }
         } else if (isCurrent || isPast) {
-          drawPixelText(ctx, w.text, w.x, w.y, '#ffe033', '#2c221e');
+          if (useOverlay) {
+            TextOverlay.drawLine(ctx, w.text, w.midX + 0.5, w.y, '#ffe033', '#2c221e', 999, 10, 'center', { fontPx: this.fontPx });
+          } else {
+            drawPixelText(ctx, w.text, w.x, w.y, '#ffe033', '#2c221e');
+          }
         } else {
           // Palavra apagada / dim antes da bolinha pular nela
-          drawPixelText(ctx, w.text, w.x, w.y, '#6c5b52', null);
+          if (useOverlay) {
+            TextOverlay.drawLine(ctx, w.text, w.midX + 0.5, w.y, '#6c5b52', null, 999, 10, 'center', { fontPx: this.fontPx });
+          } else {
+            drawPixelText(ctx, w.text, w.x, w.y, '#6c5b52', null);
+          }
         }
       }
 
@@ -2597,8 +2779,16 @@
       }
 
       // Botão virtual visível para dispositivos touch/mobile substituir a tecla física Espaço
-      if (!isPractice && typeof E.isMobileOrTouch === 'function' && E.isMobileOrTouch() && typeof E.drawVirtualTouchButton === 'function') {
-        E.drawVirtualTouchButton(ctx, { x: 222, y: 129, w: 88, h: 20 }, '⎵ ESPAÇO / SEGURAR', Boolean(CaveChapter1.isHoldingSpace));
+      const showVirtualBtn = (!isPractice || Boolean(opts?.showVirtualButton)) &&
+        typeof E.isMobileOrTouch === 'function' &&
+        E.isMobileOrTouch() &&
+        typeof E.drawVirtualTouchButton === 'function';
+      if (showVirtualBtn) {
+        const vRect = opts?.virtualBtnRect || { x: 222, y: 129, w: 88, h: 20 };
+        const vActive = opts && opts.isHolding !== undefined
+          ? Boolean(opts.isHolding)
+          : Boolean(CaveChapter1.isHoldingSpace);
+        E.drawVirtualTouchButton(ctx, vRect, opts?.virtualBtnLabel || '⎵ ESPAÇO / SEGURAR', vActive);
       }
 
       // Particles
@@ -2620,14 +2810,13 @@
   // ============================================================================
   // CONTROLADOR DO MUNDO 1: CAVERNA (ABERTURA + FASES 1–4 + MUSICAL + MAPA)
   // ============================================================================
-  const CaveChapter1 = {
+  const CaveChapter1 = global.CrystalWorldRuntime.createController({
+    runtimeName: 'CaveChapter1',
+    musicalDarkBgMode: 'cinematic_crystals',
+    rewindShatterSet: 'pure'
+  }, {
     canvas: null,
     ctx: null,
-    running: false,
-    _inLoop: false,
-    _rafId: null,
-    t: 0,
-    lastNow: 0,
 
     currentLevel: 1,
     currentStep: 1,
@@ -2663,6 +2852,9 @@
     regularAudio: null,
     musicAudio: null,
     musicalTime: 0,
+    musicalScore: 0,
+    musicalCombo: 0,
+    musicalStars: 1,
     _lastAudioTime: null,
     _lastAudioPerf: null,
     cloudPopTime: -1,
@@ -2683,18 +2875,9 @@
     ghostHandAnim: null,
     fase1IntroGuideAnim: null,
     _fase1IntroGuideDismissed: false,
-    shadowSmokePuffs: [],
-    actionHistory: [],
-    _gestureSnapshot: null,
-    _gestureCommitted: false,
-    _committingAction: false,
-    rewindAnim: null,
-    deadEndAutoRewindPending: false,
-    DEAD_END_REWIND_DELAY: 1.75,
 
     opalDrainTimer: 0,
     opalStepInterval: 0.55,
-    shards: [],
 
     // Parâmetros de colisão física circular sólida e limites visíveis do cenário (320x180 lógico)
     CRYSTAL_RADIUS: 9,
@@ -2775,267 +2958,11 @@
 
       GameHUD.syncAudio();
     },
-
-    playRegularBgm() {
-      try {
-        if (this.musicAudio) {
-          try { this.musicAudio.pause(); } catch (_) {}
-        }
-        global.CrystalAudio?.stopAllMusic?.(this.regularAudio);
-        global.CrystalMenuAudio?.pause?.();
-        if (!this.regularAudio) {
-          this.regularAudio = new Audio('assets/audio/musica-menu.mp3');
-          this.regularAudio.loop = true;
-          this.regularAudio.preload = 'auto';
-          global.CrystalAudio?.setupSeamlessLoop?.(this.regularAudio, { loopStart: 3.2, loopEndOffset: 0.6, fadeMs: 320 });
-        }
-        const effMus = GameHUD.muted ? 0 : clamp(GameHUD.musicVol / 100, 0, 1);
-        this.regularAudio.muted = GameHUD.muted || effMus <= 0;
-        const startOffset = 3.2;
-        if (this.regularAudio.paused || !Number.isFinite(this.regularAudio.currentTime) || this.regularAudio.currentTime < 2.5) {
-          if (global.CrystalAudio?.fadeInTrack) {
-            global.CrystalAudio.fadeInTrack(this.regularAudio, effMus, 650, startOffset);
-          } else {
-            try { this.regularAudio.currentTime = startOffset; } catch (_) {}
-            this.regularAudio.volume = effMus;
-          }
-          if (!GameHUD.muted && effMus > 0) {
-            this.regularAudio.play().catch(() => {});
-          }
-        } else {
-          this.regularAudio._fadeTargetVol = effMus;
-          if (!this.regularAudio._fadingIn) {
-            this.regularAudio.volume = effMus;
-          }
-        }
-      } catch (_) {}
-    },
-
-    isActiveGame() {
-      return Boolean(this.running && this.phase !== 'map_iris_in' && this.phase !== 'map_active');
-    },
-
-    deactivateCanvas() {
-      this.stopMusicAudio();
-      global.CrystalMenuAudio?.pause?.();
-      this.phase = 'map_active';
-      this.running = false;
-      this._inLoop = false;
-      if (this._rafId) {
-        if (typeof cancelAnimationFrame === 'function') {
-          cancelAnimationFrame(this._rafId);
-        }
-        this._rafId = null;
-      }
-      IrisTransition.active = false;
-      IrisTransition.onDone = null;
-      const mapSec = typeof document !== 'undefined' ? document.getElementById('map') : null;
-      if (mapSec) mapSec.classList.remove('iris-entering');
-      if (this.canvas) {
-        this.canvas.hidden = true;
-        if (this.canvas.style) {
-          this.canvas.style.display = 'none';
-          this.canvas.style.pointerEvents = 'none';
-          this.canvas.style.background = 'transparent';
-          this.canvas.style.boxShadow = 'none';
-        }
-        TextOverlay?.hide?.(this.canvas);
-      }
-    },
-
-    prepareCanvasForGame() {
-      global.TruePixelWorlds?.deactivateCanvas?.();
-      if (!this.canvas) this.init();
-      this.canvas.hidden = false;
-      this.canvas.style.display = 'block';
-      this.canvas.style.pointerEvents = 'auto';
-      this.canvas.style.background = '#05030f';
-      this.canvas.style.boxShadow = '0 0 0 100vmax #05030f';
-      this.fitCanvas(this.canvas);
-
-      if (typeof document !== 'undefined') {
-        document.body.dataset.screen = 'game';
-        for (const secId of ['home', 'map', 'game']) {
-          const el = document.getElementById(secId);
-          if (el) el.hidden = true;
-        }
-      }
-
-      DialogueBox.syncSocketsFromCompleted?.(global.CrystalApp?.state?.completed);
-      GameHUD.worldLabel = 'Caverna';
-      GameHUD.onRestart = () => {
-        this.restartCurrentPhase();
-      };
-      GameHUD.onGoMap = () => {
-        DialogueBox.close();
-        TutorialModal.close();
-        this.stopMusicAudio();
-        this.enterJourneyMapWithIrisIn(false);
-      };
-      GameHUD.paused = false;
-      GameHUD.settingsOpen = false;
-      GameHUD.guideOpen = false;
-      GameHUD.onUseAbility1 = () => this.triggerGhostHandHint();
-      GameHUD.onUseAbility2 = () => this.triggerTimeRewind(this.phase === 'defeat_pause');
-      if (typeof GameHUD.resetAbilityCharges === 'function') GameHUD.resetAbilityCharges();
-      GameHUD.syncAudio();
-    },
-
-    restartCurrentPhase() {
-      this.prepareCanvasForGame();
-      if (typeof DialogueBox.close === 'function') DialogueBox.close();
-      if (typeof TutorialModal.close === 'function') TutorialModal.close();
-      GameHUD.paused = false;
-      GameHUD.settingsOpen = false;
-      GameHUD.guideOpen = false;
-      if (typeof GameHUD.resetAbilityCharges === 'function') GameHUD.resetAbilityCharges();
-      this.draggedPiece = null;
-      this.equationPointer = null;
-      this.magneticAnim = null;
-      this.equationShockEffect = null;
-      this.ghostHandAnim = null;
-      this.fase1IntroGuideAnim = null;
-      this.shadowSmokePuffs = [];
-      this.actionHistory = [];
-      this._gestureSnapshot = null;
-      this._gestureCommitted = false;
-      this._committingAction = false;
-      this.rewindAnim = null;
-      this.deadEndAutoRewindPending = false;
-      this.clearTrembleStates();
-      this.shards = [];
-      this.cushionAlpha = 0;
-      this.waveActive = false;
-      this.waveRadius = 0;
-      this.obstacleDecay = 0;
-      this.targetObstacleDecay = 0;
-      this.ceilingCrystalFlash = false;
-      this.ceilingCrystalBroken = false;
-      this.ordemActor.visible = false;
-
-      // Se estava na parte musical ou na vinheta da Fase 5, reinicia a fase especial do mundo da caverna
-      if (
-        this.phase === 'musical_part1_shadows' ||
-        this.phase === 'musical_part2_bright' ||
-        this.phase === 'musical_vignette' ||
-        this.currentLevel === 5
-      ) {
-        this.startFase5();
-        IrisTransition.start('in', 160, 90, 0.45);
-        return;
-      }
-
-      this.stopMusicAudio();
-      const lvl = clamp(this.currentLevel || 1, 1, 4);
-      this.currentLevel = lvl;
-      this.currentStep = 1;
-      this.totalSteps = lvl === 1 ? 1 : 3;
-      this.protag.x = 42;
-      this.protag.y = 142;
-      this.protag.state = 'idle';
-
-      this.setupLevelStep(lvl, 1);
-      // Garante entrada direta na jogabilidade da Etapa 1 ao clicar em Recomeçar Fase
-      if (typeof TutorialModal.close === 'function') TutorialModal.close();
-      this.phase = 'gameplay';
-      this.phaseTime = 0;
-      this.spawnShatter(160, 90, 'pure', 14);
-      GameHUD.playSfx('start');
-      IrisTransition.start('in', 160, 90, 0.45);
-
-      if (!this.running) {
-        this.running = true;
-        this.lastNow = (typeof performance !== 'undefined' ? performance.now() : 0);
-        requestAnimationFrame((now) => this.loop(now));
-      }
-      this.playRegularBgm();
-    },
-
-    ensureCanvas() {
-      let cv = document.getElementById('truePixelScreen');
-      if (!cv) {
-        cv = document.createElement('canvas');
-        cv.id = 'truePixelScreen';
-        cv.width = HW;
-        cv.height = HH;
-        cv.style.cssText = [
-          'position:fixed',
-          'left:50%',
-          'top:50%',
-          'transform:translate(-50%,-50%)',
-          'display:block',
-          'z-index:40',
-          'image-rendering:pixelated',
-          'image-rendering:crisp-edges',
-          'background:#05030f',
-          'box-shadow:0 0 0 100vmax #05030f',
-          'cursor:pointer',
-          'touch-action:none',
-          '-webkit-tap-highlight-color:transparent',
-          '-webkit-touch-callout:none',
-          '-webkit-user-select:none',
-          'user-select:none'
-        ].join(';');
-        document.body.appendChild(cv);
-      } else if (cv.width !== HW || cv.height !== HH) {
-        cv.width = HW;
-        cv.height = HH;
-      }
-      this.fitCanvas(cv);
-      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !cv._resizeHooked) {
-        cv._resizeHooked = true;
-        window.addEventListener('resize', () => this.fitCanvas(cv));
-      }
-      return cv;
-    },
-
-    fitCanvas(cv) {
-      if (!cv || !cv.style) return;
-      // Enquadramento 16:9 exato; durante map_iris_in cobre 100% da janela (incluindo bordas) igual ao .journey-map
-      const vw = typeof window !== 'undefined' && window.innerWidth ? Math.max(320, window.innerWidth) : 320;
-      const vh = typeof window !== 'undefined' && window.innerHeight ? Math.max(180, window.innerHeight) : 180;
-      const isMapIris = this.phase === 'map_iris_in' || global.TruePixelWorlds?.phase === 'map_iris_in';
-      const userFrameScale = isMapIris ? 1 : clamp(Number(global.CrystalFrameScale) || 1, 0.8, 1.2);
-      const scale = (isMapIris ? Math.max(vw / W, vh / H) : Math.min(vw / W, vh / H)) * userFrameScale;
-      const roundFn = isMapIris ? Math.ceil : Math.round;
-      cv.style.width = roundFn(W * scale) + 'px';
-      cv.style.height = roundFn(H * scale) + 'px';
-      cv.style.display = cv.hidden ? 'none' : 'block';
-      TextOverlay?.syncLayout?.(cv);
-    },
-
-    toLogicalCoords(clientX, clientY) {
-      const rect = this.canvas.getBoundingClientRect();
-      return {
-        x: clamp(R(((clientX - rect.left) / rect.width) * W), 0, W - 1),
-        y: clamp(R(((clientY - rect.top) / rect.height) * H), 0, H - 1)
-      };
-    },
-
-    getEquationRadius(eq, memberCountOrList) {
-      if (memberCountOrList === undefined) {
-        if (eq?.memberCount !== undefined && eq.memberCount > 0) {
-          memberCountOrList = eq.memberCount;
-        } else if (Array.isArray(this.pieces)) {
-          const piecesInEq = this.pieces.filter((p) => !p.broken && p.value > 0 && p.inEquation === (eq?.shadow ? 'shadow' : 'pure')).length;
-          memberCountOrList = piecesInEq || eq?.memberCount || 0;
-        } else {
-          memberCountOrList = eq?.memberCount || 0;
-        }
-      }
-      return getDynamicEquationRadius(eq, memberCountOrList);
-    },
-
-    isInsideEquationAura(eq, x, y, allowReception = false) {
-      if (!eq || eq.broken) return false;
-      const testEq = allowReception ? { ...eq, expanded: true } : eq;
-      const { rx, ry } = this.getEquationRadius(testEq);
-      const dx = (x - eq.x) / rx, dy = (y - eq.y) / ry;
-      return dx * dx + dy * dy <= 1.08;
-    },
-
     bindInput() {
-      if (this._bound) return;
+      const winAdd = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window.addEventListener : null;
+      const bindCanvas = Boolean(this.canvas && this._boundCanvas !== this.canvas);
+      const bindWindow = Boolean(winAdd && this._boundWinAdd !== winAdd);
+      if (this._bound && !bindCanvas && !bindWindow) return;
       this._bound = true;
 
       const onDown = (e) => {
@@ -3286,91 +3213,7 @@
 
       const onKeyDown = (e) => {
         if (!this.running || this.phase === 'map_iris_in' || this.phase === 'map_active') return;
-        if (e.key === 'r' || e.key === 'R') {
-          if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-          if (this.isActiveGame()) {
-            e.preventDefault();
-            this.restartCurrentPhase();
-            return;
-          }
-        }
-
-        if (e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter') {
-          if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-          if (GameHUD.guideIntroActive) {
-            e.preventDefault();
-            GameHUD.playSfx('tutorialClose');
-            GameHUD.dismissGuideIntro(false);
-            return;
-          }
-          if (DialogueBox.isOpen) {
-            e.preventDefault();
-            GameHUD.playSfx('click');
-            DialogueBox.advance();
-            return;
-          }
-          if (TutorialModal.isOpen) {
-            e.preventDefault();
-            if (typeof TutorialModal.isPageLocked === 'function' && TutorialModal.isPageLocked()) return;
-            TutorialModal.nextStep();
-            return;
-          }
-          if (this.phase === 'celebrate_complete' || this.phase === 'world_celebrate_complete') {
-            e.preventDefault();
-            GameHUD.playSfx('click');
-            if (this.phase === 'world_celebrate_complete' || this.currentLevel >= 4) {
-              this.startForestExitTransition();
-            } else if (this.currentLevel === 1) {
-              this.startFase2();
-            } else if (this.currentLevel === 2) {
-              this.startFase3();
-            } else if (this.currentLevel === 3) {
-              this.startFase4();
-            } else {
-              this.startForestExitTransition();
-            }
-            return;
-          }
-          if (this.phase === 'musical_vignette') {
-            e.preventDefault();
-            if (this.vignetteCard === 1) {
-              if (!GameHUD.godMode && this.phaseTime < 3.6) return;
-              this.vignetteCard = 2;
-              this.vignettePracticeTime = 0;
-              this.vignettePracticeDone = false;
-              this.vignetteLockFeedbackTimer = 0;
-              CaveRhythmKaraoke.practiceHits = 0;
-              CaveRhythmKaraoke.resetPractice();
-              GameHUD.playSfx('click');
-              return;
-            }
-            if (this.vignetteCard === 2) {
-              if (e.code === 'Enter' || e.key === 'Enter') {
-                if (!this.isRhythmPracticeUnlocked()) {
-                  this.vignetteLockFeedbackTimer = 1.6;
-                  GameHUD.playSfx('error');
-                  return;
-                }
-                this.startMusicalShow();
-                return;
-              }
-              if (!e.repeat) {
-                this.isHoldingSpace = true;
-                CaveRhythmKaraoke.onInput(true, true, this.vignettePracticeTime, true);
-              }
-              return;
-            }
-          } else if (this.phase === 'musical_part1_shadows' || this.phase === 'musical_part2_bright') {
-            if (e.code === 'Space' || e.key === ' ') {
-              e.preventDefault();
-              if (!e.repeat) {
-                this.isHoldingSpace = true;
-                CaveRhythmKaraoke.onInput(true, false, this.musicalTime, false);
-              }
-              return;
-            }
-          }
-        }
+        this.handleKeyAction(e);
       };
 
       const onKeyUp = (e) => {
@@ -3385,352 +3228,263 @@
         }
       };
 
-      if (this.canvas && typeof this.canvas.addEventListener === 'function') {
-        this.canvas.addEventListener('pointerdown', onDown);
+      const handlePointerDown = (e) => {
+        const pid = e?.pointerId;
+        if (this.activePointerId !== null && pid != null && pid !== this.activePointerId) {
+          return;
+        }
+        if (e?.cancelable && typeof e.preventDefault === 'function') e.preventDefault();
+        if (pid != null) {
+          this.activePointerId = pid;
+          if (this.canvas?.setPointerCapture) {
+            try { this.canvas.setPointerCapture(pid); } catch (_) {}
+          }
+        }
+        onDown(e);
+      };
+
+      const handlePointerMove = (e) => {
+        const pid = e?.pointerId;
+        if (this.activePointerId !== null && pid != null && pid !== this.activePointerId) {
+          return;
+        }
+        onMove(e);
+      };
+
+      const handlePointerRelease = (e) => {
+        const pid = e?.pointerId;
+        if (this.activePointerId !== null && pid != null && pid !== this.activePointerId) {
+          return;
+        }
+        if (this.canvas?.releasePointerCapture && pid != null) {
+          try { this.canvas.releasePointerCapture(pid); } catch (_) {}
+        }
+        this.activePointerId = null;
+        onUp(e);
+      };
+
+      if (bindCanvas && typeof this.canvas.addEventListener === 'function') {
+        this._boundCanvas = this.canvas;
+        this.canvas.addEventListener('pointerdown', handlePointerDown);
+        this.canvas.addEventListener('lostpointercapture', handlePointerRelease);
+        this.canvas.addEventListener('touchstart', (e) => {
+          if (e.cancelable) e.preventDefault();
+        }, { passive: false });
       }
-      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-        window.addEventListener('pointercancel', onUp);
+      if (bindWindow) {
+        this._boundWinAdd = winAdd;
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerRelease);
+        window.addEventListener('pointercancel', handlePointerRelease);
+        window.addEventListener('blur', () => {
+          if (this.activePointerId !== null || this.draggedPiece || this.equationPointer || this.isHoldingSpace) {
+            this.activePointerId = null;
+            onUp();
+          }
+        });
         window.addEventListener('keydown', onKeyDown);
         window.addEventListener('keyup', onKeyUp);
       }
     },
+    _lastCloudThoughtStage: -1,
 
-    clearTrembleStates() {
-      this.opalDrainTimer = 0;
-      for (const p of this.pieces) p.trembling = false;
+    getKeyboardTargets() {
+      const targets = [];
+      for (const p of this.pieces) {
+        if (!p || p.broken || p.value <= 0) continue;
+        if (p.inEquation === 'pure' && this.pureEquation && !this.pureEquation.expanded) continue;
+        if (p.inEquation === 'shadow' && this.shadowEquation && !this.shadowEquation.expanded) continue;
+        targets.push({
+          id: `piece:${p.id}`,
+          kind: p.shadow ? 'shadow_piece' : 'pure_piece',
+          ref: p,
+          x: p.x,
+          y: p.y,
+          r: 14,
+          label: this.describePieceForA11y(p)
+        });
+      }
+      if (this.pureEquation && !this.pureEquation.broken) {
+        const mems = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation === 'pure');
+        const { rx, ry } = getDynamicEquationRadius(this.pureEquation, mems);
+        targets.push({
+          id: 'eq:pure',
+          kind: 'pure_equation',
+          ref: this.pureEquation,
+          x: this.pureEquation.x,
+          y: this.pureEquation.y,
+          rx: rx + 2,
+          ry: ry + 2,
+          label: `Equação Cristalina Pura (${this.pureEquation.expanded ? 'aberta' : 'fechada'}, ${mems.length} cristais)`
+        });
+      }
+      if (this.shadowEquation && !this.shadowEquation.broken) {
+        const mems = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation === 'shadow');
+        const { rx, ry } = getDynamicEquationRadius(this.shadowEquation, mems);
+        targets.push({
+          id: 'eq:shadow',
+          kind: 'shadow_equation',
+          ref: this.shadowEquation,
+          x: this.shadowEquation.x,
+          y: this.shadowEquation.y,
+          rx: rx + 2,
+          ry: ry + 2,
+          label: `Equação Sombria (${mems.length} cristais)`
+        });
+      }
+      return targets;
     },
-
-    clampCrystalPos(x, y) {
-      return {
-        x: clamp(x, this.STAGE_MIN_X, this.STAGE_MAX_X),
-        y: clamp(y, this.STAGE_MIN_Y, this.STAGE_MAX_Y)
-      };
-    },
-
-    isCompatibleShadowTarget(purePiece, candidate, px = purePiece.x, py = purePiece.y) {
+    activateKeyboardTarget() {
       if (this.phase !== 'gameplay') return false;
-      if (!purePiece || purePiece.shadow || purePiece.broken || purePiece.value <= 0) return false;
-      if (!candidate || !candidate.shadow || candidate.broken || candidate.value <= 0 || candidate.inEquation) return false;
-      if (
-        purePiece.inEquation === 'pure' &&
-        this.pureEquation &&
-        !this.pureEquation.broken &&
-        this.isInsideEquationAura(this.pureEquation, px, py, true)
-      ) {
+      const target = this.getFocusedTarget();
+      if (!target) return false;
+      this.kbFocusActive = true;
+      this.kbFocusId = target.id;
+      const sel = this.kbSelectedPieceId
+        ? this.pieces.find(p => p.id === this.kbSelectedPieceId && !p.broken && p.value > 0)
+        : null;
+
+      if (!sel) {
+        if (target.kind === 'pure_piece') {
+          this.kbSelectedPieceId = target.ref.id;
+          this.dismissFase1IntroGuide();
+          GameHUD.playSfx(target.ref.type === 'opal' ? 'opalGrab' : (target.ref.type === 'rose' ? 'roseGrab' : 'quartzGrab'));
+          E.CanvasA11y?.announce?.(`${target.label} selecionado. Navegue até outro cristal ou equação e pressione Espaço ou Enter.`, { speak: true });
+          return true;
+        }
+        if (target.kind === 'pure_equation') {
+          this.commitActionSnapshot();
+          this.pureEquation.expanded = !this.pureEquation.expanded;
+          GameHUD.playSfx(this.pureEquation.expanded ? 'equationExpand' : 'equationCollapse');
+          this.layoutEquationPieces(this.pureEquation, 'pure');
+          E.CanvasA11y?.announce?.(`Equação Cristalina ${this.pureEquation.expanded ? 'expandida' : 'recolhida'}.`, { speak: true });
+          return true;
+        }
+        if (target.kind === 'shadow_piece') {
+          this.triggerShadowCrystalBlocked(target.ref);
+          return true;
+        }
+        if (target.kind === 'shadow_equation') {
+          this.spawnShadowSmokePuff(this.shadowEquation.x, this.shadowEquation.y);
+          GameHUD.playSfx('shadowBlocked');
+          E.CanvasA11y?.announce?.('Equação Sombria bloqueada. Monte a equação equivalente no campo puro para anular.', { speak: true });
+          return true;
+        }
         return false;
       }
-      return candidate.type === purePiece.type && candidate.value === purePiece.value;
-    },
 
-    findTouchingCompatibleShadow(purePiece, px = purePiece.x, py = purePiece.y) {
-      if (!purePiece || purePiece.shadow || purePiece.broken || purePiece.value <= 0) return null;
-      let best = null;
-      let bestDist = this.ANNUL_CONTACT_DIST;
-      for (let i = 0; i < this.pieces.length; i++) {
-        const k = this.pieces[i];
-        if (!this.isCompatibleShadowTarget(purePiece, k, px, py)) continue;
-        const d = Math.hypot(px - k.x, py - k.y);
-        if (d <= bestDist) {
-          bestDist = d;
-          best = k;
-        }
-      }
-      return best;
-    },
-
-    triggerImmediateAnnulment(purePiece, shadowTarget) {
-      if (!purePiece || !shadowTarget || purePiece.broken || shadowTarget.broken) return false;
-      this.commitActionSnapshot();
-
-      // Cancela imediatamente o estado de arrasto para evitar ponteiros fantasmas
-      purePiece.dragging = false;
-      if (this.draggedPiece === purePiece) {
-        this.draggedPiece = null;
+      // Já há uma peça pura selecionada (sel)
+      if (target.kind === 'pure_piece' && target.ref.id === sel.id) {
+        this.kbSelectedPieceId = null;
+        GameHUD.playSfx('click');
+        E.CanvasA11y?.announce?.('Seleção cancelada.', { speak: true });
+        return true;
       }
 
-      const wasInPureEq = purePiece.inEquation === 'pure';
-      purePiece.inEquation = null;
-      if (this.pureEquation) {
-        this.pureEquation.dropHover = false;
-        this.pureEquation.removeHover = false;
-        if (wasInPureEq && !this.pureEquation.broken) {
+      if (target.kind === 'pure_equation') {
+        this.commitActionSnapshot();
+        if (sel.inEquation === 'pure') {
+          sel.inEquation = null;
+          sel.x = clamp(this.pureEquation.x - 42, this.STAGE_MIN_X, this.STAGE_MAX_X);
+          sel.y = clamp(this.pureEquation.y + 30, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
+          GameHUD.playSfx('equationRemove');
           this.layoutEquationPieces(this.pureEquation, 'pure');
+          this.kbSelectedPieceId = null;
+          E.CanvasA11y?.announce?.(`${this.describePieceForA11y(sel)} removido da equação.`, { speak: true });
+        } else {
+          sel.inEquation = 'pure';
+          GameHUD.playSfx('equationInsert');
+          this.layoutEquationPieces(this.pureEquation, 'pure');
+          this.kbSelectedPieceId = null;
+          E.CanvasA11y?.announce?.(`${this.describePieceForA11y(sel)} conectado à equação.`, { speak: true });
         }
-      }
-      this.clearTrembleStates();
-
-      purePiece.broken = true;
-      shadowTarget.broken = true;
-      GameHUD.playSfx('shatter');
-      GameHUD.playSfx('reward');
-      const shardSet = purePiece.type === 'rose' ? 'rose' : (purePiece.type === 'opal' ? 'opal' : 'pure');
-      this.spawnShatter(shadowTarget.x, shadowTarget.y, shardSet, 12);
-      this.spawnShatter(shadowTarget.x, shadowTarget.y, 'shadow', 12);
-
-      this.checkIfAllStepTargetsCleared(shadowTarget.x, shadowTarget.y);
-      if (this.phase === 'gameplay') {
         this.checkEquationSolved();
         this.triggerDefeatIfImpossible();
-      }
-      return true;
-    },
-
-    moveDraggedPieceWithCollision(piece, rawX, rawY) {
-      if (!piece || piece.broken || piece.value <= 0) return { annulled: false };
-
-      const clampedTarget = this.clampCrystalPos(rawX, rawY);
-      let curX = clamp(piece.x, this.STAGE_MIN_X, this.STAGE_MAX_X);
-      let curY = clamp(piece.y, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-
-      const initialHit = this.findTouchingCompatibleShadow(piece, curX, curY);
-      if (initialHit) {
-        piece.x = curX;
-        piece.y = curY;
-        this.triggerImmediateAnnulment(piece, initialHit);
-        return { annulled: true };
+        return true;
       }
 
-      const totalDx = clampedTarget.x - curX;
-      const totalDy = clampedTarget.y - curY;
-      const totalDist = Math.hypot(totalDx, totalDy);
-      if (totalDist < 1e-4) {
-        piece.x = curX;
-        piece.y = curY;
-        return { annulled: false };
-      }
-
-      const minD = this.SOLID_MIN_DIST;
-      const steps = Math.max(1, Math.ceil(totalDist / 1.25));
-      const stepDx = totalDx / steps;
-      const stepDy = totalDy / steps;
-
-      for (let s = 0; s < steps; s++) {
-        let nx = clamp(curX + stepDx, this.STAGE_MIN_X, this.STAGE_MAX_X);
-        let ny = clamp(curY + stepDy, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-
-        // 1. Cristais compatíveis disparam anulação imediata ao tocarem suas bordas de colisão
-        const shadowHit = this.findTouchingCompatibleShadow(piece, nx, ny);
-        if (shadowHit) {
-          piece.x = nx;
-          piece.y = ny;
-          this.triggerImmediateAnnulment(piece, shadowHit);
-          return { annulled: true };
-        }
-
-        // 2. Cristais incompatíveis possuem colisão sólida circular (sem sobreposição nem travessia)
-        let blockedDead = false;
-        for (let iter = 0; iter < 6; iter++) {
-          let anyOverlap = false;
-          for (let i = 0; i < this.pieces.length; i++) {
-            const other = this.pieces[i];
-            if (
-              other === piece ||
-              other.broken ||
-              other.value <= 0 ||
-              this.isCompatibleShadowTarget(piece, other, nx, ny)
-            ) {
-              continue;
-            }
-            const dx = nx - other.x;
-            const dy = ny - other.y;
-            const d = Math.hypot(dx, dy);
-            if (d < minD) {
-              anyOverlap = true;
-              let ux, uy;
-              if (d > 1e-4) {
-                ux = dx / d;
-                uy = dy / d;
-              } else {
-                const fdx = curX - other.x;
-                const fdy = curY - other.y;
-                const fd = Math.hypot(fdx, fdy);
-                ux = fd > 1e-4 ? fdx / fd : 1;
-                uy = fd > 1e-4 ? fdy / fd : 0;
-              }
-
-              if (iter === 0) {
-                const mvX = nx - curX;
-                const mvY = ny - curY;
-                const vn = mvX * ux + mvY * uy;
-                if (vn < 0) {
-                  const vtX = mvX - vn * ux;
-                  const vtY = mvY - vn * uy;
-                  if (Math.hypot(vtX, vtY) <= Math.abs(vn) * 0.25) {
-                    const od = Math.hypot(curX - other.x, curY - other.y);
-                    if (od <= minD + 0.05) {
-                      blockedDead = true;
-                      break;
-                    }
-                  }
-                }
-              }
-
-              nx = other.x + ux * minD;
-              ny = other.y + uy * minD;
-            }
-          }
-          nx = clamp(nx, this.STAGE_MIN_X, this.STAGE_MAX_X);
-          ny = clamp(ny, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-          if (blockedDead || !anyOverlap) break;
-        }
-
-        if (blockedDead) break;
-
-        let valid = true;
-        for (let i = 0; i < this.pieces.length; i++) {
-          const other = this.pieces[i];
-          if (
-            other === piece ||
-            other.broken ||
-            other.value <= 0 ||
-            this.isCompatibleShadowTarget(piece, other, nx, ny)
-          ) {
-            continue;
-          }
-          if (Math.hypot(nx - other.x, ny - other.y) < minD - 0.04) {
-            valid = false;
-            break;
-          }
-        }
-        if (!valid) break;
-
-        curX = nx;
-        curY = ny;
-
-        const postHit = this.findTouchingCompatibleShadow(piece, curX, curY);
-        if (postHit) {
-          piece.x = curX;
-          piece.y = curY;
-          this.triggerImmediateAnnulment(piece, postHit);
-          return { annulled: true };
-        }
-      }
-
-      piece.x = curX;
-      piece.y = curY;
-      return { annulled: false };
-    },
-
-    moveEquationWithCollision(rawEqX, rawEqY) {
-      const eq = this.pureEquation;
-      if (!eq || eq.broken) return;
-      const members = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation === 'pure');
-      const spacing = eq.expanded ? 24 : 18;
-      const halfSpan = members.length > 1 ? ((members.length - 1) * spacing) * 0.5 : 0;
-      const minEqX = Math.max(44, this.STAGE_MIN_X + halfSpan);
-      const maxEqX = Math.min(W - 44, this.STAGE_MAX_X - halfSpan);
-      const targetX = clamp(rawEqX, minEqX, maxEqX);
-      const targetY = clamp(rawEqY, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-
-      const totalDx = targetX - eq.x;
-      const totalDy = targetY - eq.y;
-      const totalDist = Math.hypot(totalDx, totalDy);
-      if (totalDist < 1e-4) return;
-
-      const minD = this.SOLID_MIN_DIST;
-      const others = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation !== 'pure');
-      const canShiftBy = (dx, dy) => {
-        for (let m = 0; m < members.length; m++) {
-          const mx = members[m].x + dx;
-          const my = members[m].y + dy;
-          if (mx < this.STAGE_MIN_X || mx > this.STAGE_MAX_X || my < this.STAGE_MIN_Y || my > this.STAGE_MAX_Y) {
+      if (target.kind === 'pure_piece') {
+        const dst = target.ref;
+        if (sel.type === 'opal' || dst.type === 'opal') {
+          const opal = sel.type === 'opal' ? sel : dst;
+          const quartz = sel.type === 'opal' ? dst : sel;
+          if (quartz.type === 'opal') {
+            this.kbSelectedPieceId = null;
+            GameHUD.playSfx('error');
+            E.CanvasA11y?.announce?.('Duas Opalas de Fogo não podem subtrair entre si.', { speak: true });
             return false;
           }
-          for (let o = 0; o < others.length; o++) {
-            if (Math.hypot(mx - others[o].x, my - others[o].y) < minD - 0.04) {
-              return false;
-            }
+          this.commitActionSnapshot();
+          opal.value -= 1;
+          quartz.value -= 1;
+          opal.lastValChangeAt = this.t;
+          quartz.lastValChangeAt = this.t;
+          if (opal.value <= 0) opal.broken = true;
+          if (quartz.value <= 0) quartz.broken = true;
+          GameHUD.playSfx('opalTick');
+          this.kbSelectedPieceId = null;
+          const hitQ = !quartz.broken ? this.findTouchingCompatibleShadow(quartz, quartz.x, quartz.y) : null;
+          if (hitQ) this.triggerImmediateAnnulment(quartz, hitQ);
+          this.checkEquationSolved();
+          this.triggerDefeatIfImpossible();
+          E.CanvasA11y?.announce?.(`Subtração realizada! Cristal agora tem ${Math.max(0, quartz.value)} unidades.`, { speak: true });
+          return true;
+        }
+        if (sel.type === dst.type) {
+          this.commitActionSnapshot();
+          dst.value += sel.value;
+          dst.lastValChangeAt = this.t;
+          sel.broken = true;
+          GameHUD.playSfx(dst.type === 'rose' ? 'roseMerge' : 'quartzMerge');
+          this.spawnShatter(dst.x, dst.y, dst.type === 'rose' ? 'rose' : 'pure', 8);
+          this.kbSelectedPieceId = null;
+          this.kbFocusId = `piece:${dst.id}`;
+          if (this.pureEquation && !this.pureEquation.broken) {
+            this.layoutEquationPieces(this.pureEquation, 'pure');
           }
-        }
-        return true;
-      };
-
-      const steps = Math.max(1, Math.ceil(totalDist / 1.5));
-      const sdx = totalDx / steps;
-      const sdy = totalDy / steps;
-      for (let s = 0; s < steps; s++) {
-        let appliedDx = 0;
-        let appliedDy = 0;
-        if (canShiftBy(sdx, sdy)) {
-          appliedDx = sdx;
-          appliedDy = sdy;
-        } else if (Math.abs(sdx) > 1e-4 && canShiftBy(sdx, 0)) {
-          appliedDx = sdx;
-        } else if (Math.abs(sdy) > 1e-4 && canShiftBy(0, sdy)) {
-          appliedDy = sdy;
-        } else {
-          break;
-        }
-        eq.x += appliedDx;
-        eq.y += appliedDy;
-        for (let m = 0; m < members.length; m++) {
-          members[m].x += appliedDx;
-          members[m].y += appliedDy;
-        }
-      }
-    },
-
-    resolveFreeCrystalCollisions() {
-      const minD = this.SOLID_MIN_DIST;
-      for (let iter = 0; iter < 6; iter++) {
-        for (let i = 0; i < this.pieces.length; i++) {
-          const p = this.pieces[i];
-          if (p.broken || p.value <= 0 || p.shadow || p.inEquation) continue;
-          p.x = clamp(p.x, this.STAGE_MIN_X, this.STAGE_MAX_X);
-          p.y = clamp(p.y, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-          for (let j = 0; j < this.pieces.length; j++) {
-            if (i === j) continue;
-            const o = this.pieces[j];
-            if (o.broken || o.value <= 0) continue;
-            const dx = p.x - o.x;
-            const dy = p.y - o.y;
-            const d = Math.hypot(dx, dy);
-            if (d < minD) {
-              const ux = d > 1e-4 ? dx / d : 0;
-              const uy = d > 1e-4 ? dy / d : -1;
-              if (!o.shadow && !o.inEquation) {
-                const push = (minD - d) * 0.5;
-                p.x = clamp(p.x + ux * push, this.STAGE_MIN_X, this.STAGE_MAX_X);
-                p.y = clamp(p.y + uy * push, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-                o.x = clamp(o.x - ux * push, this.STAGE_MIN_X, this.STAGE_MAX_X);
-                o.y = clamp(o.y - uy * push, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-              } else {
-                p.x = clamp(o.x + ux * minD, this.STAGE_MIN_X, this.STAGE_MAX_X);
-                p.y = clamp(o.y + uy * minD, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
-              }
-            }
+          const hit = this.findTouchingCompatibleShadow(dst, dst.x, dst.y);
+          if (hit) this.triggerImmediateAnnulment(dst, hit);
+          if (this.phase === 'gameplay') {
+            this.checkEquationSolved();
+            this.triggerDefeatIfImpossible();
           }
+          E.CanvasA11y?.announce?.(`Cristais fundidos! Novo valor: ${dst.value} unidades.`, { speak: true });
+          return true;
         }
+        sel.rejectUntil = this.t + 0.35;
+        dst.rejectUntil = this.t + 0.35;
+        GameHUD.playSfx('error');
+        this.kbSelectedPieceId = null;
+        E.CanvasA11y?.announce?.('Cristais de tipos diferentes não se fundem diretamente. Conecte-os em uma equação.', { speak: true });
+        return false;
       }
-    },
 
-    layoutEquationPieces(eq, tag) {
-      if (!eq || eq.broken) return;
-      const members = this.pieces.filter(p => !p.broken && p.value > 0 && p.inEquation === tag);
-      eq.memberCount = members.length;
-      const spacing = eq.expanded ? 24 : 18;
-      const halfSpan = members.length > 1 ? ((members.length - 1) * spacing) * 0.5 : 0;
-      if (this.phase !== 'equation_magnetic') {
-        eq.x = clamp(eq.x, this.STAGE_MIN_X + halfSpan, this.STAGE_MAX_X - halfSpan);
-        eq.y = clamp(eq.y, this.STAGE_MIN_Y, this.STAGE_MAX_Y);
+      if (target.kind === 'shadow_piece') {
+        const sp = target.ref;
+        if (this.isCompatibleShadowTarget(sel, sp, sp.x, sp.y)) {
+          sel.x = sp.x;
+          sel.y = sp.y;
+          this.kbSelectedPieceId = null;
+          this.triggerImmediateAnnulment(sel, sp);
+          return true;
+        }
+        sel.rejectUntil = this.t + 0.35;
+        sp.rejectUntil = this.t + 0.35;
+        GameHUD.playSfx('error');
+        this.kbSelectedPieceId = null;
+        E.CanvasA11y?.announce?.('Valores ou tipos diferentes. Não foi possível anular o cristal sombrio.', { speak: true });
+        return false;
       }
-      const startX = eq.x - halfSpan;
-      members.forEach((m, idx) => {
-        m.x = R(startX + idx * spacing);
-        m.y = R(eq.y);
-      });
-      if (this.phase === 'gameplay') {
-        this.resolveFreeCrystalCollisions();
-      }
-    },
 
+      this.kbSelectedPieceId = null;
+      return false;
+    },
     // ==========================================================================
     // INICIALIZAÇÃO DAS FASES 1, 2, 3 E 4
     // ==========================================================================
     startCutsceneAndFase1(onFinish = null) {
       this.prepareCanvasForGame();
+      this.syncCampaignLevel(1);
       this.onChapterFinish = onFinish;
       this.t = 0;
       this.currentLevel = 1;
@@ -3761,21 +3515,22 @@
       if (!this.running) {
         this.running = true;
         this.lastNow = performance.now();
-        requestAnimationFrame((now) => this.loop(now));
+        if (this._rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._rafId);
+        }
+        this._rafId = requestAnimationFrame((now) => this.loop(now));
       }
       this.playRegularBgm();
     },
-
     startFase2(onFinish = null) {
       this.startStandardLevel(2, 3, onFinish);
     },
-
     startFase3(onFinish = null) {
       this.startStandardLevel(3, 3, onFinish);
     },
-
     startFase4(onFinish = null) {
       this.prepareCanvasForGame();
+      this.syncCampaignLevel(4);
       if (onFinish) this.onChapterFinish = onFinish;
 
       this.currentLevel = 4;
@@ -3804,13 +3559,16 @@
       if (!this.running) {
         this.running = true;
         this.lastNow = performance.now();
-        requestAnimationFrame((now) => this.loop(now));
+        if (this._rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._rafId);
+        }
+        this._rafId = requestAnimationFrame((now) => this.loop(now));
       }
       this.playRegularBgm();
     },
-
     startFase5(onFinish = null) {
       this.prepareCanvasForGame();
+      this.syncCampaignLevel(5);
       if (onFinish) this.onChapterFinish = onFinish;
 
       this.currentLevel = 5;
@@ -3818,11 +3576,9 @@
       this.totalSteps = 1;
       this.openMusicalVignette();
     },
-
     isRhythmPracticeUnlocked() {
       return Boolean(GameHUD.godMode || this.vignettePracticeDone || (CaveRhythmKaraoke.practiceHits || 0) >= 1);
     },
-
     openMusicalVignette() {
       this.currentLevel = 5;
       this.phase = 'musical_vignette';
@@ -3850,10 +3606,12 @@
       if (!this.running) {
         this.running = true;
         this.lastNow = performance.now();
-        requestAnimationFrame((now) => this.loop(now));
+        if (this._rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._rafId);
+        }
+        this._rafId = requestAnimationFrame((now) => this.loop(now));
       }
     },
-
     handleVignetteClick(x, y) {
       const cx = 24, cy = 18, cw = 272, ch = 152;
       if (this.vignetteCard === 1) {
@@ -3893,7 +3651,6 @@
         CaveRhythmKaraoke.onInput(true, false, this.vignettePracticeTime, true);
       }
     },
-
     getRhythmDemoInputState(pt) {
       const words = CaveRhythmKaraoke.practicePhrase?.words || [
         { t: 0.8 },
@@ -3912,7 +3669,6 @@
         : (isBeat ? 'APERTE AGORA!' : 'Observe o círculo fechar...');
       return { isBeat, isHold, pressed, label };
     },
-
     renderMusicalVignette(ctx, tq) {
       ctx.fillStyle = 'rgba(10, 8, 6, 0.65)';
       ctx.fillRect(0, 20, W, H - 20);
@@ -4151,9 +3907,9 @@
         }
       }
     },
-
     startStandardLevel(levelNum, totalSteps, onFinish = null) {
       this.prepareCanvasForGame();
+      this.syncCampaignLevel(levelNum);
       if (onFinish) this.onChapterFinish = onFinish;
 
       this.currentLevel = levelNum;
@@ -4182,11 +3938,13 @@
       if (!this.running) {
         this.running = true;
         this.lastNow = performance.now();
-        requestAnimationFrame((now) => this.loop(now));
+        if (this._rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._rafId);
+        }
+        this._rafId = requestAnimationFrame((now) => this.loop(now));
       }
       this.playRegularBgm();
     },
-
     openFase4IntroDialogue() {
       this.phase = 'cutscene_fase4_dlg';
       this.phaseTime = 0;
@@ -4225,7 +3983,6 @@
         this.setupLevelStep(4, 1);
       });
     },
-
     // ==========================================================================
     // SEQUÊNCIA MUSICAL DA FASE 4 ("ERA UMA VEZ — A ORDEM")
     // ==========================================================================
@@ -4259,11 +4016,8 @@
         if (global.CrystalMenuAudio) {
           global.CrystalMenuAudio.pause?.();
         }
-        if (global.CrystalMusic) {
-          global.CrystalMusic.stop?.();
-        }
         if (!this.musicAudio) {
-          this.musicAudio = new Audio('assets/audio/era-uma-vez-caverna.mp3?v=13');
+          this.musicAudio = global.CrystalAudio?.acquireCachedAudio?.('assets/audio/era-uma-vez-caverna.mp3') || new Audio('assets/audio/era-uma-vez-caverna.mp3');
           this.musicAudio.preload = 'auto';
         }
         GameHUD.syncAudio();
@@ -4281,22 +4035,19 @@
         }
       } catch (_) {}
     },
-
-    stopMusicAudio() {
-      if (this.regularAudio) {
-        try { this.regularAudio.pause(); } catch (_) {}
-      }
-      if (this.musicAudio) {
-        try { this.musicAudio.pause(); } catch (_) {}
-      }
-      global.CrystalMenuAudio?.pause?.();
-    },
-
     finishMusicalShow() {
       this.stopMusicAudio();
       // Acende a Gema da Caverna no topo da Caixa de Diálogo Global
       DialogueBox.sockets.fairy = true;
-      global.CrystalApp?.syncProgress?.([1, 2, 3, 4, 5], 5);
+      const musicalPoints = Math.max(0, CaveRhythmKaraoke.score || 0);
+      const musicalStars = typeof CaveRhythmKaraoke.computeStars === 'function'
+        ? CaveRhythmKaraoke.computeStars()
+        : 3;
+      this.musicalScore = musicalPoints;
+      this.musicalStars = musicalStars;
+      global.CrystalApp?.syncProgress?.([1, 2, 3, 4, 5], 5, {
+        5: { stars: musicalStars, points: musicalPoints }
+      });
       this.waveOrigin = { x: 160, y: 90 };
       this.waveActive = true;
       this.waveRadius = 400;
@@ -4348,7 +4099,6 @@
         VictoryChoreography?.resetAudioState?.(this);
       });
     },
-
     startForestExitTransition() {
       // Os personagens caminham juntos até a entrada para o mundo da Floresta (reutilizando `walk`)
       IrisTransition.active = false;
@@ -4359,105 +4109,6 @@
       this.protag.state = 'walk';
       this.ordemActor.state = 'walk';
     },
-
-    enterJourneyMapWithIrisIn(worldCompleted = true) {
-      const wasInLoop = Boolean(this._inLoop);
-      if (typeof DialogueBox.close === 'function') DialogueBox.close();
-      if (typeof TutorialModal.close === 'function') TutorialModal.close();
-      this.stopMusicAudio();
-      GameHUD.paused = false;
-      GameHUD.settingsOpen = false;
-      this.draggedPiece = null;
-      this.equationPointer = null;
-      this.clearTrembleStates();
-
-      const finishedCave = Boolean(worldCompleted || DialogueBox.sockets.fairy);
-      const completedIds = finishedCave
-        ? [1, 2, 3, 4, 5]
-        : Array.from({ length: Math.max(0, (this.currentLevel || 1) - 1) }, (_, i) => i + 1);
-      const targetCurrent = finishedCave ? 5 : clamp(this.currentLevel || 1, 1, 5);
-
-      if (global.CrystalApp && typeof global.CrystalApp.goto === 'function') {
-        global.CrystalApp.syncProgress?.(completedIds, targetCurrent);
-        global.CrystalApp.goto('map');
-      } else {
-        if (typeof document !== 'undefined') {
-          document.body.dataset.screen = 'map';
-          const homeSec = document.getElementById('home');
-          const gameSec = document.getElementById('game');
-          const mapSec = document.getElementById('map');
-          if (homeSec) homeSec.hidden = true;
-          if (gameSec) gameSec.hidden = true;
-          if (mapSec) mapSec.hidden = false;
-        }
-        if (global.CrystalJourney && typeof global.CrystalJourney.render === 'function') {
-          let unlockedLvl = 1;
-          while (completedIds.includes(unlockedLvl) && unlockedLvl < 20) unlockedLvl++;
-          global.CrystalJourney.render({
-            current: targetCurrent,
-            unlocked: unlockedLvl,
-            completed: completedIds,
-            records: {},
-            reduced: Boolean(GameHUD.reducedMotion),
-            notify: (msg) => global.CrystalApp?.notify?.(msg),
-            start: (lvlId) => {
-              if (lvlId === 1) this.startCutsceneAndFase1();
-              else if (lvlId === 2) this.startFase2();
-              else if (lvlId === 3) this.startFase3();
-              else if (lvlId === 4) this.startFase4();
-              else if (lvlId === 5) this.startFase5();
-              else {
-                this.deactivateCanvas();
-                if (global.CrystalApp?.startLevel) {
-                  global.CrystalApp.startLevel(lvlId);
-                } else {
-                  global.TruePixelWorlds?.startByCampaignNode?.(lvlId);
-                }
-              }
-            }
-          });
-        }
-      }
-
-      // Adapta o ícone da fada no Mapa para o estilo True Pixel Art novo
-      ActorAnimator.adaptMapFairyIcon();
-
-      // Efeito inverso (Iris In: círculo se abrindo sobre o Mapa!) sem bloquear cliques no DOM
-      if (this.canvas) {
-        this.phase = 'map_iris_in';
-        this.phaseTime = 0;
-        this.canvas.hidden = false;
-        if (this.canvas.style) {
-          this.canvas.style.display = 'block';
-          this.canvas.style.background = 'transparent';
-          this.canvas.style.boxShadow = 'none';
-          this.canvas.style.pointerEvents = 'none';
-        }
-        this.fitCanvas(this.canvas);
-        const mapSec = typeof document !== 'undefined' ? document.getElementById('map') : null;
-        if (mapSec) mapSec.classList.add('iris-entering');
-        IrisTransition.start('in', 160, 90, 0.95, () => {
-          if (mapSec) mapSec.classList.remove('iris-entering');
-          this.deactivateCanvas();
-        });
-        if (wasInLoop) {
-          this._inLoop = true;
-        }
-        if (!this.running || !wasInLoop) {
-          this.running = true;
-          this.lastNow = typeof performance !== 'undefined' ? performance.now() : 0;
-          if (!wasInLoop) {
-            if (this._rafId && typeof cancelAnimationFrame === 'function') {
-              cancelAnimationFrame(this._rafId);
-            }
-            this._rafId = requestAnimationFrame((now) => this.loop(now));
-          }
-        }
-      } else {
-        this.phase = 'map_active';
-      }
-    },
-
     setupLevelStep(level, step) {
       this.currentLevel = level;
       this.currentStep = step;
@@ -4583,7 +4234,6 @@
         }
       }
     },
-
     /** Calcula o próximo passo válido da fase atual sem alterar nenhum cristal real. */
     computeNextGhostStep() {
       const active = (this.pieces || []).filter(p => !p.broken && p.value > 0);
@@ -4606,225 +4256,229 @@
       const freeShadow = active.filter(p => p.shadow && !p.inEquation);
       const freeQuartz = freePure.filter(p => p.type !== 'opal');
       const freeOpals = freePure.filter(p => p.type === 'opal');
+      const allShadows = active.filter(p => p.shadow);
+      const allPures = active.filter(p => !p.shadow);
 
-      // 1. Anulação direta: puro livre + sombrio livre compatível
+      const hasEq = Boolean(this.pureEquation && !this.pureEquation.broken && this.shadowEquation && !this.shadowEquation.broken);
+      const pureEq = hasEq ? active.filter(p => !p.shadow && p.inEquation === 'pure') : [];
+      const shadowEq = hasEq ? active.filter(p => p.shadow && p.inEquation === 'shadow') : [];
+      const unmatchedShadowEq = [];
+      const unmatchedPureEq = pureEq.slice();
+      for (const sm of shadowEq) {
+        const idx = unmatchedPureEq.findIndex(pm => pm.type === sm.type && pm.value === sm.value);
+        if (idx >= 0) unmatchedPureEq.splice(idx, 1);
+        else unmatchedShadowEq.push(sm);
+      }
+
+      const totalPureOpal = allPures.filter(p => p.type === 'opal').reduce((a, b) => a + b.value, 0);
+      const reqShadowOpal = allShadows.filter(s => s.type === 'opal').reduce((a, b) => a + b.value, 0);
+      const opalSurplus = Math.max(0, totalPureOpal - reqShadowOpal);
+
+      const distPointToSeg = (px, py, x1, y1, x2, y2) => {
+        const dx = x2 - x1, dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 1e-4) return Math.hypot(px - x1, py - y1);
+        const t = clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1);
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      };
+      const pathObstacleScore = (src, tx, ty, excludeIds, ignorePureEq = false) => {
+        let blockers = 0;
+        for (const other of active) {
+          if (excludeIds && excludeIds.has(other.id)) continue;
+          if (ignorePureEq && other.inEquation === 'pure') continue;
+          if (distPointToSeg(other.x, other.y, src.x, src.y, tx, ty) < 18) blockers++;
+        }
+        return blockers * 10000 + Math.hypot(tx - src.x, ty - src.y);
+      };
+
+      let fallbackBlockedHint = null;
+      const offerDrag = (src, dst, label, excludeIds = null, ignorePureEq = false) => {
+        const ex = excludeIds || new Set([src.id, dst?.id].filter(Boolean));
+        const score = pathObstacleScore(src, dst.x, dst.y, ex, ignorePureEq);
+        const hint = dragHint(src, dst, label);
+        if (score < 10000) return hint;
+        if (!fallbackBlockedHint) fallbackBlockedHint = hint;
+        return null;
+      };
+
+      const isSafeWithBroken = (toBreak) => {
+        const saved = toBreak.map(x => [x, x.broken]);
+        try {
+          for (const x of toBreak) x.broken = true;
+          return this.isStepStillSolvable();
+        } finally {
+          for (const [x, prev] of saved) x.broken = prev;
+        }
+      };
+
+      const isSafeWithOpalDrain = (target, opal) => {
+        const prevTVal = target.value, prevTBroken = target.broken;
+        const prevOVal = opal.value, prevOBroken = opal.broken;
+        try {
+          target.value = prevTVal - 1;
+          if (target.value <= 0) target.broken = true;
+          opal.value = prevOVal - 1;
+          if (opal.value <= 0) opal.broken = true;
+          return this.isStepStillSolvable();
+        } finally {
+          target.value = prevTVal; target.broken = prevTBroken;
+          opal.value = prevOVal; opal.broken = prevOBroken;
+        }
+      };
+
+      const isSafeWithMerge = (a, b) => {
+        const prevAVal = a.value, prevBBroken = b.broken;
+        try {
+          a.value = prevAVal + b.value;
+          b.broken = true;
+          return this.isStepStillSolvable();
+        } finally {
+          a.value = prevAVal;
+          b.broken = prevBBroken;
+        }
+      };
+
+      // 1. Anulação direta: puro livre + sombrio livre compatível (prefere caminho livre)
+      const directCands = [];
       for (const p of freeQuartz) {
-        const match = freeShadow.find(s => s.type === p.type && s.value === p.value);
-        if (match) return dragHint(p, match, 'Anular cristais!');
+        for (const s of freeShadow) {
+          if (s.type === p.type && s.value === p.value && isSafeWithBroken([p, s])) {
+            directCands.push({ p, s, score: pathObstacleScore(p, s.x, s.y, new Set([p.id, s.id])) });
+          }
+        }
+      }
+      if (directCands.length > 0) {
+        directCands.sort((a, b) => a.score - b.score);
+        const h = offerDrag(directCands[0].p, directCands[0].s, 'Anular cristais!');
+        if (h) return h;
       }
 
       // 2. Soma de dois puros livres da mesma cor que já iguala um sombrio livre
       for (let i = 0; i < freeQuartz.length; i++) {
         for (let j = i + 1; j < freeQuartz.length; j++) {
           const a = freeQuartz[i], b = freeQuartz[j];
-          if (a.type === b.type && freeShadow.some(s => s.type === a.type && s.value === a.value + b.value)) {
-            return dragHint(a, b, 'Fundir cristais!');
+          if (a.type === b.type && freeShadow.some(s => s.type === a.type && s.value === a.value + b.value) && isSafeWithMerge(a, b)) {
+            const h = offerDrag(a, b, 'Fundir cristais!');
+            if (h) return h;
           }
         }
       }
 
-      // 3. Opala livre subtraindo cristal livre
-      if (freeOpals.length > 0 && freeQuartz.length > 0) {
+      // 3. Opala livre subtraindo cristal livre (apenas quando há excedente de Opala)
+      if (opalSurplus > 0 && freeOpals.length > 0 && freeQuartz.length > 0) {
         const opal = freeOpals[0];
-        let target = freeQuartz.find(q => freeShadow.some(s => s.type === q.type && q.value > s.value));
-        if (!target) target = freeQuartz.find(q => q.value >= 2) || freeQuartz[0];
-        if (target) return dragHint(opal, target, 'Subtrair com Opala!');
+        const allNeeded = [...freeShadow, ...unmatchedShadowEq];
+        const neededSumByType = (t) => allNeeded.filter(s => s.type === t).reduce((a, b) => a + b.value, 0);
+        const freeSumByType = (t) => freeQuartz.filter(q => q.type === t).reduce((a, b) => a + b.value, 0);
+        const target = freeQuartz.find(q => (
+          freeShadow.some(s => s.type === q.type && q.value > s.value) && isSafeWithOpalDrain(q, opal)
+        )) || freeQuartz.find(q => (
+          freeSumByType(q.type) > neededSumByType(q.type) && isSafeWithOpalDrain(q, opal)
+        )) || freeQuartz.find(q => q.value >= 2 && isSafeWithOpalDrain(q, opal));
+        if (target) {
+          const h = offerDrag(opal, target, 'Subtrair com Opala!');
+          if (h) return h;
+        }
       }
 
       // 4. Equação Cristalina (Fases 3 e 4)
-      if (this.pureEquation && !this.pureEquation.broken && this.shadowEquation && !this.shadowEquation.broken) {
-        const pureEq = active.filter(p => !p.shadow && p.inEquation === 'pure');
-        const shadowEq = active.filter(p => p.shadow && p.inEquation === 'shadow');
+      if (hasEq) {
         const sumByType = (arr, t) => arr.filter(p => p.type === t).reduce((s, p) => s + p.value, 0);
+        const getEqDropPt = () => {
+          if (pureEq.length === 0) return { x: this.pureEquation.x, y: this.pureEquation.y };
+          const rightX = clamp(this.pureEquation.x + 28, this.STAGE_MIN_X, this.STAGE_MAX_X);
+          const leftX = clamp(this.pureEquation.x - 28, this.STAGE_MIN_X, this.STAGE_MAX_X);
+          const minDist = (tx) => Math.min(...pureEq.map(q => Math.hypot(tx - q.x, this.pureEquation.y - q.y)));
+          return { x: minDist(rightX) >= minDist(leftX) ? rightX : leftX, y: this.pureEquation.y };
+        };
+
+        const exactFreeForEq = freePure.find(p => {
+          if (!unmatchedShadowEq.some(sm => sm.type === p.type && sm.value === p.value)) return false;
+          if (p.type !== 'opal') {
+            const sameInEq = pureEq.find(q => q.type === p.type);
+            if (sameInEq) return isSafeWithMerge(sameInEq, p);
+          }
+          return true;
+        });
+        if (exactFreeForEq) {
+          const h = offerDrag(exactFreeForEq, getEqDropPt(), 'Colocar na equação!', new Set([exactFreeForEq.id]), true);
+          if (h) return h;
+        }
 
         const freeExtra = freePure.find(p => {
-          if (p.type === 'opal') return freeShadow.length === 0 || pureEq.length > 0;
+          if (p.type === 'opal') return opalSurplus === 0 && unmatchedShadowEq.some(s => s.type === 'opal');
           return !freeShadow.some(s => s.type === p.type) && sumByType(pureEq, p.type) < sumByType(shadowEq, p.type);
         });
         if (freeExtra && (freeShadow.length === 0 || !freeQuartz.some(q => freeShadow.some(s => s.type === q.type)))) {
-          return {
-            kind: 'drag',
-            fromX: freeExtra.x,
-            fromY: freeExtra.y,
-            toX: this.pureEquation.x,
-            toY: this.pureEquation.y,
-            pieceId: freeExtra.id,
-            pieceType: visType(freeExtra),
-            pieceValue: freeExtra.value,
-            label: 'Colocar na equação!'
-          };
+          const h = offerDrag(freeExtra, getEqDropPt(), 'Colocar na equação!', new Set([freeExtra.id]), true);
+          if (h) return h;
         }
 
-        if (!this.pureEquation.expanded) {
-          return {
-            kind: 'tap',
-            fromX: this.pureEquation.x,
-            fromY: this.pureEquation.y,
-            toX: this.pureEquation.x,
-            toY: this.pureEquation.y,
-            pieceId: null,
-            pieceType: 'pure',
-            pieceValue: 1,
-            label: 'Toque para expandir!'
-          };
-        }
+        if (unmatchedPureEq.length > 0 || unmatchedShadowEq.length > 0) {
+          if (!this.pureEquation.expanded) {
+            return {
+              kind: 'tap',
+              fromX: this.pureEquation.x,
+              fromY: this.pureEquation.y,
+              toX: this.pureEquation.x,
+              toY: this.pureEquation.y,
+              pieceId: null,
+              pieceType: 'pure',
+              pieceValue: 1,
+              label: 'Toque para expandir!'
+            };
+          }
 
-        const eqOpals = pureEq.filter(p => p.type === 'opal');
-        const eqQuartz = pureEq.filter(p => p.type !== 'opal');
-        if (eqOpals.length > 0 && eqQuartz.length > 0) {
-          const opal = eqOpals[0];
-          const target = eqQuartz.find(q => sumByType(pureEq, q.type) > sumByType(shadowEq, q.type)) || eqQuartz[0];
-          return dragHint(opal, target, 'Subtrair na equação!');
-        }
+          const eqOpals = pureEq.filter(p => p.type === 'opal');
+          const eqQuartz = pureEq.filter(p => p.type !== 'opal');
+          if (opalSurplus > 0 && eqOpals.length > 0 && eqQuartz.length > 0) {
+            const opal = eqOpals[0];
+            const target = eqQuartz.find(q => sumByType(pureEq, q.type) > sumByType(shadowEq, q.type) && isSafeWithOpalDrain(q, opal));
+            if (target) return dragHint(opal, target, 'Subtrair na equação!');
+          }
 
-        for (let i = 0; i < eqQuartz.length; i++) {
-          for (let j = i + 1; j < eqQuartz.length; j++) {
-            if (eqQuartz[i].type === eqQuartz[j].type) {
-              return dragHint(eqQuartz[i], eqQuartz[j], 'Somar na equação!');
+          for (let i = 0; i < eqQuartz.length; i++) {
+            for (let j = i + 1; j < eqQuartz.length; j++) {
+              if (eqQuartz[i].type === eqQuartz[j].type && isSafeWithMerge(eqQuartz[i], eqQuartz[j])) {
+                const neededHere = unmatchedShadowEq.some(s => s.type === eqQuartz[i].type && s.value === eqQuartz[i].value + eqQuartz[j].value);
+                if (neededHere) return dragHint(eqQuartz[i], eqQuartz[j], 'Somar na equação!');
+              }
             }
+          }
+
+          if (unmatchedPureEq.length > 0) {
+            const out = unmatchedPureEq[0];
+            return dragHint(
+              out,
+              {
+                x: clamp(this.pureEquation.x - 42, this.STAGE_MIN_X, this.STAGE_MAX_X),
+                y: clamp(this.pureEquation.y + 34, this.STAGE_MIN_Y, this.STAGE_MAX_Y)
+              },
+              'Retirar da equação!'
+            );
           }
         }
       }
 
-      // 5. Fallback: fundir dois puros livres da mesma cor ou mover puro até sombrio
+      if (fallbackBlockedHint) {
+        return fallbackBlockedHint;
+      }
+
+      // 5. Fallback seguro: fundir dois puros livres da mesma cor
       for (let i = 0; i < freeQuartz.length; i++) {
         for (let j = i + 1; j < freeQuartz.length; j++) {
-          if (freeQuartz[i].type === freeQuartz[j].type) {
+          if (freeQuartz[i].type === freeQuartz[j].type && isSafeWithMerge(freeQuartz[i], freeQuartz[j])) {
             return dragHint(freeQuartz[i], freeQuartz[j], 'Fundir cristais!');
           }
         }
       }
-      if (freePure.length > 0 && freeShadow.length > 0) {
-        return dragHint(freePure[0], freeShadow[0], 'Mover cristal!');
-      }
       return null;
     },
-
     /** Dispara a animação fantasma de dica do próximo passo sem mutar peças reais. */
-    triggerGhostHandHint() {
-      if (this.phase !== 'gameplay' || TutorialModal.isOpen || DialogueBox.isOpen) return false;
-      const step = this.computeNextGhostStep();
-      if (!step) return false;
-      this.ghostHandAnim = {
-        ...step,
-        t: 0,
-        duration: step.kind === 'tap' ? 1.8 : 2.2
-      };
-      GameHUD.playSfx('Select');
-      return true;
-    },
-
     /** Captura um snapshot completo do estado atual da etapa para o histórico da Habilidade 2. */
-    captureStepSnapshot() {
-      return {
-        pieces: (this.pieces || []).map((p) => ({
-          id: p.id,
-          type: p.type,
-          value: p.value,
-          shadow: Boolean(p.shadow),
-          broken: Boolean(p.broken),
-          inEquation: p.inEquation || null,
-          x: p.x,
-          y: p.y
-        })),
-        pureEquation: this.pureEquation ? { ...this.pureEquation } : null,
-        shadowEquation: this.shadowEquation ? { ...this.shadowEquation } : null
-      };
-    },
-
     /** Empilha o snapshot pré-ação no histórico (sem duplicar dentro do mesmo gesto). */
-    commitActionSnapshot(customSnap = null) {
-      if (this._committingAction) return;
-      if (this._gestureSnapshot) {
-        if (!this._gestureCommitted) {
-          this.actionHistory.push(this._gestureSnapshot);
-          this._gestureCommitted = true;
-        }
-        return;
-      }
-      this.actionHistory.push(customSnap || this.captureStepSnapshot());
-    },
-
     /** Restaura exatamente um snapshot salvo da etapa, gerando trilhas visuais de retorno. */
-    restoreStepSnapshot(snap, isAutoDeadEnd = false) {
-      if (!snap) return false;
-      const visType = (p) => (p.type === 'opal' ? 'opal' : (p.shadow ? 'shadow' : (p.type === 'white' ? 'pure' : p.type)));
-      const curById = new Map((this.pieces || []).map((p) => [p.id, p]));
-      const trails = [];
-      for (const sp of snap.pieces) {
-        if (sp.broken || sp.shadow) continue;
-        const cur = curById.get(sp.id);
-        if (cur && (cur.broken || Math.hypot((cur.x || 0) - sp.x, (cur.y || 0) - sp.y) >= 4 || cur.value !== sp.value)) {
-          trails.push({
-            fromX: cur.x ?? sp.x,
-            fromY: cur.y ?? sp.y,
-            toX: sp.x,
-            toY: sp.y,
-            pieceType: visType(sp),
-            pieceValue: sp.value
-          });
-        }
-      }
-
-      this.pieces = (snap.pieces || []).map((p) => ({
-        ...p,
-        dragging: false,
-        trembling: false
-      }));
-      this.pureEquation = snap.pureEquation ? { ...snap.pureEquation, dropHover: false, removeHover: false } : null;
-      this.shadowEquation = snap.shadowEquation ? { ...snap.shadowEquation } : null;
-      this.draggedPiece = null;
-      this.equationPointer = null;
-      this.magneticAnim = null;
-      this.equationShockEffect = null;
-      this.ghostHandAnim = null;
-      this.opalDrainTimer = 0;
-      this._gestureSnapshot = null;
-      this._gestureCommitted = false;
-      this.deadEndAutoRewindPending = false;
-      this.clearTrembleStates();
-
-      this.phase = 'gameplay';
-      this.phaseTime = 0;
-      this.protag.state = 'idle';
-      this.rewindAnim = {
-        t: 0,
-        duration: 0.75,
-        isAutoDeadEnd: Boolean(isAutoDeadEnd),
-        label: isAutoDeadEnd ? 'BECO SEM SAÍDA DESFEITO!' : 'VOLTANDO NO TEMPO!',
-        trails
-      };
-      this.spawnShatter(160, 96, 'pure', 10);
-      return true;
-    },
-
     /** Executa a Habilidade 2 (Voltar no Tempo), manual em gameplay ou automática após Beco sem Saída. */
-    triggerTimeRewind(isAutoDeadEnd = false) {
-      const canRunAuto = Boolean(isAutoDeadEnd) && this.phase === 'defeat_pause';
-      if (this.phase !== 'gameplay' && !canRunAuto) return false;
-      if (TutorialModal.isOpen || DialogueBox.isOpen) return false;
-      if (!this.actionHistory || this.actionHistory.length === 0) return false;
-
-      const prevSnap = this.actionHistory.pop();
-      this.restoreStepSnapshot(prevSnap, canRunAuto);
-      GameHUD.playSfx('timeRewind');
-      return true;
-    },
-
-    spawnShadowSmokePuff(x, y) {
-      if (!Array.isArray(this.shadowSmokePuffs)) this.shadowSmokePuffs = [];
-      if (typeof ActorAnimator.spawnShadowSmokePuff === 'function') {
-        ActorAnimator.spawnShadowSmokePuff(this.shadowSmokePuffs, x, y, this.t);
-      }
-    },
-
-    triggerShadowCrystalBlocked(piece) {
-      if (!piece) return;
-      piece.rejectUntil = this.t + 0.36;
-      this.spawnShadowSmokePuff(piece.x, piece.y);
-      GameHUD.playSfx('shadowBlocked');
-    },
-
     startFase1IntroGuide() {
       if (this.currentLevel !== 1 || this.currentStep !== 1 || this._fase1IntroGuideDismissed) return;
       const pure = this.pieces.find(p => !p.shadow && !p.broken && p.value > 0);
@@ -4832,130 +4486,17 @@
       if (!pure || !shadow) return;
       this.fase1IntroGuideAnim = {
         t: 0,
-        duration: 2.8,
+        duration: 3.0,
         fromX: pure.x,
         fromY: pure.y,
         toX: shadow.x,
         toY: shadow.y
       };
     },
-
     dismissFase1IntroGuide() {
       this.fase1IntroGuideAnim = null;
       this._fase1IntroGuideDismissed = true;
     },
-
-    spawnShatter(cx, cy, setKey, count = 12) {
-      const rnd = mulberry(R(cx * 31 + cy * 17 + this.t * 100));
-      for (let i = 0; i < count; i++) {
-        const a = rnd() * Math.PI * 2;
-        const sp = 55 + rnd() * 65;
-        this.shards.push({
-          t0: this.t,
-          x0: cx,
-          y0: cy,
-          vx: Math.cos(a) * sp,
-          vy: Math.sin(a) * sp - 45,
-          floorY: 140 + Math.floor(rnd() * 3),
-          set: setKey,
-          v: i & 3
-        });
-      }
-    },
-
-    updateOpalProximity(dt) {
-      if (this.phase !== 'gameplay' || TutorialModal.isOpen || DialogueBox.isOpen) return;
-
-      for (const p of this.pieces) p.trembling = false;
-
-      const canManipulate = (p) => {
-        if (p.broken || p.shadow || p.value <= 0) return false;
-        if (p.inEquation === 'pure' && this.pureEquation && !this.pureEquation.expanded) return false;
-        return true;
-      };
-
-      const opals = this.pieces.filter(p => canManipulate(p) && p.type === 'opal');
-      const minTargetValue = (this.currentLevel === 3 && this.currentStep === 3) ? 1 : 2;
-      const targets = this.pieces.filter(p => canManipulate(p) && p.type !== 'opal' && (p.value >= minTargetValue));
-
-      let activeOpal = null;
-      let activeTarget = null;
-      let bestDist = 26;
-
-      for (const op of opals) {
-        for (const tg of targets) {
-          if (!op.dragging && !tg.dragging) continue;
-          const d = Math.hypot(op.x - tg.x, op.y - tg.y);
-          if (d <= bestDist) {
-            bestDist = d;
-            activeOpal = op;
-            activeTarget = tg;
-          }
-        }
-      }
-
-      if (!activeOpal || !activeTarget) {
-        this.opalDrainTimer = 0;
-        return;
-      }
-
-      activeOpal.trembling = true;
-      activeTarget.trembling = true;
-      GameHUD.playSfx('opalPulse');
-      this.opalDrainTimer += dt;
-
-      if (this.opalDrainTimer >= this.opalStepInterval) {
-        this.opalDrainTimer -= this.opalStepInterval;
-        this.commitActionSnapshot();
-        this._gestureSnapshot = null;
-        this._gestureCommitted = false;
-        activeTarget.value -= 1;
-        activeOpal.value -= 1;
-        activeTarget.lastValChangeAt = this.t;
-        activeOpal.lastValChangeAt = this.t;
-        GameHUD.playSfx('opalSubtract');
-
-        this.spawnShatter(
-          (activeOpal.x + activeTarget.x) * 0.5,
-          (activeOpal.y + activeTarget.y) * 0.5,
-          'opal',
-          6
-        );
-
-        if (activeTarget.value <= 0) {
-          activeTarget.broken = true;
-          activeTarget.dragging = false;
-          if (this.draggedPiece === activeTarget) this.draggedPiece = null;
-        }
-        if (activeOpal.value <= 0) {
-          activeOpal.broken = true;
-          activeOpal.dragging = false;
-          if (this.draggedPiece === activeOpal) this.draggedPiece = null;
-        }
-        if (activeTarget.broken || activeOpal.broken) {
-          GameHUD.playSfx('shatter');
-          this.clearTrembleStates();
-        }
-        // Se a subtração da Opala de Fogo igualar o cristal a um sombrio já encostado, dispara anulação imediata
-        if (!activeTarget.broken && activeTarget.value > 0) {
-          const hit = this.findTouchingCompatibleShadow(activeTarget, activeTarget.x, activeTarget.y);
-          if (hit) {
-            this.triggerImmediateAnnulment(activeTarget, hit);
-            return;
-          }
-        }
-        if (!activeOpal.broken && activeOpal.value > 0) {
-          const opalHit = this.findTouchingCompatibleShadow(activeOpal, activeOpal.x, activeOpal.y);
-          if (opalHit) {
-            this.triggerImmediateAnnulment(activeOpal, opalHit);
-            return;
-          }
-        }
-        this.checkEquationSolved();
-        this.triggerDefeatIfImpossible();
-      }
-    },
-
     checkPieceDrop(dropped) {
       if (!dropped || dropped.broken || dropped.value <= 0) return;
 
@@ -5043,7 +4584,6 @@
         }
       }
     },
-
     /**
      * Verifica matematicamente se os cristais puros restantes ainda conseguem formar
      * todos os valores exigidos pelos cristais/equações sombrias restantes na etapa.
@@ -5118,98 +4658,6 @@
 
       return true;
     },
-
-    triggerDefeatIfImpossible() {
-      if (this.phase !== 'gameplay') return;
-      const remainingShadows = this.pieces.some(k => k.shadow && !k.broken && k.value > 0);
-      if (!remainingShadows) return;
-
-      if (!this.isStepStillSolvable()) {
-        if (this.draggedPiece) {
-          this.draggedPiece.dragging = false;
-          this.draggedPiece = null;
-        }
-        this.equationPointer = null;
-        if (this.pureEquation) {
-          this.pureEquation.dropHover = false;
-          this.pureEquation.removeHover = false;
-        }
-        this.clearTrembleStates();
-        GameHUD.playSfx('error');
-        this.deadEndAutoRewindPending = Boolean(
-          this.actionHistory &&
-          this.actionHistory.length > 0 &&
-          typeof GameHUD.canUseAbility === 'function' &&
-          GameHUD.canUseAbility(2)
-        );
-        this.phase = 'defeat_pause';
-        this.phaseTime = 0;
-      }
-    },
-
-    checkIfAllStepTargetsCleared(originX, originY) {
-      const remainingShadows = this.pieces.some(k => k.shadow && !k.broken);
-      const remainingShadowEq = this.shadowEquation && !this.shadowEquation.broken;
-      if (!remainingShadows && !remainingShadowEq) {
-        this.onStepCleared(originX, originY);
-      }
-    },
-
-    checkEquationSolved() {
-      if (this.phase !== 'gameplay' || !this.pureEquation || !this.shadowEquation) return;
-      if (this.pureEquation.broken || this.shadowEquation.broken) return;
-
-      const pureMembers = this.pieces.filter(p => !p.broken && !p.shadow && p.value > 0 && p.inEquation === 'pure');
-      const shadowMembers = this.pieces.filter(p => !p.broken && p.shadow && p.value > 0 && p.inEquation === 'shadow');
-
-      if (pureMembers.length !== shadowMembers.length) return;
-
-      const countsMatch = shadowMembers.every(sm =>
-        pureMembers.some(pm => pm.type === sm.type && pm.value === sm.value)
-      );
-      if (!countsMatch) return;
-
-      this.pureEquation.expanded = false;
-      this.layoutEquationPieces(this.pureEquation, 'pure');
-      this.layoutEquationPieces(this.shadowEquation, 'shadow');
-      GameHUD.playSfx('equationMagnetic');
-
-      this.phase = 'equation_magnetic';
-      this.phaseTime = 0;
-      this.magneticAnim = {
-        pStartX: this.pureEquation.x,
-        pStartY: this.pureEquation.y,
-        sStartX: this.shadowEquation.x,
-        sStartY: this.shadowEquation.y,
-        midX: R((this.pureEquation.x + this.shadowEquation.x) * 0.5),
-        midY: R((this.pureEquation.y + this.shadowEquation.y) * 0.5)
-      };
-    },
-
-    onStepCleared(originX, originY) {
-      this.targetObstacleDecay = this.currentStep / this.totalSteps;
-      this.spawnShatter(this.currentLevel === 4 ? 176 : 264, this.currentLevel === 4 ? 32 : 110, 'rock', 14);
-
-      if (this.currentStep < this.totalSteps) {
-        this.phase = 'next_step_pause';
-        this.phaseTime = 0;
-      } else if (this.currentLevel === 4) {
-        global.CrystalApp?.syncProgress?.([1, 2, 3, 4], 5);
-        this.phase = 'ceiling_crystal_shatter';
-        this.phaseTime = 0;
-        this.ceilingCrystalFlash = true;
-      } else {
-        this.waveOrigin = { x: originX, y: originY };
-        this.waveActive = true;
-        this.waveRadius = 1;
-        this.phase = 'step_resolving';
-        this.phaseTime = 0;
-        this.protag.state = 'celebrate';
-        if (this.ordemActor?.visible) this.ordemActor.state = 'celebrate';
-        GameHUD.playSfx('victoryFanfare');
-      }
-    },
-
     openWakeUpDialogue() {
       this.phase = 'cutscene_wake_dlg';
       this.phaseTime = 0;
@@ -5226,7 +4674,6 @@
         this.protag.state = 'idle';
       });
     },
-
     openMysteryVoiceDialogue() {
       this.phase = 'cutscene_voice_dlg';
       this.phaseTime = 0;
@@ -5283,7 +4730,6 @@
         });
       });
     },
-
     openPostLevelDialogue() {
       this.phase = 'post_dialogue';
       this.phaseTime = 0;
@@ -5345,7 +4791,6 @@
         });
       }
     },
-
     update(dt) {
       if (GameHUD.paused || GameHUD.settingsOpen || GameHUD.guideOpen) {
         if (this.musicAudio && !this.musicAudio.paused) {
@@ -5404,7 +4849,7 @@
             this.fase1IntroGuideAnim.fromY = pure.y;
             this.fase1IntroGuideAnim.toX = shadow.x;
             this.fase1IntroGuideAnim.toY = shadow.y;
-            const dur = this.fase1IntroGuideAnim.duration || 2.8;
+            const dur = this.fase1IntroGuideAnim.duration || 3.0;
             this.fase1IntroGuideAnim.t = (this.fase1IntroGuideAnim.t + dt) % dur;
           }
         }
@@ -5791,117 +5236,7 @@
         }
       }
     },
-
-    composeBackground() {
-      // Na Parte 1 da música, tudo fica escuro cinematicamente mantendo apenas os cristais do ambiente acesos!
-      if (this.phase === 'musical_part1_shadows') {
-        BG_U32.set(BG_CINEMATIC);
-        return;
-      }
-      // Na Parte 2 da música e pós-música, tudo fica claro e animado!
-      if (
-        this.phase === 'musical_part2_bright' ||
-        this.phase === 'post_musical_ordem_dlg' ||
-        this.phase === 'world_celebrate_complete' ||
-        this.phase === 'walk_to_forest_exit'
-      ) {
-        BG_U32.set(BG_LIT);
-        return;
-      }
-      if (!this.waveActive || this.waveRadius <= 0) {
-        BG_U32.set(BG_DARK);
-        return;
-      }
-      if (this.waveRadius >= 360) {
-        BG_U32.set(BG_LIT);
-        return;
-      }
-      const ox = this.waveOrigin.x * 2, oy = this.waveOrigin.y * 2;
-      const rad = Math.floor(this.waveRadius * 48) / 24;
-      const rim1 = c32('#c8fbff'), rim2 = c32('#ffffff');
-      for (let y = 0, i = 0; y < HH; y++) {
-        for (let x = 0; x < HW; x++, i++) {
-          const d = Math.hypot(x - ox, y - oy) + bay(x, y) * 1.2;
-          if (d < rad - 6) BG_U32[i] = BG_LIT[i];
-          else if (d < rad) BG_U32[i] = ((x + y) & 1) ? rim1 : BG_LIT[i];
-          else if (d < rad + 4 && bay(x, y) < 4) BG_U32[i] = rim2;
-          else BG_U32[i] = BG_DARK[i];
-        }
-      }
-    },
-
-    drawShards(ctx) {
-      const G = 260;
-      for (const s of this.shards) {
-        const tau = this.t - s.t0;
-        if (tau < 0 || tau > 1.4) continue;
-        const x = s.x0 + s.vx * tau;
-        const y = Math.min(s.floorY, s.y0 + s.vy * tau + 0.5 * G * tau * tau);
-        const frame = (s.v + Math.floor(tau * 12)) & 3;
-        const sprSet = SHARD_SPR[s.set] || SHARD_SPR.pure;
-        ctx.drawImage(sprSet[frame], R(x), R(y));
-      }
-    },
-
-    drawCompletionOverlay(ctx, isWorldFinale = false) {
-      VictoryChoreography.renderCompletionOverlay(ctx, {
-        worldKey: 'cave',
-        isWorldFinale,
-        title: isWorldFinale ? 'Mundo 1 Restaurado!' : `Fase ${this.currentLevel} Concluída!`,
-        line1: isWorldFinale ? 'A Ordem despertou a Caverna!' : 'O caminho da Caverna se abriu!',
-        line2: isWorldFinale ? 'Rumo ao Mundo da Floresta!' : '',
-        buttonLabel: isWorldFinale ? 'Ir à Floresta >' : 'Continuar >',
-        buttonRect: this.completeBtnRect,
-        phaseTime: this.phaseTime,
-        t: this.t,
-        reducedMotion: Boolean(GameHUD.reducedMotion)
-      });
-    },
-
-    drawGameOverOverlay(ctx) {
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.58)';
-      ctx.fillRect(0, 20, W, H - 20);
-      TextOverlay?.dimLogicalRect?.(ctx, 0, 20, W, H - 20, 'rgba(10, 8, 6, 0.58)');
-
-      const bx = 34, by = 28, bw = 252, bh = 116;
-      drawParchmentBox(ctx, bx, by, bw, bh, { headerH: 17, headerBg: '#59221c' });
-      drawPixelTextCentered(ctx, 'Equilíbrio Perdido!', bx + bw / 2, by + 8, '#ffffff', '#000000', bw - 16, 9);
-
-      drawPixelTextCentered(
-        ctx,
-        'Os cristais perderam o equilíbrio e não podem mais formar o valor exigido nesta etapa.',
-        bx + bw / 2,
-        by + 28,
-        '#ffea31',
-        '#000000',
-        bw - 24,
-        10
-      );
-      drawPixelTextCentered(
-        ctx,
-        'Recomece a fase para tentar novamente!',
-        bx + bw / 2,
-        by + 64,
-        '#92e8ff',
-        '#000000',
-        bw - 24,
-        9
-      );
-
-      // Botão destacado "Reiniciar Fase"
-      const b = this.gameOverBtnRect;
-      const pulse = (Math.floor(this.t * 6) & 1) === 0;
-      ctx.fillStyle = '#14111c';
-      ctx.fillRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2);
-      ctx.fillStyle = pulse ? '#2b8bc2' : '#1b3a69';
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = '#92e8ff';
-      ctx.fillRect(b.x, b.y, b.w, 1);
-      ctx.fillRect(b.x, b.y + b.h - 1, b.w, 1);
-      drawPixelTextCentered(ctx, '↻ Reiniciar Fase', b.x + b.w / 2, b.y + 4, '#ffffff', '#000000', b.w - 8, 9);
-    },
-
-    renderMusicalElements(ctx, tq) {
+    renderWorldMusicalElements(ctx, tq) {
       const mt = this.musicalTime;
 
       if (this.phase === 'musical_part1_shadows') {
@@ -5927,6 +5262,17 @@
         // Vinheta de nuvem pictórica (01:24.5 - 01:55.3) + estouro em "Vamos lá!"
         if (mt >= 84.5 && mt < 115.3) {
           drawCloudThoughtBubble(ctx, mt, tq, ox, oy);
+          const stage = mt < 95.5 ? 0 : (mt < 101.2 ? 1 : (mt < 105.8 ? 2 : 3));
+          if (this._lastCloudThoughtStage !== stage) {
+            this._lastCloudThoughtStage = stage;
+            const thoughtMsgs = [
+              'Pensamento da Ordem: Era uma vez uma criança caminhando pela superfície ensolarada.',
+              'Pensamento da Ordem: Em meio à aventura, ela entrou na escuridão da caverna.',
+              'Pensamento da Ordem: O chão se abriu e ela caiu no calabouço.',
+              'Pensamento da Ordem: Mas ela respirou fundo e não desistiu!'
+            ];
+            E.CrystalNarrator?.announce?.(thoughtMsgs[stage], { speak: true });
+          }
         } else if (this.cloudPopTime > 0 && mt - this.cloudPopTime <= 0.85) {
           drawCloudPopEffect(ctx, mt - this.cloudPopTime);
         }
@@ -5967,7 +5313,6 @@
       // Mecânica interativa de Ritmo & Karaokê (Bolinha saltitante, círculo de tempo, julgamentos e segurar no espaço)
       CaveRhythmKaraoke.render(ctx, mt, false);
     },
-
     render() {
       const ctx = this.ctx;
       const tq = Math.floor(this.t * SIM_HZ) / SIM_HZ;
@@ -5984,9 +5329,33 @@
 
       TextOverlay?.beginFrame?.(this.canvas);
 
-      this.composeBackground();
+      const hc = Boolean(E.CanvasA11y?.isHighContrast?.());
+      const bgMode = this.resolveBgMode();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.putImageData(BG_IMAGE, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      if (bgMode !== 'wave') {
+        ctx.drawImage(getCaveBgCanvas(bgMode, hc), 0, 0);
+      } else {
+        const darkCv = getCaveBgCanvas('dark', hc);
+        const litCv = getCaveBgCanvas('lit', hc);
+        ctx.drawImage(darkCv, 0, 0);
+        if (
+          typeof ctx.save === 'function' &&
+          typeof ctx.beginPath === 'function' &&
+          typeof ctx.arc === 'function' &&
+          typeof ctx.clip === 'function'
+        ) {
+          const ox = this.waveOrigin.x * 2;
+          const oy = this.waveOrigin.y * 2;
+          const rad = Math.floor(this.waveRadius * 48) / 24;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(litCv, 0, 0);
+          ctx.restore();
+        }
+      }
       let shakeX = 0, shakeY = 0;
       if (this.phase === 'equation_magnetic' && this.magneticAnim) {
         const magSt = ActorAnimator.computeEquationMagneticState(this.magneticAnim, this.phaseTime);
@@ -5994,6 +5363,11 @@
         shakeY = magSt.shakeY;
       }
       ctx.setTransform(2, 0, 0, 2, shakeX * 2, shakeY * 2);
+      if (bgMode === 'wave') {
+        const wRad = R(this.waveRadius);
+        drawRing(ctx, R(this.waveOrigin.x), R(this.waveOrigin.y), wRad, '#c8fbff');
+        drawRing(ctx, R(this.waveOrigin.x), R(this.waveOrigin.y), wRad + 1, '#ffffff');
+      }
 
       // Na saída para a Floresta, mantém o panorama aberto à direita
       if (this.phase === 'post_musical_ordem_dlg' || this.phase === 'world_celebrate_complete' || this.phase === 'walk_to_forest_exit') {
@@ -6010,10 +5384,11 @@
         );
         if (!this.ceilingCrystalBroken) {
           ActorAnimator.drawMusicNotesLoop(ctx, 176, 46, tq, {
-            count: 4,
-            dirX: -24,
-            dirY: 18,
-            period: 2.0
+            count: 2,
+            dirX: -20,
+            dirY: 16,
+            period: 2.2,
+            subtle: true
           });
         }
       } else {
@@ -6033,10 +5408,11 @@
           this.phase === 'next_step_pause')
       ) {
         ActorAnimator.drawMusicNotesLoop(ctx, 312, 92, tq, {
-          count: 4,
-          dirX: -28,
-          dirY: -16,
-          period: 2.2
+          count: 2,
+          dirX: -22,
+          dirY: -14,
+          period: 2.4,
+          subtle: true
         });
       }
 
@@ -6124,6 +5500,26 @@
           drawCrystalPiece(ctx, p, tq);
         }
 
+        if (this.phase === 'gameplay' && this.kbFocusActive && !GameHUD.isSpecialOrModalActive(false)) {
+          const sel = this.kbSelectedPieceId
+            ? this.pieces.find(p => p.id === this.kbSelectedPieceId && !p.broken && p.value > 0)
+            : null;
+          const focused = this.getFocusedTarget();
+          if (sel) {
+            drawRing(ctx, R(sel.x), R(sel.y), 14, '#c084fc');
+            if (focused && focused.ref !== sel) {
+              const steps = 6;
+              for (let s = 1; s < steps; s++) {
+                const u = s / steps;
+                P1(ctx, R(sel.x + (focused.x - sel.x) * u), R(sel.y + (focused.y - sel.y) * u), '#ffea31');
+              }
+            }
+          }
+          if (focused) {
+            E.CanvasA11y?.drawFocusRing?.(ctx, focused, tq, { reducedMotion: Boolean(GameHUD.reducedMotion) });
+          }
+        }
+
         if (this.phase === 'equation_magnetic' && this.magneticAnim) {
           ActorAnimator.drawEquationMagneticShock(ctx, this.pureEquation, this.shadowEquation, this.magneticAnim, this.phaseTime, tq);
         }
@@ -6189,27 +5585,299 @@
       IrisTransition.render(ctx);
     },
 
-    loop(now) {
-      this._rafId = null;
-      if (!this.running) return;
-      this._inLoop = true;
-      try {
-        const currentNow = typeof now === 'number' && Number.isFinite(now) ? now : (typeof performance !== 'undefined' ? performance.now() : Date.now());
-        const prevNow = typeof this.lastNow === 'number' && Number.isFinite(this.lastNow) ? this.lastNow : currentNow;
-        const dt = Math.min(0.1, Math.max(0.001, (currentNow - prevNow) / 1000));
-        this.lastNow = currentNow;
-        this.update(dt);
-        this.render();
-      } catch (err) {
-        console.error('[CaveChapter1.loop]', err);
-      } finally {
-        this._inLoop = false;
-        if (this.running) {
-          this._rafId = requestAnimationFrame((n) => this.loop(n));
+    _buildMuteHandler() {
+      return (muted, effMus) => {
+        const vol = effMus !== undefined ? effMus : (muted ? 0 : GameHUD.musicVol / 100);
+        const inMusical = this.phase === 'musical_part1_shadows' || this.phase === 'musical_part2_bright';
+        const inRegularCave = this.isActiveGame() && this.currentLevel >= 1 && this.currentLevel <= 4;
+
+        if (this.musicAudio) {
+          this.musicAudio.muted = !!muted || vol <= 0;
+          this.musicAudio._fadeTargetVol = vol;
+          if (!this.musicAudio._fadingIn) {
+            this.musicAudio.volume = vol;
+          }
+          if (inMusical) {
+            if (muted || vol <= 0 || GameHUD.paused || GameHUD.settingsOpen) {
+              try { this.musicAudio.pause(); } catch (_) {}
+            } else if (this.musicAudio.paused && this.musicalTime < 166.0) {
+              try { this.musicAudio.play().catch(() => {}); } catch (_) {}
+            }
+          }
         }
+
+        if (this.regularAudio) {
+          this.regularAudio.muted = !!muted || vol <= 0;
+          this.regularAudio._fadeTargetVol = vol;
+          if (!this.regularAudio._fadingIn) {
+            this.regularAudio.volume = vol;
+          }
+          if (!inRegularCave || inMusical || muted || vol <= 0 || GameHUD.paused || GameHUD.settingsOpen) {
+            try { this.regularAudio.pause(); } catch (_) {}
+          } else if (this.regularAudio.paused) {
+            try { this.regularAudio.play().catch(() => {}); } catch (_) {}
+          }
+        }
+
+        if (global.CrystalMenuAudio && global.CrystalMenuAudio.track) {
+          const menuTr = global.CrystalMenuAudio.track;
+          menuTr.muted = !!muted || vol <= 0;
+          menuTr._fadeTargetVol = vol;
+          if (!menuTr._fadingIn) {
+            menuTr.volume = vol;
+          }
+          if (this.isActiveGame()) {
+            try { menuTr.pause(); } catch (_) {}
+          }
+        }
+      };
+    },
+
+    getRegularBgmConfig() {
+      return {
+        src: 'assets/audio/musica-menu.mp3',
+        loopStart: 3.2,
+        loopEndOffset: 0.6,
+        fadeMs: 320,
+        fadeInMs: 650,
+        startOffset: 3.2,
+        minResumeTime: 2.5,
+        stopCave: false,
+        matchSrc: false
+      };
+    },
+
+    onDeactivateCanvas() {
+      if (!global.RollingCredits?.active) {
+        global.CrystalMenuAudio?.pause?.();
+      }
+    },
+
+    onStopMusicAudio() {
+      if (!global.RollingCredits?.active) {
+        global.CrystalMenuAudio?.pause?.();
+      }
+    },
+
+    prepareCanvasForGame() {
+      try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      const caveMeta = E.getWorldMeta ? E.getWorldMeta('cave') : { hudLabel: 'Caverna' };
+      this.prepareCanvasBase({
+        deactivateOther: () => global.TruePixelWorlds?.deactivateCanvas?.(),
+        worldLabel: caveMeta.hudLabel,
+        onMuteChange: this._buildMuteHandler()
+      });
+    },
+
+    restartCurrentPhase() {
+      this.prepareCanvasForGame();
+      try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      global.CrystalApp?.clearToast?.();
+      if (typeof DialogueBox.close === 'function') DialogueBox.close();
+      if (typeof TutorialModal.close === 'function') TutorialModal.close();
+      GameHUD.paused = false;
+      GameHUD.settingsOpen = false;
+      GameHUD.guideOpen = false;
+      if (typeof GameHUD.resetAbilityCharges === 'function') GameHUD.resetAbilityCharges();
+      this.draggedPiece = null;
+      this.equationPointer = null;
+      this.activePointerId = null;
+      this.kbFocusId = null;
+      this.kbFocusActive = false;
+      this.kbSelectedPieceId = null;
+      this._lastCloudThoughtStage = -1;
+      E.VictoryChoreography?.resetAnnouncement?.();
+      this.magneticAnim = null;
+      this.equationShockEffect = null;
+      this.ghostHandAnim = null;
+      this.fase1IntroGuideAnim = null;
+      this.shadowSmokePuffs = [];
+      this.actionHistory = [];
+      this._gestureSnapshot = null;
+      this._gestureCommitted = false;
+      this._committingAction = false;
+      this.rewindAnim = null;
+      this.deadEndAutoRewindPending = false;
+      this.clearTrembleStates();
+      this.shards = [];
+      this.cushionAlpha = 0;
+      this.waveActive = false;
+      this.waveRadius = 0;
+      this.obstacleDecay = 0;
+      this.targetObstacleDecay = 0;
+      this.ceilingCrystalFlash = false;
+      this.ceilingCrystalBroken = false;
+      this.ordemActor.visible = false;
+
+      if (
+        this.phase === 'musical_part1_shadows' ||
+        this.phase === 'musical_part2_bright' ||
+        this.phase === 'musical_vignette' ||
+        this.currentLevel === 5
+      ) {
+        this.startFase5();
+        IrisTransition.start('in', 160, 90, 0.45);
+        return;
+      }
+
+      this.stopMusicAudio();
+      const lvl = clamp(this.currentLevel || 1, 1, 4);
+      this.syncCampaignLevel(lvl);
+      this.currentLevel = lvl;
+      this.currentStep = 1;
+      this.totalSteps = lvl === 1 ? 1 : 3;
+      this.protag.x = 42;
+      this.protag.y = 142;
+      this.protag.state = 'idle';
+
+      this.setupLevelStep(lvl, 1);
+      if (typeof TutorialModal.close === 'function') TutorialModal.close();
+      this.phase = 'gameplay';
+      this.phaseTime = 0;
+      this.spawnShatter(160, 90, 'pure', 14);
+      GameHUD.playSfx('start');
+      IrisTransition.start('in', 160, 90, 0.45);
+      this.startLoop();
+      this.playRegularBgm();
+    },
+
+    getOpalMinTargetValue() {
+      return (this.currentLevel === 3 && this.currentStep === 3) ? 1 : 2;
+    },
+
+    resolveShardSet(purePiece) {
+      return purePiece.type === 'rose' ? 'rose' : (purePiece.type === 'opal' ? 'opal' : 'pure');
+    },
+
+    getShardSprites() {
+      return SHARD_SPR;
+    },
+
+    getStepClearEffectConfig() {
+      return {
+        x: this.currentLevel === 4 ? 176 : 264,
+        y: this.currentLevel === 4 ? 32 : 110
+      };
+    },
+
+    onFinalStepCleared(originX, originY) {
+      if (this.currentLevel === 4) {
+        global.CrystalApp?.syncProgress?.([1, 2, 3, 4], 5);
+        this.phase = 'ceiling_crystal_shatter';
+        this.phaseTime = 0;
+        this.ceilingCrystalFlash = true;
+      } else {
+        this.waveOrigin = { x: originX, y: originY };
+        this.waveActive = true;
+        this.waveRadius = 1;
+        this.phase = 'step_resolving';
+        this.phaseTime = 0;
+        this.protag.state = 'celebrate';
+        if (this.ordemActor?.visible) this.ordemActor.state = 'celebrate';
+        GameHUD.playSfx('victoryFanfare');
+      }
+    },
+
+    isWorldBrightPhase() {
+      return (
+        this.phase === 'musical_part2_bright' ||
+        this.phase === 'post_musical_ordem_dlg' ||
+        this.phase === 'world_celebrate_complete' ||
+        this.phase === 'walk_to_forest_exit'
+      );
+    },
+
+    getCachedBgCanvas(mode, hc) {
+      return getCaveBgCanvas(mode, hc);
+    },
+
+    getCompletionOverlayData(isWorldFinale) {
+      const caveMeta = E.getWorldMeta ? E.getWorldMeta('cave') : { hudLabel: 'Caverna' };
+      return {
+        worldKey: 'cave',
+        title: isWorldFinale ? 'Caverna Restaurada!' : `${caveMeta.hudLabel} - Fase ${this.currentLevel} Concluída!`,
+        line1: isWorldFinale ? 'A Ordem despertou a Caverna!' : 'O caminho da Caverna se abriu!',
+        line2: isWorldFinale ? 'Rumo à Floresta!' : '',
+        buttonLabel: isWorldFinale ? 'Ir à Floresta >' : 'Continuar >'
+      };
+    },
+
+    getGameOverButtonStyle() {
+      return {
+        titleColor: '#ffffff',
+        bodyColor: '#ffea31',
+        borderBg: '#14111c',
+        fillActive: '#2b8bc2',
+        fillIdle: '#1b3a69',
+        rimActive: '#92e8ff',
+        rimIdle: '#92e8ff'
+      };
+    },
+
+    onAdvanceCompletionOverlay() {
+      if (this.phase === 'world_celebrate_complete' || this.currentLevel >= 4) {
+        this.startForestExitTransition();
+      } else if (this.currentLevel === 1) {
+        this.startFase2();
+      } else if (this.currentLevel === 2) {
+        this.startFase3();
+      } else if (this.currentLevel === 3) {
+        this.startFase4();
+      } else {
+        this.startForestExitTransition();
+      }
+    },
+
+    onWorldKeyActionBefore(e) {
+      if ((e.key === 'q' || e.key === 'Q') && this.kbSelectedPieceId) {
+        e.preventDefault?.();
+        this.kbSelectedPieceId = null;
+        GameHUD.playSfx('click');
+        E.CanvasA11y?.announce?.('Seleção cancelada.', { speak: true });
+        return { handled: true, result: true };
+      }
+      return null;
+    },
+
+    onPrepareMapReturn(worldCompleted) {
+      this._lastCloudThoughtStage = -1;
+      const finishedCave = Boolean(worldCompleted || DialogueBox.sockets.fairy);
+      const completedIds = finishedCave
+        ? [1, 2, 3, 4, 5]
+        : Array.from({ length: Math.max(0, (this.currentLevel || 1) - 1) }, (_, idx) => idx + 1);
+      const targetCurrent = finishedCave ? 5 : clamp(this.currentLevel || 1, 1, 5);
+
+      if (global.CrystalApp && typeof global.CrystalApp.goto === 'function') {
+        global.CrystalApp.syncProgress?.(completedIds, targetCurrent);
+      } else if (global.CrystalJourney && typeof global.CrystalJourney.render === 'function') {
+        let unlockedLvl = 1;
+        while (completedIds.includes(unlockedLvl) && unlockedLvl < 20) unlockedLvl++;
+        global.CrystalJourney.render({
+          current: targetCurrent,
+          unlocked: unlockedLvl,
+          completed: completedIds,
+          records: {},
+          reduced: Boolean(GameHUD.reducedMotion),
+          notify: (msg) => global.CrystalApp?.notify?.(msg),
+          start: (lvlId) => {
+            if (lvlId === 1) this.startCutsceneAndFase1();
+            else if (lvlId === 2) this.startFase2();
+            else if (lvlId === 3) this.startFase3();
+            else if (lvlId === 4) this.startFase4();
+            else if (lvlId === 5) this.startFase5();
+            else {
+              this.deactivateCanvas();
+              if (global.CrystalApp?.startLevel) {
+                global.CrystalApp.startLevel(lvlId);
+              } else {
+                global.TruePixelWorlds?.startByCampaignNode?.(lvlId);
+              }
+            }
+          }
+        });
       }
     }
-  };
+  });
 
   function hookPlayButton() {
     ActorAnimator.adaptMapFairyIcon();

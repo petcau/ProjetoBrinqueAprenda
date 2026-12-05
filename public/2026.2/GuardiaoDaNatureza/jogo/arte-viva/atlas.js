@@ -1,7 +1,7 @@
 "use strict";
 window.ArteVivaAtlas = {
   flora: {
-    file: "../arte-viva/assets/flora.webp",
+    file: "../../assets/jogo/arte-viva/flora.webp",
     width: 1024,
     height: 1792,
     referenceHeight: 200,

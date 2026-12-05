@@ -99,6 +99,16 @@
       }
       talk();
       controls();
+      const panel = document.querySelector("#jogo .hud-kit");
+      if (panel) {
+        const content = document.createElement("div");
+        content.className = "hud-scroll-content";
+        // Only the objectives scroll; the supplied wooden rim stays in place.
+        for (const node of [...panel.children]) {
+          if (!node.matches(".hud-paper,.hud-window")) content.append(node);
+        }
+        panel.append(content);
+      }
       new MutationObserver((records) => {
         for (const r of records)
           for (const n of r.addedNodes) if (n instanceof Element) controls(n);

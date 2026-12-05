@@ -2,8 +2,9 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const KEY = 'crystal-campaign-v4';
-  const defaults = { music: 0.5, fx: 0.5, voice: false, contrast: false, motion: false, assist: false, frameScale: 1 };
-  let settings = { ...defaults };
+  const defaults = { music: 0.5, fx: 0.5, muted: false, voice: false, contrast: false, colorblind: false, motion: false, assist: false, frameScale: 1 };
+  const SharedSettings = window.CrystalSettings || null;
+  let settings = SharedSettings ? SharedSettings.get() : { ...defaults };
   let completed = [];
   let records = {};
   let current = 1;
@@ -44,7 +45,11 @@
     save = JSON.parse(localStorage.getItem(KEY));
   } catch {}
   if (save) {
-    settings = { ...defaults, ...cleanSettings(save.settings) };
+    if (SharedSettings) {
+      settings = SharedSettings.update(cleanSettings(save.settings), { persist: false, notifyListeners: false });
+    } else {
+      settings = { ...defaults, ...cleanSettings(save.settings) };
+    }
     setupCompleted = Boolean(save.setupCompleted);
     playerName = typeof save.playerName === 'string' ? save.playerName.trim() : '';
     playerGender = save.playerGender === 'female' ? 'female' : 'male';
@@ -66,6 +71,9 @@
   }
 
   function cleanSettings(s) {
+    if (SharedSettings && typeof SharedSettings.sanitize === 'function') {
+      return SharedSettings.sanitize(s);
+    }
     const out = {};
     for (const k of ['music', 'fx']) {
       if (Number.isFinite(s?.[k])) {
@@ -76,7 +84,7 @@
         out[k] = Math.max(0, Math.min(1, v));
       }
     }
-    for (const k of ['voice', 'contrast', 'motion', 'assist']) {
+    for (const k of ['muted', 'voice', 'contrast', 'colorblind', 'motion', 'assist']) {
       if (typeof s?.[k] === 'boolean') out[k] = s[k];
     }
     if (Number.isFinite(s?.frameScale)) {
@@ -105,12 +113,30 @@
   }
 
   function speak(text) {
-    if (!settings.voice || !('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'pt-BR';
-    u.rate = 0.95;
-    speechSynthesis.speak(u);
+    if (window.CrystalNarrator) {
+      return window.CrystalNarrator.speak(text);
+    }
+    if (!settings.voice || !('speechSynthesis' in window)) return false;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'pt-BR';
+      u.rate = 0.95;
+      speechSynthesis.speak(u);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function clearToast() {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    const fb = $('feedback');
+    if (fb) {
+      fb.classList.remove('visible');
+      fb.textContent = '';
+    }
   }
 
   function notify(message) {
@@ -125,6 +151,9 @@
   }
 
   function persist() {
+    if (SharedSettings) {
+      settings = SharedSettings.get();
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify({
         version: 4,
@@ -203,6 +232,10 @@
     if ($('mapProgress')) {
       $('mapProgress').textContent = done20 + ' / 20 fases restauradas';
     }
+    const displayName = playerName || getDefaultCharacterName(playerGender);
+    if ($('menuProfileName')) {
+      $('menuProfileName').textContent = displayName;
+    }
     if ($('homeSave')) {
       const prefix = playerName ? `${playerName}, ` : '';
       $('homeSave').textContent = done20
@@ -223,8 +256,14 @@
   }
 
   function applySettings() {
-    document.body.classList.toggle('high-contrast', settings.contrast);
-    document.body.classList.toggle('reduce-motion', settings.motion);
+    if (SharedSettings) {
+      settings = SharedSettings.get();
+      SharedSettings.applyToRuntime({ notifyListeners: false });
+    } else {
+      document.body.classList.toggle('high-contrast', settings.contrast);
+      document.body.classList.toggle('reduce-motion', settings.motion);
+      document.body.classList.toggle('colorblind-mode', Boolean(settings.colorblind));
+    }
 
     window.TruePixelEngine?.setPlayerProfile?.({
       name: playerName || getDefaultCharacterName(playerGender),
@@ -234,40 +273,50 @@
     const fs = Math.round(Math.max(0.8, Math.min(1.2, Number(settings.frameScale) || 1)) * 100) / 100;
     settings.frameScale = fs;
     window.CrystalFrameScale = fs;
+    window.TruePixelEngine?.TextOverlay?.invalidateLayout?.();
     document.documentElement?.style?.setProperty?.('--game-frame-scale', String(fs));
     window.CaveChapter1?.fitCanvas?.(window.CaveChapter1?.canvas);
     window.TruePixelWorlds?.fitCanvas?.(window.TruePixelWorlds?.canvas);
 
     const hud = window.TruePixelEngine?.GameHUD;
     if (hud) {
-      if (settings.music > 0 || settings.fx > 0) {
+      if ((settings.music > 0 || settings.fx > 0) && !settings.muted && !SharedSettings) {
         hud.muted = false;
       }
       hud.musicVol = Math.round(settings.music * 100);
       hud.sfxVol = Math.round(settings.fx * 100);
-      hud.reducedMotion = settings.motion;
+      hud.muted = Boolean(settings.muted);
+      hud.reducedMotion = Boolean(settings.motion);
+      hud.highContrast = Boolean(settings.contrast);
+      hud.colorblind = Boolean(settings.colorblind);
+      hud.voice = Boolean(settings.voice);
+      hud.assist = Boolean(settings.assist);
       hud.syncAudio?.();
     }
 
-    window.CrystalAudio?.setVolume?.(settings.fx);
-    window.CrystalAudio?.setEnabled?.(settings.fx > 0);
-    window.CrystalMenuAudio?.setVolume?.(settings.music);
-    if (screen === 'home' && settings.music > 0) {
+    const effFx = settings.muted ? 0 : settings.fx;
+    const effMusic = settings.muted ? 0 : settings.music;
+    window.CrystalAudio?.setVolume?.(effFx);
+    window.CrystalAudio?.setEnabled?.(effFx > 0);
+    window.CrystalMenuAudio?.setVolume?.(effMusic);
+    if (screen === 'home' && effMusic > 0) {
       window.CrystalMenuAudio?.play?.();
     }
 
     for (const [id, k] of [
       ['voiceToggle', 'voice'],
       ['contrastToggle', 'contrast'],
+      ['colorblindToggle', 'colorblind'],
       ['motionToggle', 'motion'],
       ['assistToggle', 'assist'],
       ['wizVoiceToggle', 'voice'],
       ['wizContrastToggle', 'contrast'],
+      ['wizColorblindToggle', 'colorblind'],
       ['wizMotionToggle', 'motion'],
       ['wizAssistToggle', 'assist']
     ]) {
       const el = $(id);
-      if (el) el.checked = settings[k];
+      if (el) el.checked = Boolean(settings[k]);
     }
     for (const k of ['music', 'fx']) {
       const pct = Math.round(settings[k] * 100);
@@ -284,14 +333,20 @@
 
     const scalePct = String(Math.round(fs * 100));
     const scaleLabel = formatFrameScaleLabel(fs);
-    for (const sId of ['wizFrameScale', 'frameScaleSlider']) {
-      const sEl = $(sId);
-      if (sEl) sEl.value = scalePct;
+    const sEl = $('frameScaleSlider');
+    if (sEl) sEl.value = scalePct;
+    const oEl = $('frameScaleValue');
+    if (oEl) oEl.textContent = scaleLabel;
+    if ($('menuProfileName')) {
+      $('menuProfileName').textContent = playerName || getDefaultCharacterName(playerGender);
     }
-    for (const oId of ['wizFrameScaleValue', 'frameScaleValue']) {
-      const oEl = $(oId);
-      if (oEl) oEl.textContent = scaleLabel;
-    }
+  }
+
+  if (SharedSettings) {
+    SharedSettings.subscribe((next) => {
+      settings = next;
+      applySettings();
+    });
   }
 
   function renderMap() {
@@ -311,13 +366,21 @@
   }
 
   function goto(name) {
-    if (name !== 'home') window.CrystalMenuAudio?.pause?.();
+    clearToast();
+    window.CrystalNarrator?.stop?.();
+    if (name !== 'home') {
+      if (window.RollingCredits?.active) {
+        try { window.RollingCredits.stop(); } catch (_) {}
+      }
+      window.CrystalMenuAudio?.pause?.();
+    }
     if (name !== 'map') {
       window.CrystalJourney?.close?.();
       const mapEl = $('map');
       if (mapEl) mapEl.classList.remove('iris-entering');
     }
     if (name !== 'game') {
+      window.FinalPhaseMusic?.stop?.();
       window.CaveChapter1?.deactivateCanvas?.();
       window.TruePixelWorlds?.deactivateCanvas?.();
       window.CaveChapter1?.stopMusicAudio?.();
@@ -327,6 +390,7 @@
 
     screen = name;
     document.body.dataset.screen = name;
+    window.TruePixelEngine?.TextOverlay?.invalidateLayout?.();
     for (const id of ['home', 'map', 'game']) {
       const el = $(id);
       if (el) el.hidden = id !== name;
@@ -334,6 +398,7 @@
 
     if (name === 'map') {
       renderMap();
+      window.AssetPreloader?.scheduleIdleWorldAudioPreload?.();
       setTimeout(() => document.querySelector('.journey-node.current')?.focus(), 0);
     } else if (name === 'home') {
       updateProgressLabels();
@@ -365,6 +430,7 @@
       return;
     }
 
+    clearToast();
     window.CrystalAudio?.stopAllMusic?.();
     window.CrystalMenuAudio?.pause?.();
     window.CaveChapter1?.stopMusicAudio?.();
@@ -379,6 +445,7 @@
     persist();
 
     document.body.dataset.screen = 'game';
+    window.TruePixelEngine?.TextOverlay?.invalidateLayout?.();
     for (const s of ['home', 'map', 'game']) {
       const el = $(s);
       if (el) el.hidden = true;
@@ -409,9 +476,14 @@
     if (window.CrystalAssetsReady === false && !opts?.force) return;
     unlockAudio();
     requestMobileFullscreenAndLandscape();
-    settings.music = 0.5;
-    settings.fx = 0.5;
-    applySettings();
+    if (SharedSettings) {
+      settings = SharedSettings.update({ music: 0.5, fx: 0.5, muted: false });
+    } else {
+      settings.music = 0.5;
+      settings.fx = 0.5;
+      settings.muted = false;
+      applySettings();
+    }
     completed = [];
     records = {};
     current = 1;
@@ -444,7 +516,11 @@
     if (window.CrystalAssetsReady === false) return;
     unlockAudio();
     requestMobileFullscreenAndLandscape();
-    CrystalOnboarding.openCharacterCreation('new_game');
+    if (!setupCompleted && !hasSave) {
+      CrystalOnboarding.openWizard('access');
+    } else {
+      CrystalOnboarding.openCharacterCreation('new_game');
+    }
   }
 
   function continueGame() {
@@ -512,12 +588,23 @@
     const gm = isGodModeActive();
     const unl = unlocked();
     const levels = window.CrystalCampaign?.levels || [];
+    const getMeta = (key) => (
+      window.CrystalCampaign?.getWorldMeta?.(key)
+      || window.TruePixelEngine?.getWorldMeta?.(key)
+      || {
+        cave: { title: 'Mundo 1 — Caverna', subtitle: 'O despertar' },
+        forest: { title: 'Mundo 2 — Floresta', subtitle: 'O coração da terra' },
+        river: { title: 'Mundo 3 — Rio', subtitle: 'O canto das nascentes' },
+        caatinga: { title: 'Mundo 4 — Caatinga', subtitle: 'O florescer do sertão' },
+        sanctuary: { title: 'Porta Ancestral', subtitle: 'A sinfonia final' }
+      }[key]
+    );
     const groups = [
-      { title: 'Caverna dos Cristais', world: 0, filter: l => l.world === 0 && l.id <= 5 },
-      { title: 'Floresta Amazônica', world: 1, filter: l => l.world === 1 },
-      { title: 'Rio das Águas Claras', world: 2, filter: l => l.world === 2 },
-      { title: 'Caatinga Dourada', world: 3, filter: l => l.world === 3 },
-      { title: 'Santuário Final', world: 0, filter: l => l.id === 21 }
+      { meta: getMeta('cave'), world: 0, filter: l => l.world === 0 && l.id <= 5 },
+      { meta: getMeta('forest'), world: 1, filter: l => l.world === 1 },
+      { meta: getMeta('river'), world: 2, filter: l => l.world === 2 },
+      { meta: getMeta('caatinga'), world: 3, filter: l => l.world === 3 },
+      { meta: getMeta('sanctuary'), world: 0, filter: l => l.id === 21 }
     ];
     for (const g of groups) {
       const items = levels.filter(g.filter);
@@ -526,7 +613,7 @@
       section.className = 'level-list-world-group';
       const heading = document.createElement('h3');
       heading.className = 'level-list-world-title';
-      heading.textContent = g.title;
+      heading.textContent = g.meta?.subtitle ? `${g.meta.title} · ${g.meta.subtitle}` : (g.meta?.title || '');
       const grid = document.createElement('div');
       grid.className = 'level-list-grid';
       for (const level of items) {
@@ -587,20 +674,39 @@
     $('levelListDialog')?.showModal?.();
   }
 
-  function openSettings() {
+  function selectSettingsTab(tab) {
+    if (!allTabs.includes(tab)) return;
+    for (const t of allTabs) {
+      $(t + 'Tab')?.setAttribute('aria-selected', String(t === tab));
+      if ($(t + 'Tab')) $(t + 'Tab').tabIndex = t === tab ? 0 : -1;
+      if ($(t + 'Panel')) $(t + 'Panel').hidden = t !== tab;
+    }
+  }
+
+  function openSettings(initialTab = null) {
     persist();
     if ($('fileStatus')) $('fileStatus').textContent = '';
     syncFullscreenUI();
     syncGodModeUI();
+    if (initialTab) selectSettingsTab(initialTab);
     $('settingsDialog')?.showModal();
   }
 
-  function syncProgress(ids = [], nextCurrent = null) {
+  function syncProgress(ids = [], nextCurrent = null, recordUpdates = null) {
     for (const raw of ids) {
       const n = Number(raw);
       if (Number.isInteger(n) && n >= 1 && n <= 21) {
         if (!completed.includes(n)) completed.push(n);
-        if (!records[n]) records[n] = { stars: 3, points: 300 };
+        const upd = recordUpdates && recordUpdates[n];
+        if (upd) {
+          const prev = records[n] || { stars: 0, points: 0 };
+          records[n] = {
+            stars: Math.max(prev.stars || 0, Math.min(3, Math.max(1, Number(upd.stars) || 1))),
+            points: Math.max(prev.points || 0, Math.max(0, Number(upd.points) || 0))
+          };
+        } else if (!records[n]) {
+          records[n] = { stars: 3, points: 300 };
+        }
       }
     }
     if (Number.isInteger(nextCurrent) && nextCurrent >= 1 && nextCurrent <= 21) {
@@ -630,13 +736,7 @@
     const tab = allTabs[i];
     const tabBtn = $(tab + 'Tab');
     if (!tabBtn) continue;
-    tabBtn.onclick = () => {
-      for (const t of allTabs) {
-        $(t + 'Tab')?.setAttribute('aria-selected', String(t === tab));
-        if ($(t + 'Tab')) $(t + 'Tab').tabIndex = t === tab ? 0 : -1;
-        if ($(t + 'Panel')) $(t + 'Panel').hidden = t !== tab;
-      }
-    };
+    tabBtn.onclick = () => selectSettingsTab(tab);
     tabBtn.onkeydown = e => {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -700,8 +800,22 @@
   }
 
   document.querySelectorAll('[data-settings]').forEach(b => {
-    b.onclick = openSettings;
+    b.onclick = () => openSettings();
   });
+  if ($('menuAccessPillBtn')) {
+    $('menuAccessPillBtn').onclick = () => {
+      if (window.CrystalAssetsReady === false) return;
+      unlockAudio();
+      openSettings('access');
+    };
+  }
+  if ($('menuProfilePillBtn')) {
+    $('menuProfilePillBtn').onclick = () => {
+      if (window.CrystalAssetsReady === false) return;
+      unlockAudio();
+      CrystalOnboarding.openCharacterCreation('profile');
+    };
+  }
   document.querySelectorAll('[data-home]').forEach(b => {
     b.onclick = () => goto('home');
   });
@@ -709,20 +823,29 @@
   for (const [id, k] of [
     ['voiceToggle', 'voice'],
     ['contrastToggle', 'contrast'],
+    ['colorblindToggle', 'colorblind'],
     ['motionToggle', 'motion'],
     ['assistToggle', 'assist'],
     ['wizVoiceToggle', 'voice'],
     ['wizContrastToggle', 'contrast'],
+    ['wizColorblindToggle', 'colorblind'],
     ['wizMotionToggle', 'motion'],
     ['wizAssistToggle', 'assist']
   ]) {
     const el = $(id);
     if (!el) continue;
     el.onchange = e => {
-      settings[k] = e.target.checked;
-      applySettings();
+      const val = Boolean(e.target.checked);
+      if (SharedSettings) {
+        settings = SharedSettings.update({ [k]: val });
+      } else {
+        settings[k] = val;
+        applySettings();
+      }
       persist();
       if (k === 'voice' && settings.voice) speak('Narrador ativado.');
+      else if (k === 'contrast') window.CanvasA11y?.announce?.(val ? 'Alto contraste ativado.' : 'Alto contraste desativado.');
+      else if (k === 'colorblind') window.CanvasA11y?.announce?.(val ? 'Paleta daltônica ativada.' : 'Paleta daltônica desativada.');
     };
   }
 
@@ -735,20 +858,30 @@
     const el = $(id);
     if (!el) continue;
     el.oninput = e => {
-      settings[k] = Number(e.target.value) / 100;
-      applySettings();
+      const val = Number(e.target.value) / 100;
+      if (SharedSettings) {
+        const patch = { [k]: val };
+        if (val > 0 && settings.muted) patch.muted = false;
+        settings = SharedSettings.update(patch);
+      } else {
+        settings[k] = val;
+        applySettings();
+      }
       persist();
     };
   }
 
-  for (const id of ['wizFrameScale', 'frameScaleSlider']) {
-    const el = $(id);
-    if (!el) continue;
-    el.oninput = e => {
+  if ($('frameScaleSlider')) {
+    $('frameScaleSlider').oninput = e => {
       const pct = Number(e.target.value);
       if (Number.isFinite(pct)) {
-        settings.frameScale = Math.round(Math.max(0.8, Math.min(1.2, pct / 100)) * 100) / 100;
-        applySettings();
+        const fs = Math.round(Math.max(0.8, Math.min(1.2, pct / 100)) * 100) / 100;
+        if (SharedSettings) {
+          settings = SharedSettings.update({ frameScale: fs });
+        } else {
+          settings.frameScale = fs;
+          applySettings();
+        }
         persist();
       }
     };
@@ -785,9 +918,6 @@
   }
   if ($('continueButton')) {
     $('continueButton').onclick = continueGame;
-  }
-  if ($('playButton')) {
-    $('playButton').onclick = continueGame;
   }
 
   function isMobileDevice() {
@@ -859,6 +989,7 @@
   }
 
   const CrystalOnboarding = {
+    waitingForPreloader: false,
     splashActive: true,
     brinqueSplashActive: true,
     splashStep: 'brinque',
@@ -873,6 +1004,15 @@
     onCharacterCreation: null,
     _previewRaf: 0,
     _timers: [],
+    _splashStepPerf: 0,
+
+    canAdvanceSplashEvent(e) {
+      if (e && e.isTrusted && typeof performance !== 'undefined') {
+        const elapsed = performance.now() - (this._splashStepPerf || 0);
+        if (elapsed < 18) return false;
+      }
+      return true;
+    },
 
     clearTimers() {
       while (this._timers.length) {
@@ -933,6 +1073,8 @@
 
     startBrinqueSplash() {
       this.clearTimers();
+      this._splashStepPerf = typeof performance !== 'undefined' ? performance.now() : 0;
+      this.waitingForPreloader = false;
       this.splashActive = true;
       this.brinqueSplashActive = true;
       this.splashStep = 'brinque';
@@ -992,6 +1134,7 @@
 
     startUnebSplash() {
       this.clearTimers();
+      this._splashStepPerf = typeof performance !== 'undefined' ? performance.now() : 0;
       this.splashActive = true;
       this.brinqueSplashActive = false;
       this.splashStep = 'uneb';
@@ -1027,10 +1170,13 @@
 
     finishSplash() {
       this.clearTimers();
+      this.waitingForPreloader = false;
       this.brinqueSplashActive = false;
       this.splashActive = false;
       this.splashStep = 'done';
       this.splashPhase = 'done';
+      this.wizardActive = false;
+      this.characterScreenActive = false;
       const brinqueEl = $('brinqueSplashScreen');
       if (brinqueEl) {
         brinqueEl.hidden = true;
@@ -1041,12 +1187,13 @@
         el.hidden = true;
         el.classList?.remove?.('phase-fade-in', 'phase-hold', 'phase-fade-out');
       }
+      if ($('setupWizardScreen')) $('setupWizardScreen').hidden = true;
+      if ($('characterCreationScreen')) $('characterCreationScreen').hidden = true;
+      screen = 'home';
+      if (document.body?.dataset) document.body.dataset.screen = 'home';
+      if ($('home')) $('home').hidden = false;
+      updateProgressLabels();
       window.CrystalMenuAudio?.autoStart?.();
-      if (!setupCompleted) {
-        this.openWizard('access');
-      } else if (!characterCreated) {
-        this.openCharacterCreation('wizard');
-      }
     },
 
     openWizard(step = 'access') {
@@ -1058,15 +1205,25 @@
       this.goToStep(step);
     },
 
+    cancelWizard() {
+      this.wizardActive = false;
+      this.wizardStep = 'done';
+      const wiz = $('setupWizardScreen');
+      if (wiz) wiz.hidden = true;
+      applySettings();
+      persist();
+      goto('home');
+    },
+
     goToStep(step) {
       this.wizardStep = step;
       const ind = $('wizardStepIndicator');
       const title = $('wizardTitle');
       if (step === 'access') {
-        if (ind) ind.textContent = 'ETAPA 1 DE 2 • CONFIGURAÇÃO INICIAL';
+        if (ind) ind.textContent = 'ETAPA 1 DE 3 • ACESSIBILIDADE';
         if (title) title.textContent = 'Acessibilidade';
       } else {
-        if (ind) ind.textContent = 'ETAPA 2 DE 2 • ÁUDIO E TELA';
+        if (ind) ind.textContent = 'ETAPA 2 DE 3 • ÁUDIO E TELA';
         if (title) title.textContent = 'Configuração de Áudio e Vídeo';
       }
       if ($('wizardStepAccess')) $('wizardStepAccess').hidden = step !== 'access';
@@ -1111,19 +1268,35 @@
 
     openCharacterCreation(source = 'wizard') {
       this.characterScreenActive = true;
-      this.characterSource = source === 'new_game' ? 'new_game' : 'wizard';
+      this.characterSource = (source === 'new_game' || source === 'profile') ? source : 'wizard';
       this.wizardStep = 'character';
       const screenEl = $('characterCreationScreen');
       if (screenEl) screenEl.hidden = false;
+      const charInd = $('characterStepIndicator');
+      if (charInd) {
+        charInd.textContent = this.characterSource === 'wizard'
+          ? 'ETAPA 3 DE 3 • IDENTIFICAÇÃO DO AVENTUREIRO'
+          : 'IDENTIFICAÇÃO DO AVENTUREIRO';
+      }
+      const confirmBtn = $('characterConfirmBtn');
+      if (confirmBtn) {
+        confirmBtn.textContent = this.characterSource === 'profile'
+          ? '✦ Salvar Perfil ✦'
+          : '✦ Começar Aventura! ✦';
+      }
       const initialGender = (this.selectedGender === 'female' || (this.selectedGender !== 'male' && playerGender === 'female'))
         ? 'female'
         : 'male';
+      const keepExistingProfile = this.characterSource === 'profile' && Boolean(playerName);
       const keepExistingCustom = this.characterSource === 'wizard'
         && !this.usingDefaultName
         && playerName
         && !isDefaultCharacterName(playerName);
       const nameInput = $('playerNameInput');
-      if (keepExistingCustom) {
+      if (keepExistingProfile) {
+        this.usingDefaultName = isDefaultCharacterName(playerName);
+        if (nameInput) nameInput.value = playerName;
+      } else if (keepExistingCustom) {
         this.usingDefaultName = false;
         if (nameInput) nameInput.value = playerName;
       } else {
@@ -1166,17 +1339,27 @@
     handleNameInputFocus() {
       const nameInput = $('playerNameInput');
       if (!nameInput) return;
-      if (this.usingDefaultName) {
-        nameInput.value = '';
+      if (!String(nameInput.value ?? '').trim()) {
+        nameInput.value = getDefaultCharacterName(this.selectedGender);
+        this.usingDefaultName = true;
       }
+      nameInput.select?.();
       this.syncNameInputVisual();
     },
 
     handleNameInputBlur() {
       const nameInput = $('playerNameInput');
       if (!nameInput) return;
-      if (this.usingDefaultName && !String(nameInput.value ?? '').trim()) {
-        nameInput.value = getDefaultCharacterName(this.selectedGender);
+      const trimmed = String(nameInput.value ?? '').trim();
+      if (!trimmed) {
+        const defName = getDefaultCharacterName(this.selectedGender);
+        nameInput.value = defName;
+        this.usingDefaultName = true;
+        if ($('playerNameError')) $('playerNameError').hidden = true;
+        window.TruePixelEngine?.setPlayerProfile?.({
+          name: defName,
+          gender: this.selectedGender
+        });
       }
       this.syncNameInputVisual();
     },
@@ -1185,7 +1368,7 @@
       this.stopPreviewLoop();
       this.characterScreenActive = false;
       if ($('characterCreationScreen')) $('characterCreationScreen').hidden = true;
-      if (this.characterSource === 'new_game') {
+      if (this.characterSource === 'new_game' || this.characterSource === 'profile') {
         this.wizardStep = 'done';
         applySettings();
         goto('home');
@@ -1213,6 +1396,11 @@
       this.stopPreviewLoop();
       this.characterScreenActive = false;
       if ($('characterCreationScreen')) $('characterCreationScreen').hidden = true;
+      if (this.characterSource === 'profile') {
+        this.wizardStep = 'done';
+        notify(`Perfil salvo: ${playerName}!`);
+        return true;
+      }
       this.startLoadingIntoGame();
       return true;
     },
@@ -1236,14 +1424,14 @@
         window.AssetPreloader.active = true;
         window.AssetPreloader.fadingOut = false;
         window.AssetPreloader.ready = false;
-        window.AssetPreloader.loadedCount = window.AssetPreloader.totalCount || 17;
+        window.AssetPreloader.loadedCount = window.AssetPreloader.totalCount || 11;
         window.AssetPreloader.smoothRatio = 1;
         window.AssetPreloader.currentLabel = `Preparando a aventura de ${playerName}...`;
         window.AssetPreloader.startLoop?.();
       }
       this._timers.push(setTimeout(() => {
         if (this.loadingTransitionActive) this.completeLoadingTransition();
-      }, 600));
+      }, 120));
     },
 
     completeLoadingTransition() {
@@ -1265,6 +1453,7 @@
     skipAll() {
       this.clearTimers();
       this.stopPreviewLoop();
+      this.waitingForPreloader = false;
       this.brinqueSplashActive = false;
       this.splashActive = false;
       this.splashStep = 'done';
@@ -1280,11 +1469,30 @@
   };
   window.CrystalOnboarding = CrystalOnboarding;
 
-  if ($('brinqueSplashScreen')) $('brinqueSplashScreen').onclick = () => CrystalOnboarding.finishBrinqueSplash(true);
-  if ($('unebSplashScreen')) $('unebSplashScreen').onclick = () => CrystalOnboarding.finishSplash();
+  if ($('brinqueSplashScreen')) {
+    $('brinqueSplashScreen').onclick = (e) => {
+      if (!CrystalOnboarding.canAdvanceSplashEvent(e)) return;
+      CrystalOnboarding.finishBrinqueSplash(true);
+    };
+  }
+  if ($('unebSplashScreen')) {
+    $('unebSplashScreen').onclick = (e) => {
+      if (!CrystalOnboarding.canAdvanceSplashEvent(e)) return;
+      CrystalOnboarding.finishSplash();
+    };
+  }
   document.addEventListener('keydown', (e) => {
-    if (!CrystalOnboarding.splashActive) return;
-    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Escape') return;
+    if (!CrystalOnboarding.splashActive) {
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        e.preventDefault?.();
+        window.TruePixelEngine?.GameHUD?.toggleFullscreen?.().then?.(() => syncFullscreenUI());
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab', 'F5', 'F11', 'F12'].includes(e.key)) return;
+    if (!CrystalOnboarding.canAdvanceSplashEvent(e)) return;
     e.preventDefault?.();
     if (CrystalOnboarding.brinqueSplashActive) {
       CrystalOnboarding.finishBrinqueSplash(true);
@@ -1292,6 +1500,7 @@
       CrystalOnboarding.finishSplash();
     }
   });
+  if ($('wizardCancelBtn')) $('wizardCancelBtn').onclick = () => CrystalOnboarding.cancelWizard();
   if ($('wizardNextToAudioBtn')) $('wizardNextToAudioBtn').onclick = () => CrystalOnboarding.advanceWizard();
   if ($('wizardBackToAccessBtn')) $('wizardBackToAccessBtn').onclick = () => CrystalOnboarding.backWizard();
   if ($('wizardFinishBtn')) $('wizardFinishBtn').onclick = () => CrystalOnboarding.completeWizard();
@@ -1303,15 +1512,17 @@
     $('playerNameInput').onfocus = () => CrystalOnboarding.handleNameInputFocus();
     $('playerNameInput').onblur = () => CrystalOnboarding.handleNameInputBlur();
     $('playerNameInput').oninput = () => {
-      CrystalOnboarding.usingDefaultName = false;
+      const val = String($('playerNameInput').value ?? '').trim();
+      CrystalOnboarding.usingDefaultName = val.toLowerCase() === getDefaultCharacterName(CrystalOnboarding.selectedGender).toLowerCase();
       CrystalOnboarding.syncNameInputVisual();
       if ($('playerNameError')) $('playerNameError').hidden = true;
     };
     $('playerNameInput').onkeydown = (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (CrystalOnboarding.usingDefaultName && !String($('playerNameInput').value ?? '')) {
+        if (!String($('playerNameInput').value ?? '').trim()) {
           $('playerNameInput').value = getDefaultCharacterName(CrystalOnboarding.selectedGender);
+          CrystalOnboarding.usingDefaultName = true;
         }
         CrystalOnboarding.confirmCharacter();
       }
@@ -1342,7 +1553,22 @@
   renderMap();
   updateProgressLabels();
   window.CrystalMenuAudio?.setVolume?.(settings.music);
-  CrystalOnboarding.startSplash();
+  if (window.AssetPreloader?.active && window.CrystalAssetsReady === false && typeof window.AssetPreloader.onAfterDismiss === 'function') {
+    CrystalOnboarding.waitingForPreloader = true;
+    CrystalOnboarding.splashActive = false;
+    CrystalOnboarding.brinqueSplashActive = false;
+    CrystalOnboarding.splashStep = 'waiting_preloader';
+    if ($('brinqueSplashScreen')) $('brinqueSplashScreen').hidden = true;
+    if ($('unebSplashScreen')) $('unebSplashScreen').hidden = true;
+    window.AssetPreloader.onAfterDismiss(() => {
+      if (CrystalOnboarding.waitingForPreloader) {
+        CrystalOnboarding.waitingForPreloader = false;
+        CrystalOnboarding.startSplash();
+      }
+    });
+  } else {
+    CrystalOnboarding.startSplash();
+  }
 
   window.CrystalApp = {
     goto,
@@ -1354,6 +1580,7 @@
     recordTutorialViewed,
     markGuideIntroShown,
     notify,
+    clearToast,
     openSettings,
     openLevelList,
     openCharacterCreation: (source = 'new_game') => CrystalOnboarding.openCharacterCreation(source),

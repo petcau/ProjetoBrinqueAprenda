@@ -21,3 +21,56 @@
     overscroll-behavior: none !important;
   }
 }
+
+/* Alvos táteis mínimos de 44x44px CSS no mobile/touch sem alterar o layout desktop */
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .square-button,
+  .pixel-button,
+  .home-pill-btn,
+  .home-screen .menu-choice,
+  .journey-node,
+  .journey-dialog button,
+  .level-menu-trigger,
+  .level-list-item,
+  .level-godmode-btn,
+  .settings-tabs button,
+  .setting-row,
+  .crystal-close-x,
+  #skipRollingCreditsBtn,
+  #enterLandscapeFullscreenBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .square-button {
+    width: 44px;
+    height: 44px;
+  }
+  .journey-node {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .home-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+  }
+}
+
+body.is-touch-device .square-button,
+body.is-touch-device .pixel-button,
+body.is-touch-device .home-pill-btn,
+body.is-touch-device .home-screen .menu-choice,
+body.is-touch-device .journey-node,
+body.is-touch-device .journey-dialog button,
+body.is-touch-device .level-menu-trigger,
+body.is-touch-device .level-list-item,
+body.is-touch-device .level-godmode-btn,
+body.is-touch-device .settings-tabs button,
+body.is-touch-device .setting-row,
+body.is-touch-device .crystal-close-x,
+body.is-touch-device #skipRollingCreditsBtn,
+body.is-touch-device #enterLandscapeFullscreenBtn {
+  min-width: 44px;
+  min-height: 44px;
+}

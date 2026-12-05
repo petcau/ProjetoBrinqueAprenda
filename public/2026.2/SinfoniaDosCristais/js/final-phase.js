@@ -169,69 +169,133 @@
   // ==========================================================================
   const FinalPhaseMusic = {
     ctx: null,
+    bus: null,
+    _busCtx: null,
     timer: null,
     mode: 'none',
     step: 0,
+    activeNodes: new Set(),
 
     ensureContext() {
-      const AC = global.AudioContext || global.webkitAudioContext;
-      if (!AC) return null;
-      if (!this.ctx) this.ctx = new AC();
-      if (this.ctx.state === 'suspended') {
+      let ac = global.CrystalAudio?.getContext?.() || null;
+      if (!ac) {
+        const AC = global.AudioContext || global.webkitAudioContext;
+        if (!AC) return null;
+        if (!this.ctx) this.ctx = new AC();
+        ac = this.ctx;
+      } else {
+        this.ctx = ac;
+      }
+      if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
         this.ctx.resume().catch(() => {});
       }
+      if ((!this.bus || this._busCtx !== this.ctx) && typeof this.ctx.createGain === 'function') {
+        const g = this.ctx.createGain();
+        const masterBus = global.CrystalAudio?.getMasterBus?.();
+        if (masterBus) {
+          g.connect(masterBus);
+        } else if (this.ctx.destination) {
+          g.connect(this.ctx.destination);
+        }
+        this.bus = g;
+        this._busCtx = this.ctx;
+      }
+      this.syncVolume();
       return this.ctx;
     },
 
     getEffectiveVolume() {
+      let baseVol = 0.6;
       const E = global.TruePixelEngine;
       if (E && E.GameHUD) {
         if (E.GameHUD.muted) return 0;
-        return clamp((E.GameHUD.musicVol || 70) / 100, 0, 1);
+        const raw = E.GameHUD.musicVol ?? 70;
+        const num = Number(raw);
+        if (!Number.isFinite(num)) {
+          baseVol = 0.7;
+        } else if (num <= 0) {
+          return 0;
+        } else {
+          baseVol = clamp(num > 1 ? num / 100 : num, 0, 1);
+        }
+      } else if (global.CrystalAudio && typeof global.CrystalAudio.getMusicVolume === 'function') {
+        baseVol = clamp(global.CrystalAudio.getMusicVolume(), 0, 1);
       }
-      return 0.6;
+      const duck = global.CrystalAudio?.getBgmDuckFactor?.() ?? 1;
+      return clamp(baseVol * duck, 0, 1);
+    },
+
+    syncVolume() {
+      const vol = this.getEffectiveVolume();
+      if (this.bus && this.bus.gain) {
+        this.bus.gain.value = vol;
+        if (typeof this.bus.gain.setValueAtTime === 'function') {
+          this.bus.gain.setValueAtTime(vol, this.ctx?.currentTime || 0);
+        }
+      }
+      return vol;
     },
 
     playTone(freq, dur, type = 'sine', gainMul = 0.12, delay = 0) {
-      const vol = this.getEffectiveVolume();
-      if (vol <= 0.001) return;
+      const vol = this.syncVolume();
+      if (vol <= 0.0001) return;
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx || !this.bus) return;
+      this.syncVolume();
 
-      const t0 = ctx.currentTime + delay;
+      const t0 = (ctx.currentTime || 0) + delay;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, t0);
 
-      const peak = Math.max(0.0005, vol * gainMul);
+      const peak = Math.max(0.0005, gainMul);
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.linearRampToValueAtTime(peak, t0 + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.bus);
+
+      const entry = { osc, gain, cleaned: false };
+      this.activeNodes.add(entry);
+      const cleanup = () => {
+        if (entry.cleaned) return;
+        entry.cleaned = true;
+        this.activeNodes.delete(entry);
+        try { osc.disconnect(); } catch (_) {}
+        try { gain.disconnect(); } catch (_) {}
+      };
+      osc.onended = cleanup;
+
       osc.start(t0);
       osc.stop(t0 + dur + 0.04);
     },
 
     setMode(newMode) {
-      if (this.mode === newMode && this.timer) return;
+      if (this.mode === newMode && this.timer) {
+        this.syncVolume();
+        return;
+      }
       this.stop();
-      this.mode = newMode;
-      this.step = 0;
-      if (newMode === 'none') return;
+      if (!newMode || newMode === 'none') return;
 
       try { global.CrystalMenuAudio?.pause?.(); } catch (_) {}
-      try { global.CrystalAudio?.stopAllMusic?.(); } catch (_) {}
-      try { global.TruePixelWorlds?.stopMusicAudio?.(); } catch (_) {}
+      try { global.CrystalAudio?.stopAllMusic?.(FinalPhaseMusic); } catch (_) {}
+      try { global.TruePixelWorlds?.stopMusicAudio?.({ keepFinalPhase: true }); } catch (_) {}
       try { global.CaveChapter1?.stopMusicAudio?.(); } catch (_) {}
+
+      this.mode = newMode;
+      this.step = 0;
+      this.ensureContext();
+      this.syncVolume();
 
       const intervalMs = newMode === 'last_dance' ? 210 : (newMode === 'mystery' ? 420 : 280);
       const tick = () => {
         if (this.mode !== newMode) return;
         const E = global.TruePixelEngine;
-        if (E?.GameHUD && (E.GameHUD.paused || E.GameHUD.settingsOpen)) return;
+        if (E?.GameHUD && (E.GameHUD.paused || E.GameHUD.settingsOpen || E.GameHUD.guideOpen || E.GameHUD.guideIntroActive)) return;
+        this.syncVolume();
         const s = this.step++;
 
         if (newMode === 'mystery') {
@@ -283,6 +347,9 @@
 
       tick();
       this.timer = setInterval(tick, intervalMs);
+      if (this.timer && typeof this.timer.unref === 'function') {
+        this.timer.unref();
+      }
     },
 
     stop() {
@@ -291,6 +358,20 @@
         this.timer = null;
       }
       this.mode = 'none';
+      for (const entry of Array.from(this.activeNodes)) {
+        entry.cleaned = true;
+        try { entry.osc.onended = null; } catch (_) {}
+        try { entry.osc.stop(); } catch (_) {}
+        try { entry.osc.disconnect(); } catch (_) {}
+        try { entry.gain.disconnect(); } catch (_) {}
+      }
+      this.activeNodes.clear();
+      if (this.bus && this.bus.gain) {
+        this.bus.gain.value = 0;
+        if (typeof this.bus.gain.setValueAtTime === 'function') {
+          this.bus.gain.setValueAtTime(0, this.ctx?.currentTime || 0);
+        }
+      }
     }
   };
 
@@ -359,7 +440,7 @@
                 <li>
                   <span class="rc-member-gem gem-opal">❖</span>
                   <strong>Italo Marcus de Sant'Ana Freitas</strong>
-                  <span class="rc-role-tag">Desinger</span>
+                  <span class="rc-role-tag">Designer</span>
                 </li>
               </ul>
             </section>
@@ -428,19 +509,29 @@
 
       // Toca a mesma música do menu inicial durante os créditos
       try {
+        if (global.TruePixelWorlds) global.TruePixelWorlds.running = false;
         global.TruePixelWorlds?.stopMusicAudio?.();
         global.CaveChapter1?.stopMusicAudio?.();
         global.CrystalAudio?.stopAllMusic?.();
-        if (global.CrystalMenuAudio) {
-          if (global.CrystalMenuAudio.track) {
-            global.CrystalMenuAudio.track.currentTime = 0;
-          }
-          global.CrystalMenuAudio.play?.(true);
-        }
       } catch (_) {}
 
       this.active = true;
       this.overlay.hidden = false;
+      if (typeof document !== 'undefined' && document.body?.dataset) {
+        document.body.dataset.creditsActive = 'true';
+      }
+
+      try {
+        if (global.CrystalMenuAudio?.playForCredits) {
+          global.CrystalMenuAudio.playForCredits();
+        } else {
+          if (global.CrystalMenuAudio?.track) {
+            global.CrystalMenuAudio.track.currentTime = 0;
+          }
+          global.CrystalMenuAudio?.play?.();
+        }
+      } catch (_) {}
+
       this.scrollY = window.innerHeight * 0.92;
       this.lastTs = performance.now();
       if (this.trackEl) {
@@ -465,11 +556,22 @@
       this.rafId = requestAnimationFrame(step);
     },
 
-    finishAndReturnHome() {
+    stop() {
       this.active = false;
       cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
       if (this.overlay) this.overlay.hidden = true;
+      if (typeof document !== 'undefined' && document.body?.dataset) {
+        delete document.body.dataset.creditsActive;
+      }
       FinalPhaseMusic.stop();
+      if (typeof document !== 'undefined' && document.body?.dataset?.screen && document.body.dataset.screen !== 'home') {
+        try { global.CrystalMenuAudio?.stop?.(); } catch (_) {}
+      }
+    },
+
+    finishAndReturnHome() {
+      this.stop();
 
       try {
         global.TruePixelWorlds?.deactivateCanvas?.();
@@ -499,10 +601,10 @@
   // 4. PORTA ANCESTRAL (ALINHADA À GEOMETRIA CANÔNICA), LAST DANCE E PAREDE FINAL
   // ==========================================================================
   const DOOR_SOCKETS = global.TruePixelWorlds?.SANCTUARY_DOOR_SOCKETS || {
-    forest:   { x: 256, y: 33, col: '#69f0ae', label: 'Esmeralda' },
-    river:    { x: 268, y: 32, col: '#40c4ff', label: 'Turmalina Paraíba' },
-    caatinga: { x: 280, y: 32, col: '#ff9100', label: 'Opala de Fogo' },
-    fairy:    { x: 292, y: 33, col: '#e040fb', label: 'Gema da Ordem' }
+    forest:   { x: 256, y: 33, col: '#69f0ae', label: 'Esmeralda Primordial' },
+    river:    { x: 268, y: 32, col: '#40c4ff', label: 'Turmalina Paraíba Primordial' },
+    caatinga: { x: 280, y: 32, col: '#ff9100', label: 'Opala de Fogo Primordial' },
+    fairy:    { x: 292, y: 33, col: '#e040fb', label: 'Gema da Fada' }
   };
 
   function drawLastDanceWorldScenery(ctx, worldIdx, scrollX, t) {
@@ -732,29 +834,53 @@
       };
     }
 
-    const origStartWorldLevel = WLD.startWorldLevel.bind(WLD);
-    WLD.startWorldLevel = function (worldKey, levelNum = 1, nodeId = null) {
-      if (worldKey === 'sanctuary' || nodeId === 21) {
-        return this.startSanctuaryFinalPhase();
+    const FALLBACK_SANCTUARY_STAGES = [
+      {
+        step: 1,
+        guardian: 'araci',
+        socketKey: 'forest',
+        music: 'floresta_variant',
+        speaker: 'Araci (Floresta)',
+        portrait: 'portrait_araci',
+        text: 'Cheguei trazendo o vento da mata! Mostra aquela agilidade toda e acorda a Esmeralda na Porta Ancestral!'
+      },
+      {
+        step: 2,
+        guardian: 'irece',
+        socketKey: 'river',
+        music: 'rio_variant',
+        speaker: 'Irecê (Rio)',
+        portrait: 'portrait_irece',
+        text: 'Agora é a vez das águas cantarem! Escuta com carinho — inventei uma melodia novinha pra você!'
+      },
+      {
+        step: 3,
+        guardian: 'jurema',
+        socketKey: 'caatinga',
+        music: 'caatinga_variant',
+        speaker: 'Jurema (Caatinga)',
+        portrait: 'portrait_jurema',
+        text: 'Prepara o olho, viu? As areias do sertão trocaram o truque — quero ver achar minha Opala agora!'
+      },
+      {
+        step: 4,
+        guardian: 'ordem',
+        socketKey: 'fairy',
+        music: 'ordem_variant',
+        speaker: 'Rainha da Ordem',
+        portrait: 'portrait_ordem',
+        text: 'Chegou a minha vez, pequeno gafanhoto! Vamos fechar com chave de ouro no ritmo da Sinfonia!'
       }
-      FinalPhaseMusic.stop();
-      return origStartWorldLevel(worldKey, levelNum, nodeId);
-    };
+    ];
 
-    const origRestart = WLD.restartCurrentPhase.bind(WLD);
-    WLD.restartCurrentPhase = function () {
-      if (this.worldKey === 'sanctuary') {
-        E.DialogueBox.close();
-        E.TutorialModal.close();
-        E.GameHUD.paused = false;
-        E.GameHUD.settingsOpen = false;
-        this.startSanctuaryPuzzleStep(this.finalPuzzleIndex || 1, true);
-        return;
-      }
-      return origRestart();
-    };
+    function getSanctuaryStageCfg(stepIdx) {
+      const stages = global.CrystalCampaign?.getLevel?.(21)?.sanctuaryStages;
+      const list = Array.isArray(stages) && stages.length === 4 ? stages : FALLBACK_SANCTUARY_STAGES;
+      return list[clamp(stepIdx, 1, 4) - 1] || FALLBACK_SANCTUARY_STAGES[0];
+    }
 
     WLD.startSanctuaryFinalPhase = function () {
+      this.clearSceneTimers?.();
       this.worldKey = 'sanctuary';
       this.currentLevel = 1;
       this.currentStep = 1;
@@ -781,6 +907,7 @@
       this.obstacleDecay = 0;
       this.targetObstacleDecay = 0;
       this.gateOpenRatio = 0;
+      this.camPanY = 0;
       this.waveActive = false;
       this.waveRadius = 0;
       this.pieces = [];
@@ -788,6 +915,7 @@
       this.floatingBanners = [];
       this.shellGame = null;
       this.riverMelody = null;
+      global.CrystalAudio?.setBgmDucking?.(false);
       this.forestNinja = null;
       this.finalMusicalOrder = null;
       this.gemFlight = null;
@@ -798,14 +926,21 @@
       this.protag.y = 142;
       this.protag.state = 'idle';
 
+      this.syncCampaignLevel?.(21);
+
       // Música no início é MISTERIOSA
       FinalPhaseMusic.setMode('mystery');
       E.IrisTransition.start('in', 44, 126, 0.65);
 
-      if (!this.running) {
+      if (typeof this.startLoop === 'function') {
+        this.startLoop();
+      } else if (!this.running) {
         this.running = true;
         this.lastNow = typeof performance !== 'undefined' ? performance.now() : 0;
-        requestAnimationFrame((now) => this.loop(now));
+        if (this._rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._rafId);
+        }
+        this._rafId = requestAnimationFrame((now) => this.loop(now));
       }
 
       this.phase = 'final_intro_mystery';
@@ -814,7 +949,7 @@
         {
           speaker: 'Protagonista',
           portrait: 'portrait_protagonist',
-          text: 'Uau... o Portão das Gemas! Dá até um friozinho na barriga ver os quatro espaços esperando a gente...'
+          text: 'Uau... a Porta Ancestral! Dá até um friozinho na barriga ver os quatro espaços esperando a gente...'
         }
       ], () => {
         this.startSanctuaryPuzzleStep(1, false);
@@ -823,11 +958,13 @@
 
     // Inicia cada um dos 4 puzzles especiais na ordem dos mundos (1: Floresta, 2: Rio, 3: Caatinga, 4: Ordem/Musical)
     WLD.startSanctuaryPuzzleStep = function (stepIdx, skipIntro = false) {
+      this.clearSceneTimers?.();
       this.finalPuzzleIndex = clamp(stepIdx, 1, 4);
       this.currentStep = this.finalPuzzleIndex;
       this.totalSteps = 4;
       this.shellGame = null;
       this.riverMelody = null;
+      global.CrystalAudio?.setBgmDucking?.(false);
       this.forestNinja = null;
       this.finalMusicalOrder = null;
       this.pieces = [];
@@ -840,41 +977,12 @@
         }
       }
 
+      const gateHudLabel = E.getWorldMeta ? E.getWorldMeta('sanctuary').hudLabel : 'Porta Ancestral';
+      const stageCfg = getSanctuaryStageCfg(this.finalPuzzleIndex);
       const cfg = {
-        1: {
-          guardian: 'araci',
-          music: 'floresta_variant',
-          hud: 'Fase Final - 1/4: Floresta (Araci)',
-          speaker: 'Araci (Floresta)',
-          portrait: 'portrait_araci',
-          text: 'Cheguei trazendo o vento da mata! Mostra aquela agilidade toda e acorda a Esmeralda do Portão!'
-        },
-        2: {
-          guardian: 'irece',
-          music: 'rio_variant',
-          hud: 'Fase Final - 2/4: Rio (Irecê)',
-          speaker: 'Irecê (Rio)',
-          portrait: 'portrait_irece',
-          text: 'Agora é a vez das águas cantarem! Escuta com carinho — inventei uma melodia novinha pra você!'
-        },
-        3: {
-          guardian: 'jurema',
-          music: 'caatinga_variant',
-          hud: 'Fase Final - 3/4: Caatinga (Jurema)',
-          speaker: 'Jurema (Caatinga)',
-          speakerPortrait: 'portrait_jurema',
-          portrait: 'portrait_jurema',
-          text: 'Prepara o olho, viu? As areias do sertão trocaram o truque — quero ver achar minha Opala agora!'
-        },
-        4: {
-          guardian: 'ordem',
-          music: 'ordem_variant',
-          hud: 'Fase Final - 4/4: Ordem Musical',
-          speaker: 'Rainha da Ordem',
-          portrait: 'portrait_ordem',
-          text: 'Chegou a minha vez, pequeno gafanhoto! Vamos fechar com chave de ouro no ritmo da Sinfonia!'
-        }
-      }[this.finalPuzzleIndex];
+        ...stageCfg,
+        hud: gateHudLabel
+      };
 
       E.GameHUD.worldLabel = cfg.hud;
       FinalPhaseMusic.setMode(cfg.music);
@@ -993,6 +1101,11 @@
           ]
         },
         nextExpected: 1,
+        rhythmHits: 0,
+        // Ordem visual esquerda -> direita (x: 72, 126, 180, 204) para navegação real por teclado
+        focusOrder: [1, 3, 0, 2],
+        focusedPos: 0,
+        keyboardFocusActive: false,
         // Ordem e posições livres da barra superior, das guardiãs e da Porta Ancestral!
         nodes: [
           { order: 1, x: 180, y: 62, col: '#69f0ae', freq: 523.25, label: '1 · Floresta', lit: false },
@@ -1010,8 +1123,53 @@
       this.phaseTime = 0;
     };
 
+    WLD.moveSanctuaryHarmonicFocus = function (delta) {
+      const mo = this.finalMusicalOrder;
+      if (!mo || mo.subPhase !== 'harmonic_nodes' || !mo.nodes || !mo.nodes.length) return null;
+      const order = Array.isArray(mo.focusOrder) && mo.focusOrder.length === mo.nodes.length
+        ? mo.focusOrder
+        : mo.nodes.map((_, idx) => idx);
+      const len = order.length;
+      mo.focusedPos = (((mo.focusedPos || 0) + delta) % len + len) % len;
+      mo.keyboardFocusActive = true;
+      E.GameHUD.playSfx('click');
+      const node = mo.nodes[order[mo.focusedPos]] || null;
+      if (node) {
+        E.CanvasA11y?.announce?.(`Cristal harmônico ${node.order}: ${node.label || ''}`, { speak: true });
+      }
+      return node;
+    };
+
+    WLD.activateSanctuaryHarmonicNode = function (node) {
+      const mo = this.finalMusicalOrder;
+      if (!mo || mo.subPhase !== 'harmonic_nodes' || !node) return false;
+      if (node.order === mo.nextExpected) {
+        node.lit = true;
+        mo.nextExpected++;
+        FinalPhaseMusic.playTone(node.freq, 0.45, 'triangle', 0.22, 0);
+        this.spawnShatter(node.x, node.y, 'pure', 10);
+        E.CanvasA11y?.announce?.(`Cristal harmônico ${node.order} iluminado!`, { speak: true });
+        if (mo.nextExpected > 4) {
+          this.scheduleSceneTimer(() => {
+            if (this.worldKey === 'sanctuary' && this.phase === 'final_musical_order_puzzle') {
+              this.startGemDeliveryToGate(4);
+            }
+          }, 450);
+        }
+        return true;
+      } else if (!node.lit) {
+        for (const n of mo.nodes) n.lit = false;
+        mo.nextExpected = 1;
+        E.GameHUD.playSfx('error');
+        E.CanvasA11y?.announce?.('Ordem incorreta. Recomece do cristal 1.', { speak: true });
+        return false;
+      }
+      return false;
+    };
+
     // Quando um puzzle é completado, a fada correspondente entrega sua gema que voa até o encaixe da Porta Ancestral!
     WLD.startGemDeliveryToGate = function (stepIdx) {
+      this.clearSceneTimers?.();
       const info = {
         1: { guardian: 'araci',  socketKey: 'forest' },
         2: { guardian: 'irece',  socketKey: 'river' },
@@ -1022,6 +1180,7 @@
 
       this.forestNinja = null;
       this.riverMelody = null;
+      global.CrystalAudio?.setBgmDucking?.(false);
       this.shellGame = null;
       this.finalMusicalOrder = null;
 
@@ -1045,76 +1204,81 @@
       E.GameHUD.playSfx('reward');
     };
 
-    // Intercepta vitórias dos 3 puzzles especiais no modo Santuário para entregar a gema correspondente
-    const origFinishForestNinja = WLD.finishForestNinjaVictory.bind(WLD);
-    WLD.finishForestNinjaVictory = function () {
-      if (this.worldKey === 'sanctuary') {
-        this.startGemDeliveryToGate(1);
-        return;
-      }
-      return origFinishForestNinja();
-    };
+    // Registro limpo via Stage Hooks oficiais do CrystalWorldRuntime / TruePixelWorlds
+    WLD.registerStageHook('sanctuary-final-phase', {
+      onStageStart(worldKey, levelNum, nodeId) {
+        if (worldKey === 'sanctuary' || nodeId === 21) {
+          return { handled: true, result: this.startSanctuaryFinalPhase() };
+        }
+        FinalPhaseMusic.stop();
+        return false;
+      },
 
-    const origSliceForestCrystal = WLD.sliceForestCrystal.bind(WLD);
-    WLD.sliceForestCrystal = function (crystal, isPractice = false) {
-      const ok = origSliceForestCrystal(crystal, isPractice);
-      if (this.worldKey === 'sanctuary' && !isPractice && this.forestNinja && ok) {
-        const target = this.forestNinja.targetPureCuts || 8;
-        if (this.forestNinja.pureCuts >= target) {
-          setTimeout(() => {
-            if (this.worldKey === 'sanctuary' && this.phase === 'forest_ninja_game') {
-              this.startGemDeliveryToGate(1);
+      onStageRestart() {
+        this.clearSceneTimers?.();
+        if (this.worldKey === 'sanctuary') {
+          E.DialogueBox.close();
+          E.TutorialModal.close();
+          E.GameHUD.paused = false;
+          E.GameHUD.settingsOpen = false;
+          this.startSanctuaryPuzzleStep(this.finalPuzzleIndex || 1, true);
+          return { handled: true, result: undefined };
+        }
+        FinalPhaseMusic.stop();
+        return false;
+      },
+
+      onStageWin(minigameKey) {
+        if (this.worldKey !== 'sanctuary') return false;
+        if (minigameKey === 'forest_ninja') {
+          this.startGemDeliveryToGate(1);
+          return true;
+        }
+        if (minigameKey === 'river_melody') {
+          this.startGemDeliveryToGate(2);
+          return true;
+        }
+        return false;
+      },
+
+      onMinigameEvent(eventName, payload = {}) {
+        if (this.worldKey !== 'sanctuary') return;
+        if (eventName === 'forest_crystal_sliced') {
+          if (!payload.isPractice && this.forestNinja && payload.ok) {
+            const target = this.forestNinja.targetPureCuts || 8;
+            if (this.forestNinja.pureCuts >= target) {
+              this.scheduleSceneTimer(() => {
+                if (this.worldKey === 'sanctuary' && this.phase === 'forest_ninja_game') {
+                  this.startGemDeliveryToGate(1);
+                }
+              }, 350);
             }
-          }, 350);
+          }
+          return;
         }
-      }
-      return ok;
-    };
-
-    const origFinishRiverMelody = WLD.finishRiverMelodyVictory.bind(WLD);
-    WLD.finishRiverMelodyVictory = function () {
-      if (this.worldKey === 'sanctuary') {
-        this.startGemDeliveryToGate(2);
-        return;
-      }
-      return origFinishRiverMelody();
-    };
-
-    const origClickRiverCrystal = WLD.clickRiverMelodyCrystal.bind(WLD);
-    WLD.clickRiverMelodyCrystal = function (gemIdx) {
-      if (this.worldKey === 'sanctuary' && this.riverMelody && this.riverMelody.finalMaxRound !== undefined) {
-        const rm = this.riverMelody;
-        const maxR = rm.finalMaxRound;
-        const prevRound = rm.roundIndex;
-        const res = origClickRiverCrystal(gemIdx);
-        if (res && prevRound >= maxR && rm.phase === 'success_pause') {
-          setTimeout(() => {
-            if (this.worldKey === 'sanctuary' && this.riverMelody) {
-              this.startGemDeliveryToGate(2);
-            }
-          }, 650);
+        if (eventName === 'river_crystal_clicked') {
+          const rm = payload.rm || this.riverMelody;
+          if (rm && rm.finalMaxRound !== undefined && payload.prevRound >= rm.finalMaxRound && rm.phase === 'success_pause') {
+            this.clearSceneTimers?.();
+            this.scheduleSceneTimer(() => {
+              if (this.worldKey === 'sanctuary' && this.riverMelody === rm && this.phase === 'river_melody_game') {
+                this.startGemDeliveryToGate(2);
+              }
+            }, 650);
+          }
+          return;
         }
-        return res;
-      }
-      return origClickRiverCrystal(gemIdx);
-    };
-
-    const origSetupShellRound = WLD.setupShellRound.bind(WLD);
-    WLD.setupShellRound = function (roundIdx) {
-      origSetupShellRound(roundIdx);
-      if (this.worldKey === 'sanctuary' && this.shellGame) {
-        const rDef = this.shellGame.rounds[this.shellGame.roundIndex];
-        if (rDef && typeof rDef.customWin === 'number') {
-          this.shellGame.winningCup = rDef.customWin % this.shellGame.cups.length;
-          this.shellGame.opalCupIdx = this.shellGame.winningCup;
+        if (eventName === 'shell_round_setup' && this.shellGame) {
+          const rDef = this.shellGame.rounds[this.shellGame.roundIndex];
+          if (rDef && typeof rDef.customWin === 'number') {
+            this.shellGame.winningCup = rDef.customWin % this.shellGame.cups.length;
+            this.shellGame.opalCupIdx = this.shellGame.winningCup;
+          }
         }
-      }
-    };
+      },
 
-    // Hook no update() de TruePixelWorlds para gerenciar as fases da Fase Final
-    const origUpdate = WLD.update.bind(WLD);
-    WLD.update = function (dt) {
-      if (this.worldKey === 'sanctuary') {
+      onStageUpdate(dt) {
+        if (this.worldKey !== 'sanctuary') return false;
         if (this.phase === 'shell_game_victory') {
           if (this.phaseTime >= 1.1) {
             this.shellGame = null;
@@ -1122,7 +1286,7 @@
           }
           this.t += dt;
           this.phaseTime += dt;
-          return;
+          return true;
         }
 
         if (
@@ -1134,7 +1298,7 @@
           this.phase === 'final_last_dance' ||
           this.phase === 'final_wall_thanks'
         ) {
-          if (E.GameHUD.paused || E.GameHUD.settingsOpen) return;
+          if (E.GameHUD.paused || E.GameHUD.settingsOpen) return true;
           this.t += dt;
           this.phaseTime += dt;
           E.IrisTransition.update(dt);
@@ -1178,12 +1342,11 @@
               this.spawnShatter(gf.endX, gf.endY, 'pure', 14);
 
               const doneStep = gf.step;
-              setTimeout(() => {
-                if (this.worldKey !== 'sanctuary') return;
+              this.scheduleSceneTimer(() => {
+                if (this.worldKey !== 'sanctuary' || this.phase !== 'final_gem_delivery') return;
                 if (doneStep < 4) {
                   this.startSanctuaryPuzzleStep(doneStep + 1, false);
                 } else {
-                  // Todas as 4 gemas foram entregues: o Portão se abre!
                   for (const guardianActor of Object.values(this.finalGuardians)) {
                     if (guardianActor.visible) {
                       guardianActor.state = 'idle';
@@ -1203,7 +1366,6 @@
             this.gateOpenRatio = clamp(this.phaseTime / 2.0, 0, 1);
             if (this.phaseTime >= 2.1 && !this._gateConfusionTriggered) {
               this._gateConfusionTriggered = true;
-              // Protagonista vê que está no início e fica confuso; a fada começa a cantar e diz para segui-la!
               this.protag.state = 'shock';
               this.finalGuardians.ordem.state = 'sing';
               E.DialogueBox.open([
@@ -1219,7 +1381,6 @@
                   text: '♪ Lá-lá-lá! ♪ Relaxa, pequeno gafanhoto! Escuta a música e vem comigo — você precisa ver o que mudou lá fora!'
                 }
               ], () => {
-                // Entra na "LAST DANCE": personagens correndo e fundo mostrando cada cenário resolvido e bonito!
                 this.phase = 'final_last_dance';
                 this.phaseTime = 0;
                 this.lastDanceState = {
@@ -1252,7 +1413,6 @@
                   ld.transitioning = false;
                   E.IrisTransition.start('in', 160, 90, 0.42);
                 } else {
-                  // Chegam ao fim na área do portão novamente: "Obrigado por jogar" em cristais + pulando de alegria!
                   this.phase = 'final_wall_thanks';
                   this.phaseTime = 0;
                   this.gateOpenRatio = 1;
@@ -1273,108 +1433,162 @@
               RollingCredits.start();
             }
           }
+          return true;
+        }
+        return false;
+      },
+
+      onStageInput(kind, ev, coords) {
+        if (this.worldKey !== 'sanctuary' || this.phase !== 'final_musical_order_puzzle' || !this.finalMusicalOrder) {
+          if (kind === 'pointerup' && this._holdingFinalSpace && this.finalMusicalOrder?.subPhase === 'rhythm_verse') {
+            this._holdingFinalSpace = false;
+            global.CaveRhythmKaraoke?.onInput(false, false, this.finalMusicalOrder.verseTime, true);
+          }
+          return false;
+        }
+        if (E.GameHUD.paused || E.GameHUD.settingsOpen || E.DialogueBox.isOpen) return false;
+        const mo = this.finalMusicalOrder;
+
+        if (kind === 'pointerdown') {
+          const pt = coords || (ev ? this.toLogicalCoords(ev.clientX, ev.clientY) : null);
+          if (!pt || pt.y <= 20) return false;
+          if (mo.subPhase === 'rhythm_verse') {
+            this._holdingFinalSpace = true;
+            const hit = global.CaveRhythmKaraoke?.onInput(true, false, mo.verseTime, true);
+            if (hit) mo.rhythmHits = (mo.rhythmHits || 0) + 1;
+            FinalPhaseMusic.playTone(659.25, 0.2, 'triangle', 0.16, 0);
+            ev?.preventDefault?.();
+            return { handled: true, result: true };
+          }
+          if (mo.subPhase === 'harmonic_nodes') {
+            for (let i = 0; i < mo.nodes.length; i++) {
+              const node = mo.nodes[i];
+              if (Math.hypot(pt.x - node.x, pt.y - node.y) <= 18) {
+                const focusIdx = Array.isArray(mo.focusOrder) ? mo.focusOrder.indexOf(i) : i;
+                if (focusIdx >= 0) mo.focusedPos = focusIdx;
+                mo.keyboardFocusActive = false;
+                this.activateSanctuaryHarmonicNode(node);
+                ev?.preventDefault?.();
+                return { handled: true, result: true };
+              }
+            }
+          }
+          return false;
+        }
+
+        if (kind === 'pointerup') {
+          if (this._holdingFinalSpace && mo.subPhase === 'rhythm_verse') {
+            this._holdingFinalSpace = false;
+            global.CaveRhythmKaraoke?.onInput(false, false, mo.verseTime, true);
+            return { handled: true, result: true };
+          }
+          return false;
+        }
+
+        if (kind === 'keydown' && ev) {
+          if (mo.subPhase === 'harmonic_nodes') {
+            if (ev.code === 'ArrowRight' || ev.code === 'ArrowDown' || (ev.code === 'Tab' && !ev.shiftKey)) {
+              ev.preventDefault?.();
+              this.moveSanctuaryHarmonicFocus(1);
+              return { handled: true, result: true };
+            }
+            if (ev.code === 'ArrowLeft' || ev.code === 'ArrowUp' || (ev.code === 'Tab' && ev.shiftKey)) {
+              ev.preventDefault?.();
+              this.moveSanctuaryHarmonicFocus(-1);
+              return { handled: true, result: true };
+            }
+          }
+
+          if (ev.code === 'Space' || ev.key === ' ' || ev.code === 'Enter') {
+            if (mo.subPhase === 'rhythm_verse') {
+              ev.preventDefault?.();
+              if (!ev.repeat) {
+                this._holdingFinalSpace = true;
+                const hit = global.CaveRhythmKaraoke?.onInput(true, true, mo.verseTime, true);
+                if (hit) mo.rhythmHits = (mo.rhythmHits || 0) + 1;
+              }
+              return { handled: true, result: true };
+            }
+            if (mo.subPhase === 'harmonic_nodes') {
+              ev.preventDefault?.();
+              if (ev.repeat) return { handled: true, result: true };
+              const order = Array.isArray(mo.focusOrder) && mo.focusOrder.length === mo.nodes.length
+                ? mo.focusOrder
+                : mo.nodes.map((_, idx) => idx);
+              const focusedNode = mo.nodes[order[mo.focusedPos || 0]];
+              mo.keyboardFocusActive = true;
+              this.activateSanctuaryHarmonicNode(focusedNode);
+              return { handled: true, result: true };
+            }
+          }
+          return { handled: true, result: false };
+        }
+
+        if (kind === 'keyup' && ev) {
+          if (this._holdingFinalSpace && (ev.code === 'Space' || ev.key === ' ' || ev.code === 'Enter')) {
+            this._holdingFinalSpace = false;
+            if (mo.subPhase === 'rhythm_verse') {
+              global.CaveRhythmKaraoke?.onInput(false, true, mo.verseTime, true);
+            }
+            return { handled: true, result: true };
+          }
+        }
+        return false;
+      },
+
+      onSceneRender(layer, ctx, tq) {
+        if (this.worldKey !== 'sanctuary') return false;
+        if (layer === 'override') {
+          if (this.phase === 'final_last_dance' && this.lastDanceState) {
+            const rCtx = ctx || this.ctx;
+            const rtq = tq !== undefined ? tq : Math.floor(this.t * 24) / 24;
+            rCtx.imageSmoothingEnabled = false;
+
+            E.TextOverlay?.beginFrame?.(this.canvas);
+            rCtx.setTransform(2, 0, 0, 2, 0, 0);
+            const ld = this.lastDanceState;
+            drawLastDanceWorldScenery(rCtx, ld.worldIdx, ld.scrollX, rtq);
+            E.CanvasA11y?.drawHighContrastScrim?.(rCtx, 0.42);
+
+            const worldTitles = [
+              '✦ Mundo 1 — Caverna Restaurada ✦',
+              '✦ Mundo 2 — Floresta Restaurada ✦',
+              '✦ Mundo 3 — Rio Restaurado ✦',
+              '✦ Mundo 4 — Caatinga Restaurada ✦'
+            ];
+            E.drawParchmentBox(rCtx, 42, 8, 236, 18);
+            E.drawPixelTextCentered(rCtx, worldTitles[ld.worldIdx], 160, 13, '#ffea31', '#000000', 224, 9);
+
+            const bounce = Math.sin(rtq * 14) * 2;
+            E.ActorAnimator.drawActor(rCtx, 'ordem', 'walk', 238, 142 + bounce, rtq, { flipX: false });
+            E.ActorAnimator.drawMusicNotesLoop(rCtx, 238, 110, rtq, { count: 4, dirX: -18, dirY: -14, period: 1.3 });
+            E.ActorAnimator.drawActor(rCtx, 'jurema', 'walk', 194, 142 - bounce, rtq, { flipX: false });
+            E.ActorAnimator.drawActor(rCtx, 'irece', 'walk', 150, 142 + bounce, rtq, { flipX: false });
+            E.ActorAnimator.drawActor(rCtx, 'araci', 'walk', 106, 142 - bounce, rtq, { flipX: false });
+            E.ActorAnimator.drawActor(rCtx, 'protagonist', 'walk', 62, 142 + bounce, rtq, { flipX: false });
+
+            E.IrisTransition.render(rCtx);
+            return true;
+          }
+          if (this.phase === 'final_wall_thanks') {
+            this.gateOpenRatio = 1;
+            this.finalDoorSockets = { forest: true, river: true, caatinga: true, fairy: true };
+            this.waveActive = true;
+            this.waveRadius = 400;
+          }
+          return false;
+        }
+        if (layer === 'world_layer') {
+          this.renderSanctuaryWorldLayer(ctx, tq);
           return;
+        }
+        if (layer === 'puzzle_layer') {
+          this.renderSanctuaryPuzzleLayer(ctx, tq);
         }
       }
-      return origUpdate(dt);
-    };
+    });
 
-    // Hook de clique para o Puzzle Musical da Ordem (Passo 4)
-    const installSanctuaryInputHook = function (cv) {
-      if (!cv || cv._sanctuaryFinalHooked) return;
-      cv._sanctuaryFinalHooked = true;
-
-      cv.addEventListener('pointerdown', (ev) => {
-        if (WLD.worldKey !== 'sanctuary' || WLD.phase !== 'final_musical_order_puzzle' || !WLD.finalMusicalOrder) return;
-        if (E.GameHUD.paused || E.GameHUD.settingsOpen || E.DialogueBox.isOpen) return;
-
-        const { x, y } = WLD.toLogicalCoords(ev.clientX, ev.clientY);
-        if (y <= 20) return; // Deixa a barra superior do HUD funcionar normalmente
-
-        const mo = WLD.finalMusicalOrder;
-        if (mo.subPhase === 'rhythm_verse') {
-          WLD._holdingFinalSpace = true;
-          global.CaveRhythmKaraoke?.onInput(true, false, mo.verseTime, true);
-          FinalPhaseMusic.playTone(659.25, 0.2, 'triangle', 0.16, 0);
-          ev.stopImmediatePropagation();
-          ev.preventDefault();
-          return;
-        }
-
-        if (mo.subPhase === 'harmonic_nodes') {
-          for (const node of mo.nodes) {
-            if (Math.hypot(x - node.x, y - node.y) <= 18) {
-              if (node.order === mo.nextExpected) {
-                node.lit = true;
-                mo.nextExpected++;
-                FinalPhaseMusic.playTone(node.freq, 0.45, 'triangle', 0.22, 0);
-                WLD.spawnShatter(node.x, node.y, 'pure', 10);
-                if (mo.nextExpected > 4) {
-                  setTimeout(() => WLD.startGemDeliveryToGate(4), 450);
-                }
-              } else if (!node.lit) {
-                for (const n of mo.nodes) n.lit = false;
-                mo.nextExpected = 1;
-                E.GameHUD.playSfx('error');
-              }
-              ev.stopImmediatePropagation();
-              ev.preventDefault();
-              return;
-            }
-          }
-        }
-      }, true);
-
-      window.addEventListener('pointerup', () => {
-        if (WLD._holdingFinalSpace && WLD.finalMusicalOrder?.subPhase === 'rhythm_verse') {
-          WLD._holdingFinalSpace = false;
-          global.CaveRhythmKaraoke?.onInput(false, false, WLD.finalMusicalOrder.verseTime, true);
-        }
-      });
-
-      window.addEventListener('keydown', (e) => {
-        if (WLD.worldKey !== 'sanctuary' || WLD.phase !== 'final_musical_order_puzzle' || !WLD.finalMusicalOrder) return;
-        if (e.code === 'Space' || e.key === ' ' || e.code === 'Enter') {
-          const mo = WLD.finalMusicalOrder;
-          if (mo.subPhase === 'rhythm_verse') {
-            e.preventDefault();
-            WLD._holdingFinalSpace = true;
-            global.CaveRhythmKaraoke?.onInput(true, true, mo.verseTime, true);
-          } else if (mo.subPhase === 'harmonic_nodes') {
-            e.preventDefault();
-            const nextNode = mo.nodes.find((n) => n.order === mo.nextExpected);
-            if (nextNode) {
-              nextNode.lit = true;
-              mo.nextExpected++;
-              FinalPhaseMusic.playTone(nextNode.freq, 0.45, 'triangle', 0.22, 0);
-              WLD.spawnShatter(nextNode.x, nextNode.y, 'pure', 10);
-              if (mo.nextExpected > 4) {
-                setTimeout(() => WLD.startGemDeliveryToGate(4), 450);
-              }
-            }
-          }
-        }
-      });
-
-      window.addEventListener('keyup', (e) => {
-        if (WLD._holdingFinalSpace && (e.code === 'Space' || e.key === ' ' || e.code === 'Enter')) {
-          WLD._holdingFinalSpace = false;
-          if (WLD.finalMusicalOrder?.subPhase === 'rhythm_verse') {
-            global.CaveRhythmKaraoke?.onInput(false, true, WLD.finalMusicalOrder.verseTime, true);
-          }
-        }
-      });
-    };
-
-    if (WLD.canvas) installSanctuaryInputHook(WLD.canvas);
-    const origInit = WLD.init.bind(WLD);
-    WLD.init = function () {
-      const res = origInit();
-      installSanctuaryInputHook(this.canvas);
-      return res;
-    };
-
-    // Camadas dedicadas chamadas dentro de TruePixelWorlds.render() no z-order correto
+    // Camadas dedicadas invocadas pelo hook onSceneRender no z-order correto
     WLD.renderSanctuaryWorldLayer = function (ctx, tq) {
       if (this.phase === 'final_wall_thanks') {
         const reduced = Boolean(E.GameHUD.reducedMotion);
@@ -1388,7 +1602,6 @@
         return;
       }
 
-      // Desenha APENAS as fadas que já se reuniram conforme os puzzles iniciaram
       for (const [key, g] of Object.entries(this.finalGuardians)) {
         if (g.visible) {
           E.ActorAnimator.drawActor(ctx, key, g.state, R(g.x), R(g.y), tq, { flipX: g.flipX });
@@ -1405,21 +1618,39 @@
     };
 
     WLD.renderSanctuaryPuzzleLayer = function (ctx, tq) {
-      // Puzzle Especial 4 (Musical / Rainha da Ordem)
       if (this.phase === 'final_musical_order_puzzle' && this.finalMusicalOrder) {
         const mo = this.finalMusicalOrder;
         if (mo.subPhase === 'rhythm_verse') {
           E.drawParchmentBox(ctx, 6, 23, 232, 16);
           E.drawPixelTextCentered(ctx, 'Cante com a Ordem! Toque ou pressione ESPAÇO no ritmo!', 122, 27, '#ffea31', '#000000', 220, 8);
-          global.CaveRhythmKaraoke?.render(ctx, mo.verseTime, true, { x: 10, y: 153, w: 300, h: 25 });
+          global.CaveRhythmKaraoke?.render(ctx, mo.verseTime, true, { x: 10, y: 153, w: 300, h: 25 }, {
+            showVirtualButton: true,
+            virtualBtnRect: { x: 154, y: 129, w: 88, h: 20 },
+            isHolding: Boolean(this._holdingFinalSpace)
+          });
         } else if (mo.subPhase === 'harmonic_nodes') {
           E.drawParchmentBox(ctx, 6, 23, 232, 16);
           E.drawPixelTextCentered(ctx, 'Toque os Cristais Musicais na Ordem: 1 → 2 → 3 → 4', 122, 27, '#ffea31', '#000000', 220, 8);
 
-          for (const node of mo.nodes) {
+          const focusOrder = Array.isArray(mo.focusOrder) && mo.focusOrder.length === mo.nodes.length
+            ? mo.focusOrder
+            : mo.nodes.map((_, idx) => idx);
+          const focusedNodeIdx = focusOrder[mo.focusedPos || 0];
+
+          for (let i = 0; i < mo.nodes.length; i++) {
+            const node = mo.nodes[i];
+            const isFocused = Boolean(mo.keyboardFocusActive && i === focusedNodeIdx);
             const pulse = node.order === mo.nextExpected ? 2 : 0;
             const r = 11 + pulse;
-            ctx.fillStyle = node.lit ? '#ffffff' : '#140f24';
+            if (isFocused) {
+              if (E.CanvasA11y?.drawFocusRing) {
+                E.CanvasA11y.drawFocusRing(ctx, { x: node.x, y: node.y, r: r + 3 }, tq);
+              } else {
+                ctx.fillStyle = '#ffea31';
+                ctx.fillRect(node.x - r - 2, node.y - r - 2, (r + 2) * 2, (r + 2) * 2);
+              }
+            }
+            ctx.fillStyle = node.lit ? '#ffffff' : (E.CanvasA11y?.isHighContrast?.() ? '#000000' : '#140f24');
             ctx.fillRect(node.x - r, node.y - r, r * 2, r * 2);
             ctx.fillStyle = node.col;
             ctx.fillRect(node.x - r + 2, node.y - r + 2, r * 2 - 4, r * 2 - 4);
@@ -1432,7 +1663,6 @@
         }
       }
 
-      // Voo da Gema entregue pela Fada até ocupar o encaixe na Porta Ancestral
       if (this.phase === 'final_gem_delivery' && this.gemFlight) {
         const gf = this.gemFlight;
         const p = easeInOut(gf.progress);
@@ -1449,74 +1679,68 @@
         if (E.drawStar) E.drawStar(ctx, gx, gy - 7, 2, '#ffffff', gf.col);
       }
 
-      // Inscrição de agradecimento na parede à esquerda da Porta Ancestral
       if (this.phase === 'final_wall_thanks') {
         drawCrystalWallInscription(ctx, 'Obrigado por jogar', 124, 54, tq);
       }
-    };
-
-    // Hook no render() apenas para a cena fullscreen de "Last Dance"
-    const origRender = WLD.render.bind(WLD);
-    WLD.render = function () {
-      if (this.worldKey === 'sanctuary' && this.phase === 'final_last_dance' && this.lastDanceState) {
-        const ctx = this.ctx;
-        const tq = Math.floor(this.t * 24) / 24;
-        ctx.imageSmoothingEnabled = false;
-
-        E.TextOverlay?.beginFrame?.(this.canvas);
-        ctx.setTransform(2, 0, 0, 2, 0, 0);
-        const ld = this.lastDanceState;
-        drawLastDanceWorldScenery(ctx, ld.worldIdx, ld.scrollX, tq);
-
-        const worldTitles = [
-          '✦ Caverna Cristalina Restaurada ✦',
-          '✦ Floresta Viva e Florida ✦',
-          '✦ Rio das Águas Claras e Cristalinas ✦',
-          '✦ Caatinga Florida e Renovada ✦'
-        ];
-        E.drawParchmentBox(ctx, 42, 8, 236, 18);
-        E.drawPixelTextCentered(ctx, worldTitles[ld.worldIdx], 160, 13, '#ffea31', '#000000', 224, 9);
-
-        const bounce = Math.sin(tq * 14) * 2;
-        E.ActorAnimator.drawActor(ctx, 'ordem', 'walk', 238, 142 + bounce, tq, { flipX: false });
-        E.ActorAnimator.drawMusicNotesLoop(ctx, 238, 110, tq, { count: 4, dirX: -18, dirY: -14, period: 1.3 });
-        E.ActorAnimator.drawActor(ctx, 'jurema', 'walk', 194, 142 - bounce, tq, { flipX: false });
-        E.ActorAnimator.drawActor(ctx, 'irece', 'walk', 150, 142 + bounce, tq, { flipX: false });
-        E.ActorAnimator.drawActor(ctx, 'araci', 'walk', 106, 142 - bounce, tq, { flipX: false });
-        E.ActorAnimator.drawActor(ctx, 'protagonist', 'walk', 62, 142 + bounce, tq, { flipX: false });
-
-        E.IrisTransition.render(ctx);
-        return;
-      }
-
-      if (this.worldKey === 'sanctuary' && this.phase === 'final_wall_thanks') {
-        this.gateOpenRatio = 1;
-        this.finalDoorSockets = { forest: true, river: true, caatinga: true, fairy: true };
-        this.waveActive = true;
-        this.waveRadius = 400;
-      }
-
-      return origRender();
     };
   }
 
   // ==========================================================================
   // 6. CARD DE CRÉDITOS EM ESTILO DE CRISTAIS NA TELA INICIAL (#creditsDialog)
   // ==========================================================================
+  const CREDITS_DATA = {
+    advisor: {
+      name: 'Peterson Lobato',
+      role: 'Orientador e Professor',
+      alt: 'Orientador e Professor Peterson Lobato'
+    },
+    team: [
+      { gem: 'gem-cyan', name: 'Heitor Givercy Nascimento Macedo', role: 'Gestor' },
+      { gem: 'gem-emerald', name: 'Eyder Sanshes Brandão', role: 'Programador' },
+      { gem: 'gem-paraiba', name: 'Ítalo José Bomfim da Rocha', role: 'Programador' },
+      { gem: 'gem-opal', name: "Italo Marcus de Sant'Ana Freitas", role: 'Designer' }
+    ],
+    tools: [
+      'VS Code',
+      'Antigravity IDE',
+      'Codex IDE',
+      'PixelLabAi',
+      'Google Sala de Aula',
+      'Trello',
+      'Figma'
+    ],
+    institution: {
+      name: 'Universidade do Estado da Bahia (UNEB)',
+      alt: 'Brasão UNEB'
+    }
+  };
+
   function upgradeMenuCreditsCard() {
     const dlg = document.getElementById('creditsDialog');
     if (!dlg || dlg._crystalUpgraded) return;
     dlg._crystalUpgraded = true;
     dlg.classList.add('crystal-credits-dialog');
+    const teamHtml = CREDITS_DATA.team.map(m => `
+              <li class="crystal-team-item">
+                <span class="c-gem ${m.gem}">✦</span>
+                <div>
+                  <strong>${m.name}</strong>
+                  <small>${m.role}</small>
+                </div>
+              </li>`).join('');
+    const toolsHtml = CREDITS_DATA.tools.map(t => `<span class="crystal-badge">${t}</span>`).join('\n              ');
     dlg.innerHTML = `
       <form method="dialog" class="crystal-credits-card">
         <div class="crystal-card-prism-border" aria-hidden="true"></div>
         <header class="crystal-card-header">
-          <div class="crystal-card-gems" aria-hidden="true">
-            <span class="c-gem gem-cyan">❖</span>
-            <span class="c-gem gem-emerald">❖</span>
-            <span class="c-gem gem-paraiba">❖</span>
-            <span class="c-gem gem-opal">❖</span>
+          <div class="crystal-credits-title-row">
+            <div class="crystal-card-gems" aria-hidden="true">
+              <span class="c-gem gem-cyan">❖</span>
+              <span class="c-gem gem-emerald">❖</span>
+              <span class="c-gem gem-paraiba">❖</span>
+              <span class="c-gem gem-opal">❖</span>
+            </div>
+            <button class="square-button close crystal-close-x" aria-label="Fechar créditos">×</button>
           </div>
           <span class="crystal-card-eyebrow">✦ CRÉDITOS DO JOGO ✦</span>
           <h2 id="creditsTitle" class="crystal-card-title">Crystal Math Mania</h2>
@@ -1528,67 +1752,33 @@
             <h3 class="crystal-block-title"><span>◆</span> Orientador e Professor <span>◆</span></h3>
             <div class="crystal-advisor-card">
               <div class="crystal-avatar-ring">
-                <img data-credit-img="peterson" alt="Orientador e Professor Peterson Lobato">
+                <img data-credit-img="peterson" alt="${CREDITS_DATA.advisor.alt}">
               </div>
               <div class="crystal-advisor-meta">
-                <strong>Peterson Lobato</strong>
-                <span>Orientador e Professor</span>
+                <strong>${CREDITS_DATA.advisor.name}</strong>
+                <span>${CREDITS_DATA.advisor.role}</span>
               </div>
             </div>
           </section>
 
           <section class="crystal-credit-block">
             <h3 class="crystal-block-title"><span>◆</span> Integrantes da Equipe <span>◆</span></h3>
-            <ul class="crystal-team-grid">
-              <li class="crystal-team-item">
-                <span class="c-gem gem-cyan">✦</span>
-                <div>
-                  <strong>Heitor Givercy Nascimento Macedo</strong>
-                  <small>Gestor</small>
-                </div>
-              </li>
-              <li class="crystal-team-item">
-                <span class="c-gem gem-emerald">✦</span>
-                <div>
-                  <strong>Eyder Sanshes Brandão</strong>
-                  <small>Programador</small>
-                </div>
-              </li>
-              <li class="crystal-team-item">
-                <span class="c-gem gem-paraiba">✦</span>
-                <div>
-                  <strong>Ítalo José Bomfim da Rocha</strong>
-                  <small>Programador</small>
-                </div>
-              </li>
-              <li class="crystal-team-item">
-                <span class="c-gem gem-opal">✦</span>
-                <div>
-                  <strong>Italo Marcus de Sant'Ana Freitas</strong>
-                  <small>Desinger</small>
-                </div>
-              </li>
+            <ul class="crystal-team-grid">${teamHtml}
             </ul>
           </section>
 
           <section class="crystal-credit-block">
             <h3 class="crystal-block-title"><span>◆</span> Ferramentas Usadas <span>◆</span></h3>
             <div class="crystal-tools-badges">
-              <span class="crystal-badge">VS Code</span>
-              <span class="crystal-badge">Antigravity IDE</span>
-              <span class="crystal-badge">Codex IDE</span>
-              <span class="crystal-badge">PixelLabAi</span>
-              <span class="crystal-badge">Google Sala de Aula</span>
-              <span class="crystal-badge">Trello</span>
-              <span class="crystal-badge">Figma</span>
+              ${toolsHtml}
             </div>
           </section>
 
           <section class="crystal-credit-block uneb-block">
             <h3 class="crystal-block-title"><span>◆</span> Instituição <span>◆</span></h3>
             <div class="crystal-uneb-card">
-              <img class="crystal-uneb-logo" data-credit-img="uneb" alt="Brasão UNEB">
-              <strong>Universidade do Estado da Bahia (UNEB)</strong>
+              <img class="crystal-uneb-logo" data-credit-img="uneb" alt="${CREDITS_DATA.institution.alt}">
+              <strong>${CREDITS_DATA.institution.name}</strong>
             </div>
           </section>
         </div>

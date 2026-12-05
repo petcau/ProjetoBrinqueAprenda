@@ -39,8 +39,8 @@
           im.decoding = "async";
           im.src = new URL(
             id
-              ? `assets/etapa-${id}.webp`
-              : "../mapa-ferido/assets/mapa-antes.webp",
+              ? `../../assets/jogo/ilha-renascendo/etapa-${id}.webp`
+              : "../../assets/jogo/mapa-ferido/mapa-antes.webp",
             base,
           ).href;
           await im.decode();
@@ -188,7 +188,7 @@
     if (!finalImage) {
       finalImage = new Image();
       finalImage.src = new URL(
-        "../arte-viva/assets/mapa-depois.webp",
+        "../../assets/jogo/arte-viva/mapa-depois.webp",
         base,
       ).href;
       return;

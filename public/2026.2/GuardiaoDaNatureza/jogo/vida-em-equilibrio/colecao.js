@@ -89,32 +89,32 @@
   }
   const uniforms = {
     protecao: {
-      file: "jogo/novo-amanha/assets/amanha-traje-andar.webp",
+      file: "assets/jogo/novo-amanha/amanha-traje-andar.webp",
       width: 864,
       height: 1312,
       bounds: [20, 1007, 177, 293],
     },
     resgate: {
-      file: "jogo/novo-amanha/assets/amanha-uniforme-resgate.webp",
+      file: "assets/jogo/novo-amanha/amanha-uniforme-resgate.webp",
       width: 1008,
       height: 1376,
       bounds: [40, 1061, 172, 303],
     },
     plantio: {
-      file: "jogo/novo-amanha/assets/amanha-uniforme-plantio.webp",
+      file: "assets/jogo/novo-amanha/amanha-uniforme-plantio.webp",
       width: 848,
       height: 1360,
       bounds: [18, 1035, 177, 313],
     },
     voluntario: {
-      file: "jogo/novo-amanha/assets/amanha-uniforme-voluntario.webp",
+      file: "assets/jogo/novo-amanha/amanha-uniforme-voluntario.webp",
       width: 880,
       height: 1312,
       bounds: [21, 1009, 178, 291],
     },
   };
   uniforms.explorador = {
-    file: "jogo/sprites-integros/assets/vida-kai-andando.webp",
+    file: "assets/jogo/sprites-integros/vida-kai-andando.webp",
     width: 2240,
     height: 1280,
     bounds: [1144, 357, 231, 271],

@@ -1,6 +1,6 @@
 /* Acabamento ilustrado: arte original, molduras próprias e conteúdo independente. */
 :root {
-  --arte-plaque: url("assets/botao.webp");
+  --arte-plaque: url("../../assets/jogo/arte-viva/botao.webp");
   --arte-ink: #344b31;
 }
 #home-ambience {
@@ -131,7 +131,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   background-color: #208eaa;
   background-image:
     radial-gradient(ellipse at center, #80d1cf33, #175d7c55),
-    url("../mapa-ferido/assets/mapa-antes.webp");
+    url("../../assets/jogo/mapa-ferido/mapa-antes.webp");
   background-size: cover;
   background-position: center;
 }
@@ -146,7 +146,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   inset: -22px;
   background:
     linear-gradient(#185a6b44, #163e5655),
-    url("../mapa-ferido/assets/mapa-antes.webp") center/cover;
+    url("../../assets/jogo/mapa-ferido/mapa-antes.webp") center/cover;
   filter: blur(14px);
   pointer-events: none;
 }
@@ -154,7 +154,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   z-index: 1;
 }
 .map-title-plaque {
-  background: transparent url("assets/titulo.webp") center/100% 100% no-repeat;
+  background: transparent url("../../assets/jogo/arte-viva/titulo.webp") center/100% 100% no-repeat;
   width: clamp(340px, 43vw, 540px);
   min-height: 98px;
   padding: 34px 75px 18px 46px;
@@ -183,7 +183,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   justify-content: center !important;
   gap: 0 !important;
   padding: 23px 20px 13px 42px !important;
-  background: transparent url("assets/regiao.webp") center/100% 100% no-repeat !important;
+  background: transparent url("../../assets/jogo/arte-viva/regiao.webp") center/100% 100% no-repeat !important;
   opacity: 1 !important;
 }
 .map-hotspot .map-region-name {
@@ -235,49 +235,6 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   width: 20px;
   height: 20px;
   font-size: 16px;
-}
-.map-footer {
-  gap: 7px;
-  padding-right: 104px;
-}
-.map-footer p {
-  background: linear-gradient(100deg, #204d36ed, #345f3c);
-  border: 2px solid #d2ad5b;
-  box-shadow:
-    inset 0 0 0 1px #6e4728,
-    0 2px 5px #173d3955;
-  color: #fff0c1;
-}
-.map-footer #map-current {
-  gap: 5px;
-}
-.map-footer .nature-symbol {
-  width: 22px;
-  height: 22px;
-}
-.brisa-map-pack {
-  width: 82px !important;
-  height: 82px !important;
-  right: 18px;
-  bottom: 20px;
-  border: 4px solid #a16a30 !important;
-  border-radius: 50% !important;
-  padding: 8px !important;
-  background: radial-gradient(circle at 40% 30%, #557f3c, #20492e) !important;
-  box-shadow:
-    inset 0 0 0 3px #e8c16a,
-    0 5px 8px #15382c80 !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.brisa-map-pack .brisa-icon {
-  width: 53px !important;
-  height: 53px !important;
-  margin: 0 !important;
-}
-.brisa-map-pack span {
-  display: none;
 }
 
 /* O diário ganha uma janela para a floresta e uma legenda curta sobre madeira. */
@@ -332,7 +289,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   color: var(--arte-ink);
   background-image:
     linear-gradient(110deg, #fff4d83d, #f7e7bb33),
-    url("../encontros-da-floresta/assets/papel.svg");
+    url("../../assets/jogo/encontros-da-floresta/papel.svg");
   background-size: auto, 210px;
 }
 .journal-heading h1,
@@ -411,7 +368,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   border-radius: 25px;
   background:
     linear-gradient(120deg, #fff2d2b0, #f3e1b5b0),
-    url("../encontros-da-floresta/assets/papel.svg");
+    url("../../assets/jogo/encontros-da-floresta/papel.svg");
   background-size: auto, 200px;
   box-shadow:
     inset 0 0 0 2px #edc67e,
@@ -489,7 +446,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
     0 15px 60px #071d1fa0;
   background:
     linear-gradient(110deg, #fff5d940, #ecd49e55),
-    url("../encontros-da-floresta/assets/papel.svg");
+    url("../../assets/jogo/encontros-da-floresta/papel.svg");
   background-size: auto, 200px;
   gap: 12px 28px;
 }
@@ -615,23 +572,6 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
   box-shadow: none;
 }
 
-/* Folhas atravessam uma luz de bosque, sem grandes polígonos na passagem. */
-#leaf-transition .grove-shade {
-  background: radial-gradient(ellipse at 52% 42%, #426c45, #193e31 72%);
-}
-#leaf-transition .grove-half {
-  clip-path: ellipse(82% 72% at 10% 50%);
-  background: linear-gradient(100deg, #65924466, #bad27710);
-  opacity: 0.65;
-}
-#leaf-transition .grove-leaf {
-  width: clamp(44px, 8vw, 110px);
-  filter: drop-shadow(0 3px 3px #0f2c2830);
-}
-#leaf-transition.grove-closed .grove-leaf {
-  opacity: 0.78;
-}
-
 @media (orientation: landscape) and (max-height: 520px) {
   .settings-shell .ra-settings-body [data-setting-panel="audio"] {
     align-content: start;
@@ -698,25 +638,7 @@ body #jogo .top-actions button.ra-world-icon > svg.nature-symbol {
     height: 30px;
     font-size: 20px;
   }
-  .brisa-map-pack {
-    width: 58px !important;
-    height: 58px !important;
-    right: 12px;
-    bottom: 14px;
-    padding: 5px !important;
-  }
-  .brisa-map-pack .brisa-icon {
-    width: 38px !important;
-    height: 38px !important;
-  }
-  .map-footer {
-    padding-right: 78px;
-    gap: 5px;
-  }
-  .map-footer p {
-    font-size: 10px;
-    padding: 5px 8px;
-  }
+
   .journal-shell {
     grid-template-columns: 25% minmax(0, 1fr);
   }

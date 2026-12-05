@@ -150,7 +150,7 @@
     Promise.all(
       [0, 1, 2].map(async (i) => {
         const im = new Image();
-        im.src = new URL("assets/folha-" + i + ".webp", base);
+        im.src = new URL("../../assets/jogo/trilhas-vivas/folha-" + i + ".webp", base);
         await im.decode();
         images[i] = im;
       }),

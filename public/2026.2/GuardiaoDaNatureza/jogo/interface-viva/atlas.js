@@ -1,6 +1,6 @@
 window.GuardiaoInterfaceAtlas = {
   ferramentas: {
-    file: "assets/viva-ferramentas.webp",
+    file: "../../assets/jogo/interface-viva/viva-ferramentas.webp",
     width: 792,
     height: 552,
     referenceHeight: 164.75,
@@ -34,7 +34,7 @@ window.GuardiaoInterfaceAtlas = {
     },
   },
   simbolos: {
-    file: "assets/viva-simbolos.webp",
+    file: "../../assets/jogo/interface-viva/viva-simbolos.webp",
     width: 664,
     height: 648,
     referenceHeight: 131.5,

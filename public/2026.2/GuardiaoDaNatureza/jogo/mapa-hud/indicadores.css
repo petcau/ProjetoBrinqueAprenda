@@ -1,0 +1,315 @@
+/* As placas do kit usam bordas preservadas; os símbolos mantêm a proporção. */
+.map-view .map-hud {
+  --hud-height: 58px;
+  position: absolute;
+  inset: auto max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.3fr 0.9fr;
+  align-items: stretch;
+  gap: 8px;
+  z-index: 9;
+  padding: 0;
+  max-width: 1080px;
+  margin-inline: auto;
+  pointer-events: none;
+}
+.map-hud .map-hud-card {
+  --hud-plaque: url("../../assets/jogo/mapa-hud/placa-ativo.webp");
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  max-width: none;
+  min-height: var(--hud-height);
+  height: var(--hud-height);
+  margin: 0;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #fff4cf;
+  text-align: left;
+  font:
+    400 16px/1.12 Lilita,
+    system-ui,
+    sans-serif;
+  isolation: isolate;
+}
+.map-hud-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 11px solid transparent;
+  border-inline-width: 30px;
+  border-image: var(--hud-plaque) 28 88 fill stretch;
+  pointer-events: none;
+  z-index: -1;
+}
+.map-hud-card[data-region-state="recuperada"],
+.map-hud-card[data-tree-state="restaurada"] {
+  --hud-plaque: url("../../assets/jogo/mapa-hud/placa-concluido.webp");
+}
+.map-hud-card[data-region-state="bloqueada"] {
+  --hud-plaque: url("../../assets/jogo/mapa-hud/placa-bloqueado.webp");
+}
+.map-hud-card > img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.map-hud-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.map-hud-copy strong {
+  font-weight: 400;
+}
+.map-hud-copy > span {
+  font:
+    700 11px/1.1 system-ui,
+    sans-serif;
+  color: #f5dd8a;
+}
+#map-current .map-hud-copy > span {
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.025em;
+}
+.map-hud #map-fragments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  gap: 2px 5px;
+  padding-inline: 13px;
+}
+.map-hud-caption {
+  grid-column: 1 / -1;
+  font:
+    700 10px/1.1 system-ui,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  color: #f5dd8a;
+}
+.map-hud-slots {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px;
+  align-items: center;
+  min-width: 0;
+}
+.map-hud-slot {
+  display: grid;
+  place-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 24px;
+  height: 24px;
+}
+.map-hud-slot :is(img, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.map-hud-slot[data-earned="true"] {
+  padding: 2px 5px;
+  box-sizing: border-box;
+}
+[data-map-count] {
+  font:
+    400 26px/1 Lilita,
+    system-ui,
+    sans-serif;
+  align-self: center;
+  color: #fff4cf;
+}
+.map-hud #map-backpack {
+  width: auto;
+  right: auto;
+  bottom: auto;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.map-hud #map-backpack:focus-visible,
+.map-hud-actions > button:focus-visible {
+  outline: 3px solid #fff2a8;
+  outline-offset: 3px;
+}
+.map-hud-actions {
+  position: absolute;
+  left: 51%;
+  bottom: calc(100% + 7px);
+  translate: -50% 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: clamp(132px, 18vw, 240px);
+  pointer-events: auto;
+}
+.map-hud-actions > .small-button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: normal;
+}
+.map-hud-actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+.island-ending .map-hud {
+  visibility: hidden;
+}
+.large-text .map-hud .map-hud-card {
+  padding-block: 3px;
+}
+.large-text .map-view .map-hud {
+  --hud-height: 70px;
+}
+.large-text .map-hud-caption {
+  font-size: 12px;
+}
+.large-text .map-hud-copy > strong {
+  font-size: 19px;
+}
+.large-text .map-hud-copy > span {
+  font-size: 13px;
+}
+.large-text #map-current .map-hud-copy > span {
+  font-size: 11px;
+}
+@media (orientation: landscape) and (max-height: 540px), (max-width: 900px) {
+  .map-view .island {
+    top: 6px;
+    bottom: 18px;
+  }
+  .map-view .map-hud {
+    --hud-height: 44px;
+    max-width: 640px;
+    inset-inline: max(6px, env(safe-area-inset-left))
+      max(6px, env(safe-area-inset-right));
+    bottom: max(5px, env(safe-area-inset-bottom));
+    grid-template-columns: 1.2fr 1fr 1.2fr 0.8fr;
+    gap: 4px;
+  }
+  .map-hud .map-hud-card {
+    padding: 3px 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .map-hud-card::before {
+    border-width: 8px 20px;
+  }
+  .map-hud-card > img {
+    width: 30px;
+    height: 30px;
+  }
+  .map-hud-copy {
+    gap: 2px;
+  }
+  .map-hud-copy > span {
+    font-size: 9px;
+  }
+  #map-current .map-hud-copy > span {
+    font-size: 8px;
+  }
+  .map-hud #map-fragments {
+    gap: 1px 4px;
+    padding-inline: 10px;
+  }
+  .map-hud-caption {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .map-hud-slot {
+    max-width: 19px;
+    height: 18px;
+  }
+  .map-hud-slot[data-earned="true"] {
+    padding: 1px 3px;
+  }
+  .map-hud-slots {
+    gap: 1px;
+  }
+  [data-map-count] {
+    font-size: 20px;
+  }
+  .map-hud-actions {
+    bottom: calc(100% + 5px);
+  }
+  .map-hud-actions > .small-button {
+    font-size: 11px;
+    padding: 4px;
+  }
+  .map-view > .flora-line {
+    top: 34%;
+    bottom: auto;
+  }
+  .large-text .map-hud-copy > strong {
+    font-size: 14px;
+  }
+  .large-text .map-view .map-hud {
+    --hud-height: 48px;
+  }
+  .large-text .map-hud .map-hud-card {
+    padding-block: 2px;
+  }
+  .large-text .map-hud-caption {
+    font-size: 10px;
+  }
+  .large-text .map-hud-copy > span {
+    font-size: 11px;
+  }
+  .large-text #map-current .map-hud-copy > span {
+    font-size: 9px;
+  }
+}
+.map-touch-layer {
+  position: absolute;
+  inset: 4px;
+  z-index: 3;
+  border-radius: 22px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.map-touch-dot {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #ffe9a5;
+  opacity: 0.3;
+  pointer-events: none;
+}
+.map-touch-layer.is-quiet {
+  background: #ffe9a529;
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  .map-view .island {
+    top: 8px;
+    bottom: 30px;
+  }
+  .map-hud-actions {
+    flex-direction: column;
+    width: 96px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-hud :is(button, img) {
+    transition: none;
+    animation: none;
+  }
+}

@@ -1,6 +1,6 @@
 "use strict";
 window.ReencontroRioAtlas = {
-  file: "assets/kai-rio-cuidado.webp",
+  file: "../../assets/jogo/reencontro/kai-rio-cuidado.webp",
   width: 2048,
   height: 1024,
   referenceHeight: 371.0,

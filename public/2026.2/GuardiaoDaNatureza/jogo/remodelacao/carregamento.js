@@ -22,16 +22,26 @@
     done = 0,
     failed = false,
     finished = false,
-    lastPercent = 0;
-  function render(label) {
+    lastPercent = 0,
+    started = 0,
+    stages = [];
+  function render() {
     if (failed || finished) return;
     lastPercent = total ? Math.min(99, Math.floor((done / total) * 100)) : 0;
-    root().querySelector("[data-load-status]").textContent =
-      label || "Preparando a trilha…";
+    const waiting = stages.filter((s) => s.status === "loading");
+    root().querySelector("[data-load-status]").textContent = waiting.length
+      ? "Preparando: " +
+        waiting
+          .slice(0, 2)
+          .map((s) => s.label.toLocaleLowerCase("pt-BR"))
+          .join(" e ") +
+        "…"
+      : "Finalizando os preparativos…";
     root().querySelector("[data-load-count]").textContent = total
       ? lastPercent + "%"
       : "Preparando…";
     const bar = root().querySelector('[role="progressbar"]');
+    bar.setAttribute("aria-valuetext", `${done} de ${total} etapas prontas`);
     if (total) bar.setAttribute("aria-valuenow", String(lastPercent));
     else bar.removeAttribute("aria-valuenow");
     root().querySelector("[data-load-fill]").style.width = lastPercent + "%";
@@ -45,11 +55,15 @@
     const node = root();
     node.className = "remodel-loading";
     node.hidden = false;
-    node.innerHTML = `<div class="remodel-load-center"><img class="remodel-load-logo" src="../raizes/assets/titulo.webp" width="1600" height="667" alt="Guardião da Natureza"><p class="eyebrow">PREPARANDO A TRILHA</p><h1>Carregando…</h1><h2>${names[id - 1]}</h2><div class="remodel-load-track" role="progressbar" aria-label="Carregamento da fase" aria-valuemin="0" aria-valuemax="100"><span data-load-fill></span></div><strong data-load-count></strong><p data-load-status></p><div class="remodel-load-tip"><strong>DICA DA FLORA</strong><p>${tips[id - 1]}</p></div><a class="remodel-retry" href="${location.href}" hidden>Tentar novamente</a></div>`;
+    node.innerHTML = `<div class="remodel-load-center"><img class="remodel-load-logo" src="../../assets/jogo/raizes/titulo.webp" width="1600" height="667" alt="Guardião da Natureza"><p class="eyebrow">PREPARANDO A TRILHA</p><h1>Carregando…</h1><h2>${names[id - 1]}</h2><div class="remodel-load-track" role="progressbar" aria-label="Carregamento da fase" aria-valuemin="0" aria-valuemax="100"><span data-load-fill></span></div><strong data-load-count></strong><p data-load-status></p><div class="remodel-load-tip"><strong>DICA DA FLORA</strong><p>${tips[id - 1]}</p></div><a class="remodel-retry" href="${location.href}" hidden>Tentar novamente</a></div>`;
     document.body.dataset.loadingState = "loading";
     render();
   }
   async function run(jobs) {
+    started = performance.now();
+    stages = jobs
+      .filter((j) => j.label)
+      .map((j) => ({ label: j.label, status: "loading", duration: 0 }));
     setup(jobs.filter((j) => j.label).length);
     return Promise.all(
       jobs.map((j) =>
@@ -57,8 +71,11 @@
           .then(j.load)
           .then((result) => {
             if (j.label) {
+              const stage = stages.find((s) => s.label === j.label);
+              stage.status = "ready";
+              stage.duration = Math.round(performance.now() - started);
               done++;
-              render("Pronto: " + j.label);
+              render();
             }
             return result;
           }),
@@ -76,6 +93,9 @@
     root()
       .querySelector('[role="progressbar"]')
       .setAttribute("aria-valuenow", "100");
+    root()
+      .querySelector('[role="progressbar"]')
+      .setAttribute("aria-valuetext", "Fase pronta");
     finished = true;
     document.body.dataset.loadingState = "ready";
     root().hidden = true;
@@ -96,6 +116,13 @@
     run,
     finish,
     fail,
-    state: () => ({ total, done, percent: lastPercent, failed, finished }),
+    state: () => ({
+      total,
+      done,
+      percent: lastPercent,
+      failed,
+      finished,
+      stages: stages.map((s) => ({ ...s })),
+    }),
   };
 })();

@@ -1,6 +1,7 @@
 /* Chiptune & Crystalline SFX: rich WebAudio synthesis for crystals, fire opal, equations, and UI. */
 (() => {
- let ctx, bus, noiseBuf, volume = 0.5, enabled = true, lastClink = -1, lastPulse = -1;
+ let ctx, bus, masterBus, noiseBuf, volume = 0.5, musicVolume = 0.5, enabled = true, masterMuted = false, lastClink = -1, lastPulse = -1;
+ let sustainedDuckActive = false, sustainedDuckFactor = 0.35, transientDuckFactor = 1.0, transientDuckTimer = null;
 
  function ensure(silent = false) {
   if (!ctx) {
@@ -8,12 +9,15 @@
    if (!C) return null;
    try {
     ctx = new C();
+    masterBus = ctx.createGain();
+    masterBus.gain.value = masterMuted ? 0 : 1;
     bus = ctx.createGain();
     bus.gain.value = enabled ? volume : 0;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.ratio.value = 6;
-    bus.connect(limiter).connect(ctx.destination);
+    bus.connect(masterBus);
+    masterBus.connect(limiter).connect(ctx.destination);
 
     // Pre-build white noise buffer for crystal shatters and Fire Opal crackling
     const sr = ctx.sampleRate || 44100;
@@ -439,6 +443,7 @@
   },
   playRiverNote(noteIdx = 0) {
    if (!enabled || !ensure()) return;
+   this.duckBgmTransient(0.24, 620);
    const freqs = [523.25, 587.33, 659.25, 783.99, 880.00];
    const f = freqs[Math.max(0, Math.min(freqs.length - 1, noteIdx))] || 523.25;
    const t = ctx.currentTime;
@@ -626,6 +631,16 @@
    return true;
   },
   stopAllMusic(except = null) {
+   const worlds = (typeof window !== 'undefined') ? window.TruePixelWorlds : null;
+   const keepingWorldsTrack = Boolean(worlds && (except === worlds.musicAudio || except === worlds.regularAudio) && worlds.riverMelody);
+   if (!keepingWorldsTrack) {
+    sustainedDuckActive = false;
+    transientDuckFactor = 1.0;
+    if (transientDuckTimer) {
+     clearTimeout(transientDuckTimer);
+     transientDuckTimer = null;
+    }
+   }
    if (menuTrack && menuTrack !== except) {
     clearFadeTimer(menuTrack);
     try { menuTrack.pause(); menuTrack.currentTime = 0; } catch (_) {}
@@ -640,7 +655,6 @@
      clearFadeTimer(cave.regularAudio);
      try { cave.regularAudio.pause(); } catch (_) {}
     }
-    const worlds = window.TruePixelWorlds;
     if (worlds?.regularAudio && worlds.regularAudio !== except) {
      clearFadeTimer(worlds.regularAudio);
      try { worlds.regularAudio.pause(); } catch (_) {}
@@ -649,6 +663,73 @@
      clearFadeTimer(worlds.musicAudio);
      try { worlds.musicAudio.pause(); } catch (_) {}
     }
+    if (window.FinalPhaseMusic && except !== window.FinalPhaseMusic) {
+     try { window.FinalPhaseMusic.stop(); } catch (_) {}
+    }
+   }
+  },
+  getContext(silent = false) {
+   return ensure(silent);
+  },
+  getMasterBus(silent = false) {
+   ensure(silent);
+   return masterBus || null;
+  },
+  getSfxBus(silent = false) {
+   ensure(silent);
+   return bus || null;
+  },
+  setMasterMuted(m) {
+   masterMuted = Boolean(m);
+   if (masterBus && ctx) {
+    const target = masterMuted ? 0 : 1;
+    if (typeof masterBus.gain.setTargetAtTime === 'function') {
+     masterBus.gain.setTargetAtTime(target, ctx.currentTime || 0, 0.015);
+    } else {
+     masterBus.gain.value = target;
+    }
+   }
+  },
+  setMusicVolume(v) {
+   const num = Number(v);
+   musicVolume = Math.max(0, Math.min(1, Number.isFinite(num) ? (num > 1 ? num / 100 : num) : 0.5));
+   if (typeof window !== 'undefined') {
+    window.FinalPhaseMusic?.syncVolume?.();
+   }
+  },
+  getMusicVolume() {
+   return musicVolume;
+  },
+  getBgmDuckFactor() {
+   return getBgmDuckFactor();
+  },
+  setBgmDucking(active, factor = 0.35) {
+   sustainedDuckActive = Boolean(active);
+   const num = Number(factor);
+   sustainedDuckFactor = Math.max(0.05, Math.min(1, Number.isFinite(num) ? num : 0.35));
+   if (!sustainedDuckActive && transientDuckTimer) {
+    clearTimeout(transientDuckTimer);
+    transientDuckTimer = null;
+    transientDuckFactor = 1.0;
+   }
+   applyBgmDucking();
+  },
+  duckBgmTransient(factor = 0.24, holdMs = 620) {
+   const num = Number(factor);
+   transientDuckFactor = Math.max(0.05, Math.min(1, Number.isFinite(num) ? num : 0.24));
+   applyBgmDucking();
+   if (transientDuckTimer) {
+    clearTimeout(transientDuckTimer);
+    transientDuckTimer = null;
+   }
+   const ms = Math.max(80, Number(holdMs) || 620);
+   transientDuckTimer = setTimeout(() => {
+    transientDuckTimer = null;
+    transientDuckFactor = 1.0;
+    applyBgmDucking();
+   }, ms);
+   if (transientDuckTimer && typeof transientDuckTimer.unref === 'function') {
+    transientDuckTimer.unref();
    }
   },
   VOICE_PROFILES,
@@ -658,6 +739,7 @@
   fadeInTrack,
   setupSeamlessLoop,
   checkSeamlessLoop,
+  acquireCachedAudio,
   get enabled() {
    return enabled;
   },
@@ -679,7 +761,7 @@
   }
  }
 
- function getEffectiveMusicVol() {
+ function getRawEffectiveMusicVol() {
   if (typeof window !== 'undefined' && window.TruePixelEngine?.GameHUD) {
    const hud = window.TruePixelEngine.GameHUD;
    if (hud.muted) return 0;
@@ -687,6 +769,30 @@
    if (Number.isFinite(v)) return Math.max(0, Math.min(1, v > 1 ? v / 100 : v));
   }
   return menuVol;
+ }
+
+ function getBgmDuckFactor() {
+  return Math.min(sustainedDuckActive ? sustainedDuckFactor : 1.0, transientDuckFactor);
+ }
+
+ function getEffectiveMusicVol() {
+  return getRawEffectiveMusicVol() * getBgmDuckFactor();
+ }
+
+ function applyBgmDucking() {
+  const rawVol = getRawEffectiveMusicVol();
+  const duckedVol = rawVol * getBgmDuckFactor();
+  if (typeof window !== 'undefined') {
+   const worlds = window.TruePixelWorlds;
+   for (const track of [worlds?.musicAudio, worlds?.regularAudio]) {
+    if (!track) continue;
+    track._fadeTargetVol = duckedVol;
+    if (!track.muted && !track._loopFadingOut) {
+     track.volume = rawVol <= 0 ? 0 : duckedVol;
+    }
+   }
+   window.FinalPhaseMusic?.syncVolume?.();
+  }
  }
 
  function fadeInTrack(audioEl, targetVol = 0.5, durationMs = 650, startOffset = 0) {
@@ -787,16 +893,62 @@
 
  const MENU_START_OFFSET = 3.2;
 
+ function sanitizeAudioRelPath(relPath) {
+  return String(relPath || '').split('#')[0].split('?')[0].trim();
+ }
+
  function getAssetUrl(relPath) {
+  const cleanPath = sanitizeAudioRelPath(relPath);
   try {
    const base = (typeof document !== 'undefined' && (document.querySelector('base')?.href || document.baseURI)) || (typeof location !== 'undefined' ? location.href : '');
-   if (base) return new URL(relPath, base).href;
+   if (base) {
+    const u = new URL(cleanPath, base);
+    u.search = '';
+    u.hash = '';
+    return u.href;
+   }
   } catch {}
-  return relPath;
+  return cleanPath;
+ }
+
+ function acquireCachedAudio(relPath, opts = {}) {
+  const cleanPath = sanitizeAudioRelPath(relPath);
+  const preloader = typeof window !== 'undefined' ? window.AssetPreloader : null;
+  if (preloader && typeof preloader.acquireAudio === 'function') {
+   const acquired = preloader.acquireAudio(cleanPath, opts);
+   if (acquired) return acquired;
+  }
+  if (typeof Audio === 'undefined') return null;
+  const a = new Audio(getAssetUrl(cleanPath));
+  a._src = cleanPath;
+  return a;
+ }
+
+ function isPreloaderOrBrinqueBlocking() {
+  if (typeof window === 'undefined') return false;
+  if (window.AssetPreloader?.active && window.CrystalAssetsReady === false) return true;
+  if (window.CrystalOnboarding?.waitingForPreloader) return true;
+  if (window.CrystalOnboarding?.brinqueSplashActive) return true;
+  return false;
+ }
+
+ function isCreditsOverlayActive() {
+  if (typeof window !== 'undefined' && window.RollingCredits?.active) return true;
+  if (typeof document !== 'undefined') {
+   const ds = document.body?.dataset;
+   if (ds?.creditsActive === 'true' || ds?.screen === 'credits') return true;
+  }
+  return false;
+ }
+
+ function isMenuAudioAllowedScreen() {
+  if (isCreditsOverlayActive()) return true;
+  if (typeof document === 'undefined' || !document.body?.dataset?.screen) return true;
+  return document.body.dataset.screen === 'home';
  }
 
  const hasAudio = typeof Audio !== 'undefined';
- const menuTrack = hasAudio ? new Audio(getAssetUrl('assets/audio/musica-menu.mp3')) : null;
+ const menuTrack = hasAudio ? acquireCachedAudio('assets/audio/musica-menu.mp3', { reserveForMenu: true }) : null;
  if (menuTrack) {
   menuTrack.loop = true;
   menuTrack.preload = 'auto';
@@ -812,8 +964,13 @@
 
  function startMenuTrackWithFade() {
   if (!menuTrack) return Promise.resolve();
-  fadeInTrack(menuTrack, menuVol, 650, MENU_START_OFFSET);
-  return menuTrack.play();
+  const hud = typeof window !== 'undefined' ? window.TruePixelEngine?.GameHUD : null;
+  const targetVol = (hud && (hud.muted || Number(hud.musicVol) <= 0)) ? 0 : menuVol;
+  menuTrack.muted = targetVol <= 0;
+  fadeInTrack(menuTrack, targetVol, 650, MENU_START_OFFSET);
+  if (targetVol <= 0) return Promise.resolve();
+  const p = menuTrack.play();
+  return p && typeof p.then === 'function' ? p : Promise.resolve();
  }
 
  let unlockActive = false;
@@ -823,10 +980,10 @@
   const events = ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown'];
   const handler = () => {
    ensure();
-   if (typeof window !== 'undefined' && window.CrystalOnboarding?.brinqueSplashActive) {
+   if (isPreloaderOrBrinqueBlocking()) {
     return;
    }
-   if (!document.body?.dataset?.screen || document.body.dataset.screen === 'home') {
+   if (isMenuAudioAllowedScreen()) {
     if (menuTrack && menuTrack.paused) {
      window.CrystalAudio?.stopAllMusic?.(menuTrack);
      startMenuTrackWithFade().then(() => { teardown(); }).catch(() => {});
@@ -861,7 +1018,7 @@
    if (menuTrack) fadeInTrack(menuTrack, menuVol, 650, MENU_START_OFFSET);
   },
   play() {
-   if (typeof document !== 'undefined' && document.body?.dataset?.screen && document.body.dataset.screen !== 'home') {
+   if (!isMenuAudioAllowedScreen()) {
     if (menuTrack) {
      clearFadeTimer(menuTrack);
      try { menuTrack.pause(); } catch (_) {}
@@ -870,6 +1027,15 @@
    }
    if (!menuTrack || !menuTrack.paused) return Promise.resolve();
    window.CrystalAudio?.stopAllMusic?.(menuTrack);
+   return startMenuTrackWithFade().catch(() => {
+    setupInteractionUnlock();
+   });
+  },
+  playForCredits() {
+   if (!isCreditsOverlayActive()) return Promise.resolve();
+   if (!menuTrack) return Promise.resolve();
+   window.CrystalAudio?.stopAllMusic?.(menuTrack);
+   try { menuTrack.currentTime = MENU_START_OFFSET; } catch (_) {}
    return startMenuTrackWithFade().catch(() => {
     setupInteractionUnlock();
    });
@@ -896,14 +1062,14 @@
     if (!menuTrack._fadingIn) {
      menuTrack.volume = menuVol;
     }
-    if (menuVol > 0 && menuTrack.paused && typeof document !== 'undefined' && (!document.body?.dataset?.screen || document.body.dataset.screen === 'home') && !(typeof window !== 'undefined' && window.CrystalOnboarding?.brinqueSplashActive)) {
+    if (menuVol > 0 && menuTrack.paused && isMenuAudioAllowedScreen() && !isPreloaderOrBrinqueBlocking()) {
      startMenuTrackWithFade().catch(() => {});
     }
    }
   },
   autoStart() {
    if (!menuTrack) return;
-   if (typeof window !== 'undefined' && window.CrystalOnboarding?.brinqueSplashActive) return;
+   if (isPreloaderOrBrinqueBlocking()) return;
    const p = startMenuTrackWithFade();
    if (p && typeof p.catch === 'function') {
     p.catch(() => {

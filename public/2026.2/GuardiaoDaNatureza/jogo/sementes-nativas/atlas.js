@@ -1,6 +1,6 @@
 "use strict";
 window.SementesAtlas = {
-  file: "assets/sementes-arvores.webp",
+  file: "../../assets/jogo/sementes-nativas/sementes-arvores.webp",
   width: 1247,
   height: 1261,
   frames: [

@@ -12,6 +12,149 @@
  */
 (function (global) {
   const W = 320, H = 180, SPRITE_FPS = 12, SIM_HZ = 60;
+
+  function ensureSpriteModules(requiredKeys = [], moduleFiles = []) {
+    const bag = global.TruePixelSprites || (global.TruePixelSprites = {});
+    const allReady = requiredKeys.length > 0 && requiredKeys.every((k) => bag[k] !== undefined);
+    if (allReady) return bag;
+    if (
+      typeof process !== 'undefined' &&
+      process.versions &&
+      process.versions.node &&
+      typeof process.getBuiltinModule === 'function'
+    ) {
+      try {
+        const fsMod = process.getBuiltinModule('node:fs');
+        const pathMod = process.getBuiltinModule('node:path');
+        for (const file of moduleFiles) {
+          const full = pathMod.resolve(process.cwd(), 'js', 'sprites', file);
+          if (fsMod.existsSync(full)) {
+            const code = fsMod.readFileSync(full, 'utf8');
+            new Function('window', 'globalThis', code)(global, global);
+          }
+        }
+      } catch (_) {}
+    }
+    return global.TruePixelSprites || bag;
+  }
+
+  const SPR = ensureSpriteModules(
+    ['PROTAG_IDLE_ROWS', 'ORDEM_FAIRY_ROWS', 'ARACI_IDLE_ROW', 'SIDE_STAR_MAP', 'Q_TUT_ROWS'],
+    ['protagonist-sprites.js', 'guardians-sprites.js', 'ui-and-fx-sprites.js']
+  );
+  const SAFE_ZONES = Object.freeze({
+    HUD_TOP_MIN_Y: 0,
+    HUD_TOP_MAX_Y: 22,          // y = 0..22 reservado exclusivamente para a barra superior do HUD
+    CONTENT_MIN_Y: 24,          // folga mínima de 2px abaixo da barra superior para modais/balões/banners
+    RIGHT_PANEL_MIN_X: 248,     // x = 248..320 reservado para painel lateral direito de etapas (quando aberto)
+    RIGHT_PANEL_MAX_X: 320,
+    PLAYFIELD_MIN_X: 0,
+    PLAYFIELD_MAX_X: 320,
+    PLAYFIELD_MAX_X_WITH_PANEL: 248,
+    PLAYFIELD_MAX_Y: 180
+  });
+
+  // Fonte única de verdade para a nomenclatura oficial dos 4 biomas + Porta Ancestral
+  const WORLD_CATALOG = Object.freeze({
+    cave: Object.freeze({
+      id: 0,
+      worldIndex: 1,
+      key: 'cave',
+      name: 'Caverna',
+      title: 'Mundo 1 — Caverna',
+      subtitle: 'O despertar',
+      hudLabel: 'Caverna',
+      gem: 'fairy',
+      gemLabel: 'Gema da Fada',
+      healed: 'A Fada das Gemas está livre. A jornada pelas gemas primordiais começa.',
+      x: 5,
+      y: 0
+    }),
+    forest: Object.freeze({
+      id: 1,
+      worldIndex: 2,
+      key: 'forest',
+      name: 'Floresta',
+      title: 'Mundo 2 — Floresta',
+      subtitle: 'O coração da terra',
+      hudLabel: 'Floresta',
+      gem: 'emerald',
+      gemLabel: 'Esmeralda Primordial',
+      healed: 'As folhas e os sons voltam à floresta.',
+      x: 60,
+      y: 0
+    }),
+    river: Object.freeze({
+      id: 2,
+      worldIndex: 3,
+      key: 'river',
+      name: 'Rio',
+      title: 'Mundo 3 — Rio',
+      subtitle: 'O canto das nascentes',
+      hudLabel: 'Rio',
+      gem: 'paraiba',
+      gemLabel: 'Turmalina Paraíba Primordial',
+      healed: 'A correnteza recupera sua transparência e sua vida.',
+      x: 60,
+      y: 88
+    }),
+    caatinga: Object.freeze({
+      id: 3,
+      worldIndex: 4,
+      key: 'caatinga',
+      name: 'Caatinga',
+      title: 'Mundo 4 — Caatinga',
+      subtitle: 'O florescer do sertão',
+      hudLabel: 'Caatinga',
+      gem: 'fire-opal',
+      gemLabel: 'Opala de Fogo Primordial',
+      healed: 'A água retorna às cacimbas e a Caatinga floresce.',
+      x: 0,
+      y: 88
+    }),
+    sanctuary: Object.freeze({
+      id: 4,
+      worldIndex: 5,
+      key: 'sanctuary',
+      name: 'Porta Ancestral',
+      title: 'Porta Ancestral',
+      subtitle: 'A sinfonia final',
+      hudLabel: 'Porta Ancestral',
+      gem: 'all',
+      gemLabel: 'As Quatro Gemas Primordiais',
+      healed: 'Os quatro biomas cantam juntos em harmonia.',
+      x: 32,
+      y: 60
+    })
+  });
+
+  const WORLD_CATALOG_ORDER = Object.freeze([
+    WORLD_CATALOG.cave,
+    WORLD_CATALOG.forest,
+    WORLD_CATALOG.river,
+    WORLD_CATALOG.caatinga,
+    WORLD_CATALOG.sanctuary
+  ]);
+
+  function getWorldMeta(input) {
+    if (input && typeof input === 'object') {
+      if (input.id === 21 || input.final) return WORLD_CATALOG.sanctuary;
+      if (typeof input.key === 'string') return getWorldMeta(input.key);
+      if (typeof input.world === 'number') return WORLD_CATALOG_ORDER[input.world] || WORLD_CATALOG.cave;
+    }
+    if (typeof input === 'number') {
+      return WORLD_CATALOG_ORDER[input] || WORLD_CATALOG.cave;
+    }
+    if (typeof input === 'string') {
+      const k = input.trim().toLowerCase();
+      if (k === 'cave' || k === 'caverna') return WORLD_CATALOG.cave;
+      if (k === 'forest' || k === 'floresta') return WORLD_CATALOG.forest;
+      if (k === 'river' || k === 'rio') return WORLD_CATALOG.river;
+      if (k === 'caatinga') return WORLD_CATALOG.caatinga;
+      if (k === 'sanctuary' || k === 'porta' || k === 'porta ancestral' || k === 'final') return WORLD_CATALOG.sanctuary;
+    }
+    return WORLD_CATALOG.cave;
+  }
   const R = Math.round;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const easeInOut = p => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
@@ -56,12 +199,14 @@
   }
 
   function fromMap(rows, map) {
+    if (!Array.isArray(rows) || !rows.length || !rows[0]) return mk(1, 1)[0];
     const h = rows.length, w = rows[0].length;
     const [c, x] = mk(w, h);
+    const pal = map || {};
     for (let j = 0; j < h; j++) {
       const row = rows[j];
       for (let i = 0; i < w; i++) {
-        const col = map[row[i]];
+        const col = pal[row[i]];
         if (col) {
           x.fillStyle = col;
           x.fillRect(i, j, 1, 1);
@@ -72,6 +217,7 @@
   }
 
   function silhouette(rows, col) {
+    if (!Array.isArray(rows) || !rows.length) return mk(1, 1)[0];
     const m = {};
     for (const r of rows) {
       for (const ch of r) {
@@ -81,7 +227,15 @@
     return fromMap(rows, m);
   }
 
+  const MIRROR_CANVAS_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
   function mirrorCanvas(c) {
+    if (!c) return c;
+    if (MIRROR_CANVAS_CACHE) {
+      const cached = MIRROR_CANVAS_CACHE.get(c);
+      if (cached && cached.width === c.width && cached.height === c.height) {
+        return cached;
+      }
+    }
     const [m, x] = mk(c.width, c.height);
     if (x && typeof x.translate === 'function' && typeof x.scale === 'function') {
       x.translate(c.width, 0);
@@ -91,7 +245,29 @@
       x.drawImage(c, 0, 0);
     }
     if (c.hib) m.hib = true;
+    if (MIRROR_CANVAS_CACHE) {
+      MIRROR_CANVAS_CACHE.set(c, m);
+    }
     return m;
+  }
+
+  let _bgScratchImage = null;
+  function bakeBufferToCanvas(u32Buf, width, height, highContrast = false, scrimAlpha = 0.52) {
+    const [c, octx] = mk(width, height);
+    octx.imageSmoothingEnabled = false;
+    if (typeof ImageData === 'function' && typeof octx.putImageData === 'function') {
+      if (!_bgScratchImage || _bgScratchImage.width !== width || _bgScratchImage.height !== height) {
+        _bgScratchImage = new ImageData(width, height);
+      }
+      new Uint32Array(_bgScratchImage.data.buffer).set(u32Buf);
+      octx.putImageData(_bgScratchImage, 0, 0);
+    }
+    if (highContrast) {
+      const hudCutY = Math.round((20 / H) * height);
+      octx.fillStyle = `rgba(4, 6, 18, ${clamp(scrimAlpha, 0.25, 0.88)})`;
+      octx.fillRect(0, hudCutY, width, height - hudCutY);
+    }
+    return c;
   }
 
   // Utilitários de desenho 1-bit / True Pixel no contexto alvo
@@ -410,6 +586,12 @@
     scaleY: 1,
     dpr: 1,
     _lastRectKey: '',
+    _cachedRect: null,
+    _layoutDirty: true,
+    _lastDpr: 0,
+    _lastFrameScale: null,
+    _resizeObserver: null,
+    _observedCanvas: null,
     _clipStack: [],
     _eventsBound: false,
 
@@ -424,6 +606,33 @@
 
     isRealCanvas(cv) {
       return Boolean(this.canUseDOM() && cv && cv instanceof global.HTMLCanvasElement);
+    },
+
+    invalidateLayout() {
+      this._layoutDirty = true;
+      this._cachedRect = null;
+    },
+
+    observeCanvas(gameCanvas) {
+      if (this._observedCanvas === gameCanvas) return;
+      if (this._resizeObserver && typeof this._resizeObserver.disconnect === 'function') {
+        try { this._resizeObserver.disconnect(); } catch (_) {}
+      }
+      this._resizeObserver = null;
+      this._observedCanvas = gameCanvas || null;
+      if (typeof global.ResizeObserver === 'function' && gameCanvas) {
+        try {
+          this._resizeObserver = new global.ResizeObserver(() => {
+            this.invalidateLayout();
+            if (this.targetCanvas === gameCanvas) {
+              this.syncLayout(gameCanvas, true);
+            }
+          });
+          this._resizeObserver.observe(gameCanvas);
+        } catch (_) {
+          this._resizeObserver = null;
+        }
+      }
     },
 
     ensureOverlay() {
@@ -466,11 +675,13 @@
       if (this._eventsBound) return;
       this._eventsBound = true;
       const onLayoutChange = () => {
-        if (this.targetCanvas) this.syncLayout(this.targetCanvas);
+        this.invalidateLayout();
+        if (this.targetCanvas) this.syncLayout(this.targetCanvas, true);
       };
       if (typeof global.addEventListener === 'function') {
         global.addEventListener('resize', onLayoutChange);
         global.addEventListener('orientationchange', onLayoutChange);
+        global.addEventListener('scroll', onLayoutChange, { passive: true });
       }
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         document.addEventListener('fullscreenchange', onLayoutChange);
@@ -480,19 +691,39 @@
       }
     },
 
-    syncLayout(gameCanvas) {
+    syncLayout(gameCanvas, force = false) {
       if (!this.isRealCanvas(gameCanvas)) {
         this.active = false;
         this.targetCanvas = null;
+        this.invalidateLayout();
         return false;
       }
       const ov = this.ensureOverlay();
       if (!ov || !this.ctx) {
         this.active = false;
+        this.invalidateLayout();
         return false;
       }
 
       const hidden = Boolean(gameCanvas.hidden || (gameCanvas.style && gameCanvas.style.display === 'none'));
+      const dpr = clamp(Number(global.devicePixelRatio) || 1, 1, 3);
+      const frameScale = Number(global.CrystalFrameScale) || 1;
+
+      if (
+        !force &&
+        !this._layoutDirty &&
+        this._cachedRect &&
+        this.targetCanvas === gameCanvas &&
+        this.active &&
+        !hidden &&
+        dpr === this._lastDpr &&
+        frameScale === this._lastFrameScale
+      ) {
+        this.ctx.imageSmoothingEnabled = true;
+        return true;
+      }
+
+      this.observeCanvas(gameCanvas);
       const rect = typeof gameCanvas.getBoundingClientRect === 'function'
         ? gameCanvas.getBoundingClientRect()
         : { left: 0, top: 0, width: 0, height: 0 };
@@ -504,10 +735,10 @@
         this.ctx.clearRect(0, 0, ov.width, ov.height);
         this.active = false;
         this._lastRectKey = '';
+        this.invalidateLayout();
         return false;
       }
 
-      const dpr = clamp(Number(global.devicePixelRatio) || 1, 1, 3);
       const targetW = Math.max(1, Math.round(rect.width * dpr));
       const targetH = Math.max(1, Math.round(rect.height * dpr));
       const key = `${rect.left.toFixed(2)}|${rect.top.toFixed(2)}|${rect.width.toFixed(2)}|${rect.height.toFixed(2)}|${targetW}|${targetH}`;
@@ -526,6 +757,10 @@
         this._lastRectKey = key;
       }
 
+      this._cachedRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      this._layoutDirty = false;
+      this._lastDpr = dpr;
+      this._lastFrameScale = frameScale;
       this.targetCanvas = gameCanvas;
       this.dpr = dpr;
       this.scaleX = ov.width / W;
@@ -550,6 +785,7 @@
       this._clipStack = [];
       this.active = false;
       this._lastRectKey = '';
+      this.invalidateLayout();
       if (this.canvas) {
         if (this.ctx) {
           this.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -662,8 +898,11 @@
     },
 
     measureLogicalText(ctx, text, fontPx, fontFamily = '"Fredoka", "Segoe UI", system-ui, sans-serif', weight = '700') {
-      if (!this.isActiveFor(ctx)) return null;
-      const m = this.getTransformInfo(ctx);
+      const effCtx = ctx || (this.active && this.targetCanvas && typeof this.targetCanvas.getContext === 'function'
+        ? this.targetCanvas.getContext('2d')
+        : null);
+      if (!this.isActiveFor(effCtx)) return null;
+      const m = this.getTransformInfo(effCtx);
       if (m.sx <= 0 || m.sy <= 0) return null;
       const pxFont = Math.max(10, fontPx * m.sy);
       const octx = this.ctx;
@@ -879,31 +1118,72 @@
     const regex = /\{([a-zA-Z0-9_#]+):([^}]+)\}|\*\*([^*]+)\*\*/g;
     const tokens = [];
     let lastIndex = 0;
+    let pendingPrefix = '';
     let match;
 
-    const pushWords = (subText, color) => {
+    const CLOSING_PUNCT_ONLY = /^[!?,.:;)\]}»…]+$/;
+    const LEADING_CLOSING_PUNCT = /^([!?,.:;)\]}»…"']+)(.*)$/;
+    const OPENING_PREFIX_ONLY = /^[(\[{«"']+$/;
+
+    const pushWords = (subText, color, glueLeft = false, allowTrailingPrefix = false) => {
+      if (!subText) return;
+      const hasLeadingSpace = /^\s/.test(subText);
+      const hasTrailingSpace = /\s$/.test(subText);
       const parts = subText.split(/\s+/).filter(Boolean);
-      for (const w of parts) {
+      for (let i = 0; i < parts.length; i++) {
+        let w = parts[i];
+        const isFirst = (i === 0);
+        const isLast = (i === parts.length - 1);
+
+        if (pendingPrefix) {
+          w = pendingPrefix + w;
+          pendingPrefix = '';
+        }
+
+        if (tokens.length > 0) {
+          if (CLOSING_PUNCT_ONLY.test(w)) {
+            tokens[tokens.length - 1].text += w;
+            continue;
+          }
+          if (isFirst && glueLeft && !hasLeadingSpace) {
+            const pm = LEADING_CLOSING_PUNCT.exec(w);
+            if (pm) {
+              tokens[tokens.length - 1].text += pm[1];
+              w = pm[2];
+              if (!w) continue;
+            }
+          }
+        }
+
+        if (isLast && allowTrailingPrefix && !hasTrailingSpace && OPENING_PREFIX_ONLY.test(w)) {
+          pendingPrefix += w;
+          continue;
+        }
+
         tokens.push({ text: w, color: color || null });
       }
     };
 
     while ((match = regex.exec(str)) !== null) {
       if (match.index > lastIndex) {
-        pushWords(str.slice(lastIndex, match.index), null);
+        pushWords(str.slice(lastIndex, match.index), null, lastIndex > 0, true);
       }
       if (match[1] && match[2] !== undefined) {
         const colKey = match[1].toLowerCase();
         const resolvedColor = RICH_COLOR_MAP[colKey] || (match[1].startsWith('#') ? match[1] : '#38bdf8');
-        pushWords(match[2], resolvedColor);
+        pushWords(match[2], resolvedColor, match.index === lastIndex && lastIndex > 0, false);
       } else if (match[3] !== undefined) {
-        pushWords(match[3], '#fbbf24');
+        pushWords(match[3], '#fbbf24', match.index === lastIndex && lastIndex > 0, false);
       }
       lastIndex = regex.lastIndex;
     }
 
     if (lastIndex < str.length) {
-      pushWords(str.slice(lastIndex), null);
+      pushWords(str.slice(lastIndex), null, lastIndex > 0, false);
+    }
+
+    if (pendingPrefix) {
+      tokens.push({ text: pendingPrefix, color: null });
     }
 
     return tokens;
@@ -996,7 +1276,7 @@
         const col = word.color || defaultCol;
         const rx = useOverlay ? curX : R(curX);
 
-        if (!renderHDCanvasLine(ctx, word.text, rx, cy, col, shadowCol, word.width + 6, lineHeight, 'left', useOverlay ? { fontPx } : null)) {
+        if (!renderHDCanvasLine(ctx, word.text, rx, cy, col, shadowCol, word.width + 8, lineHeight, 'left', useOverlay ? { fontPx } : null)) {
           let px = R(curX);
           for (let c = 0; c < word.text.length; c++) {
             const ch = word.text[c];
@@ -1021,30 +1301,31 @@
   // ============================================================================
   function drawParchmentBox(ctx, bx, by, bw, bh, opts = {}) {
     bx = R(bx); by = R(by); bw = R(bw); bh = R(bh);
+    const hc = typeof CanvasA11y !== 'undefined' && CanvasA11y.isHighContrast();
     TextOverlay.clearLogicalRect(ctx, bx, by, bw, bh);
     // Sombra projetada suave sob a caixa
-    ctx.fillStyle = 'rgba(8, 6, 14, 0.6)';
+    ctx.fillStyle = hc ? 'rgba(0, 0, 0, 0.85)' : 'rgba(8, 6, 14, 0.6)';
     ctx.fillRect(bx + 2, by + 3, bw, bh);
 
     // Borda externa escura (#14111c) com cantos chanfrados
-    ctx.fillStyle = '#14111c';
+    ctx.fillStyle = hc ? '#000000' : '#14111c';
     ctx.fillRect(bx + 1, by, bw - 2, bh);
     ctx.fillRect(bx, by + 1, bw, bh - 2);
 
     // Fundo de alto contraste (#262338) + miolo escuro (#1c1a2b)
-    ctx.fillStyle = '#262338';
+    ctx.fillStyle = hc ? '#070a18' : '#262338';
     ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-    ctx.fillStyle = '#1c1a2b';
+    ctx.fillStyle = hc ? '#040610' : '#1c1a2b';
     ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
 
     // Borda interna dourada/bronze (#bfa36f) + cantoneiras (#d9bf86)
-    ctx.fillStyle = '#8c7d70';
+    ctx.fillStyle = hc ? '#ffffff' : '#8c7d70';
     ctx.fillRect(bx + 2, by + 2, bw - 4, 1);
     ctx.fillRect(bx + 2, by + bh - 3, bw - 4, 1);
     ctx.fillRect(bx + 2, by + 2, 1, bh - 4);
     ctx.fillRect(bx + bw - 3, by + 2, 1, bh - 4);
 
-    ctx.fillStyle = '#bfa36f';
+    ctx.fillStyle = hc ? '#ffea31' : '#bfa36f';
     ctx.fillRect(bx + 2, by + 2, 3, 2);
     ctx.fillRect(bx + bw - 5, by + 2, 3, 2);
     ctx.fillRect(bx + 2, by + bh - 4, 3, 2);
@@ -1053,9 +1334,9 @@
     // Faixa opcional de cabeçalho
     if (opts.headerH) {
       const hh = opts.headerH;
-      ctx.fillStyle = opts.headerBg || '#3d2b24';
+      ctx.fillStyle = hc ? '#0d1a38' : (opts.headerBg || '#3d2b24');
       ctx.fillRect(bx + 3, by + 3, bw - 6, hh);
-      ctx.fillStyle = '#8c7d70';
+      ctx.fillStyle = hc ? '#ffea31' : '#8c7d70';
       ctx.fillRect(bx + 3, by + 3 + hh, bw - 6, 1);
     }
 
@@ -1085,13 +1366,532 @@
 
 
   // ============================================================================
+  // 1B. CAMADA UNIFICADA DE ACESSIBILIDADE (CrystalSettings, CrystalNarrator, CanvasA11y)
+  // ============================================================================
+  const CrystalSettings = (() => {
+    const STORAGE_KEY = 'crystal-campaign-v4';
+    const DEFAULTS = Object.freeze({
+      music: 0.5,
+      fx: 0.5,
+      muted: false,
+      voice: false,
+      contrast: false,
+      colorblind: false,
+      motion: false,
+      assist: false,
+      frameScale: 1
+    });
+    let state = { ...DEFAULTS };
+    const listeners = new Set();
+
+    function sanitize(raw) {
+      const out = {};
+      if (!raw || typeof raw !== 'object') return out;
+      for (const k of ['music', 'fx']) {
+        if (Number.isFinite(Number(raw[k])) && raw[k] !== '' && raw[k] !== null && raw[k] !== undefined) {
+          let v = Number(raw[k]);
+          if (v > 1) v = v / 100;
+          if (v > 0 && v <= 0.02) v = 0.5;
+          out[k] = clamp(v, 0, 1);
+        }
+      }
+      for (const k of ['muted', 'voice', 'contrast', 'colorblind', 'motion', 'assist']) {
+        if (typeof raw[k] === 'boolean') out[k] = raw[k];
+      }
+      if (Number.isFinite(Number(raw.frameScale)) && raw.frameScale !== '' && raw.frameScale !== null && raw.frameScale !== undefined) {
+        let fs = Number(raw.frameScale);
+        if (fs > 2) fs = fs / 100;
+        out.frameScale = Math.round(clamp(fs, 0.8, 1.2) * 100) / 100;
+      }
+      return out;
+    }
+
+    function getSafeStorage() {
+      try {
+        if (typeof global === 'undefined') return null;
+        if (typeof process !== 'undefined' && process?.versions?.node) {
+          const desc = Object.getOwnPropertyDescriptor(global, 'localStorage');
+          if (!desc || typeof desc.get === 'function') return null;
+        }
+        const ls = global.localStorage;
+        if (ls && typeof ls.getItem === 'function' && typeof ls.setItem === 'function') {
+          return ls;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function load() {
+      let parsed = null;
+      try {
+        const ls = getSafeStorage();
+        if (ls) {
+          parsed = JSON.parse(ls.getItem(STORAGE_KEY) || 'null');
+        }
+      } catch (_) {
+        parsed = null;
+      }
+      const clean = parsed && parsed.settings ? sanitize(parsed.settings) : {};
+      state = { ...DEFAULTS, ...clean };
+      applyToRuntime({ notifyListeners: false });
+      return { ...state };
+    }
+
+    function save() {
+      try {
+        const ls = getSafeStorage();
+        if (!ls) return false;
+        let existing = {};
+        try {
+          const raw = ls.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : null;
+          if (parsed && typeof parsed === 'object') existing = parsed;
+        } catch (_) {}
+        existing.version = existing.version || 4;
+        existing.settings = { ...state };
+        ls.setItem(STORAGE_KEY, JSON.stringify(existing));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function applyToRuntime(opts = {}) {
+      if (typeof document !== 'undefined' && document.body && document.body.classList && typeof document.body.classList.toggle === 'function') {
+        document.body.classList.toggle('high-contrast', Boolean(state.contrast));
+        document.body.classList.toggle('reduce-motion', Boolean(state.motion));
+        document.body.classList.toggle('colorblind-mode', Boolean(state.colorblind));
+      }
+      if (typeof document !== 'undefined' && document.documentElement?.style?.setProperty) {
+        document.documentElement.style.setProperty('--game-frame-scale', String(state.frameScale));
+      }
+      global.CrystalFrameScale = state.frameScale;
+      if (typeof GameHUD !== 'undefined' && GameHUD) {
+        GameHUD.musicVol = Math.round(state.music * 100);
+        GameHUD.sfxVol = Math.round(state.fx * 100);
+        GameHUD.muted = Boolean(state.muted);
+        GameHUD.reducedMotion = Boolean(state.motion);
+        GameHUD.highContrast = Boolean(state.contrast);
+        GameHUD.colorblind = Boolean(state.colorblind);
+        GameHUD.voice = Boolean(state.voice);
+        GameHUD.assist = Boolean(state.assist);
+        if (typeof GameHUD.syncAudio === 'function') {
+          GameHUD.syncAudio();
+        }
+      }
+      if (!state.voice && typeof CrystalNarrator !== 'undefined') {
+        CrystalNarrator.stop();
+      }
+      if (opts.notifyListeners !== false) {
+        for (const fn of listeners) {
+          try { fn({ ...state }); } catch (_) {}
+        }
+      }
+    }
+
+    function get() {
+      return { ...state };
+    }
+
+    function update(patch = {}, opts = {}) {
+      const clean = sanitize(patch);
+      state = { ...state, ...clean };
+      applyToRuntime({ notifyListeners: opts.notifyListeners !== false });
+      if (opts.persist !== false) {
+        save();
+      }
+      return { ...state };
+    }
+
+    function set(key, val, opts = {}) {
+      return update({ [key]: val }, opts);
+    }
+
+    function reset(opts = {}) {
+      state = { ...DEFAULTS };
+      applyToRuntime({ notifyListeners: opts.notifyListeners !== false });
+      if (opts.persist !== false) save();
+      return { ...state };
+    }
+
+    function subscribe(fn) {
+      if (typeof fn !== 'function') return () => {};
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+
+    return {
+      STORAGE_KEY,
+      DEFAULTS,
+      sanitize,
+      load,
+      save,
+      get,
+      update,
+      set,
+      reset,
+      applyToRuntime,
+      subscribe
+    };
+  })();
+
+  const CrystalNarrator = {
+    lastSpokenText: '',
+    lastSpokenAt: 0,
+
+    stripMarkup(text) {
+      return String(text || '')
+        .replace(/\{[a-zA-Z0-9_#]+:([^}]*)\}/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
+    },
+
+    isAvailable() {
+      return Boolean(
+        typeof global !== 'undefined' &&
+        global.speechSynthesis &&
+        typeof global.speechSynthesis.speak === 'function'
+      );
+    },
+
+    stop() {
+      try {
+        if (typeof global !== 'undefined' && global.speechSynthesis && typeof global.speechSynthesis.cancel === 'function') {
+          global.speechSynthesis.cancel();
+        }
+      } catch (_) {}
+    },
+
+    speak(text, opts = {}) {
+      const enabled = Boolean(opts.force || CrystalSettings.get().voice);
+      if (!enabled) return false;
+      const clean = this.stripMarkup(text);
+      if (!clean) return false;
+      this.lastSpokenText = clean;
+      this.lastSpokenAt = Date.now();
+      if (!this.isAvailable()) return false;
+      try {
+        if (opts.interrupt !== false) {
+          this.stop();
+        }
+        const UtteranceCtor = typeof global.SpeechSynthesisUtterance === 'function'
+          ? global.SpeechSynthesisUtterance
+          : null;
+        const utter = UtteranceCtor ? new UtteranceCtor(clean) : { text: clean };
+        utter.lang = 'pt-BR';
+        utter.rate = Number.isFinite(opts.rate) ? opts.rate : 0.95;
+        utter.pitch = Number.isFinite(opts.pitch) ? opts.pitch : 1.0;
+        global.speechSynthesis.speak(utter);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    },
+
+    announce(text, opts = {}) {
+      return CanvasA11y.announce(text, { ...opts, speak: opts.speak !== false });
+    }
+  };
+
+  const CanvasA11y = {
+    lastAnnouncement: '',
+
+    isHighContrast() {
+      const s = CrystalSettings.get();
+      if (s.contrast) return true;
+      if (typeof GameHUD !== 'undefined' && GameHUD.highContrast) return true;
+      if (typeof document !== 'undefined' && document.body?.classList?.contains?.('high-contrast')) return true;
+      return false;
+    },
+
+    isColorblind() {
+      const s = CrystalSettings.get();
+      if (s.colorblind) return true;
+      if (typeof GameHUD !== 'undefined' && GameHUD.colorblind) return true;
+      if (typeof document !== 'undefined' && document.body?.classList?.contains?.('colorblind-mode')) return true;
+      return false;
+    },
+
+    ensureLiveRegion() {
+      if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+      let el = document.getElementById('crystalAriaLive');
+      if (!el && typeof document.createElement === 'function' && document.body && typeof document.body.appendChild === 'function') {
+        el = document.createElement('div');
+        el.id = 'crystalAriaLive';
+        el.className = 'sr-only';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.setAttribute('aria-atomic', 'true');
+        document.body.appendChild(el);
+      }
+      return el;
+    },
+
+    announce(text, opts = {}) {
+      const clean = CrystalNarrator.stripMarkup(text);
+      if (!clean) return '';
+      this.lastAnnouncement = clean;
+      const el = this.ensureLiveRegion();
+      if (el) {
+        if (el.textContent === clean) el.textContent = '';
+        el.textContent = clean;
+      }
+      if (opts.speak !== false && CrystalSettings.get().voice) {
+        CrystalNarrator.speak(clean, opts);
+      }
+      return clean;
+    },
+
+    drawHighContrastScrim(ctx, alpha = 0.56) {
+      if (!ctx || !this.isHighContrast()) return false;
+      if (typeof ctx.save === 'function') ctx.save();
+      ctx.fillStyle = `rgba(4, 6, 18, ${clamp(alpha, 0.25, 0.88)})`;
+      ctx.fillRect(0, 20, W, H - 20);
+      if (typeof ctx.restore === 'function') ctx.restore();
+      return true;
+    },
+
+    getGemAccessibilityProfile(type = 'white', isShadow = false) {
+      const shapeByType = {
+        white: 'circle',
+        rose: 'diamond',
+        opal: 'triangle',
+        citrine: 'square',
+        aqua: 'drop',
+        emerald: 'hex'
+      };
+      const shape = shapeByType[type] || 'circle';
+      const cb = this.isColorblind();
+      const hc = this.isHighContrast();
+
+      if (cb) {
+        // Paleta Okabe-Ito amigável a daltonismo (protanopia, deuteranopia e tritanopia)
+        const cbPure = {
+          white:   { core: '#ffffff', mid: '#56b4e9', rim: '#002b49', spec: '#ffffff', link: '#56b4e9', badgeCol: '#bae6fd' },
+          rose:    { core: '#fff7fb', mid: '#cc79a7', rim: '#4a1034', spec: '#ffffff', link: '#cc79a7', badgeCol: '#fbcfe8' },
+          opal:    { core: '#fff8ec', mid: '#d55e00', rim: '#431400', spec: '#fff0b8', link: '#e69f00', badgeCol: '#fed7aa' },
+          citrine: { core: '#fffff0', mid: '#f0e442', rim: '#3f3500', spec: '#ffffff', link: '#e69f00', badgeCol: '#fef08a' },
+          aqua:    { core: '#f0fffc', mid: '#009e73', rim: '#002e20', spec: '#ffffff', link: '#009e73', badgeCol: '#99f6e4' },
+          emerald: { core: '#f0fff4', mid: '#0072b2', rim: '#001d36', spec: '#ffffff', link: '#56b4e9', badgeCol: '#bfdbfe' }
+        };
+        const cbShadow = {
+          white:   { core: '#070914', mid: '#1b3554', rim: '#7dd3fc', spec: '#e0f2fe', link: '#38bdf8', badgeCol: '#7dd3fc' },
+          rose:    { core: '#120714', mid: '#521a3e', rim: '#f472b6', spec: '#fce7f3', link: '#cc79a7', badgeCol: '#f472b6' },
+          opal:    { core: '#170904', mid: '#592306', rim: '#fb923c', spec: '#ffedd5', link: '#d55e00', badgeCol: '#fb923c' },
+          citrine: { core: '#141104', mid: '#4d4206', rim: '#fde047', spec: '#fef9c3', link: '#f0e442', badgeCol: '#fde047' },
+          aqua:    { core: '#041410', mid: '#094030', rim: '#34d399', spec: '#d1fae5', link: '#009e73', badgeCol: '#34d399' },
+          emerald: { core: '#04101c', mid: '#0b2f52', rim: '#60a5fa', spec: '#dbeafe', link: '#0072b2', badgeCol: '#60a5fa' }
+        };
+        const pal = (isShadow ? cbShadow[type] : cbPure[type]) || (isShadow ? cbShadow.white : cbPure.white);
+        return {
+          shape,
+          isShadow: Boolean(isShadow),
+          colorblind: true,
+          highContrast: hc,
+          ...pal,
+          rim: hc ? (isShadow ? '#ffea31' : '#ffffff') : pal.rim
+        };
+      }
+
+      return {
+        shape,
+        isShadow: Boolean(isShadow),
+        colorblind: false,
+        highContrast: hc,
+        core: null,
+        mid: null,
+        rim: hc ? (isShadow ? '#ffea31' : '#ffffff') : null,
+        spec: null,
+        link: null,
+        badgeCol: isShadow ? '#e9d5ff' : '#ffffff'
+      };
+    },
+
+    drawCodedOrb(ctx, ox, oy, opts = {}) {
+      if (!ctx) return;
+      const x = RH(ox);
+      const y = RH(oy);
+      const type = opts.type || 'white';
+      const isShadow = Boolean(opts.shadow);
+      const pulse = Boolean(opts.pulse);
+      const prof = this.getGemAccessibilityProfile(type, isShadow);
+      const rimCol = prof.rim || opts.rimCol || (isShadow ? '#9333ea' : '#1e3a4d');
+      const midCol = prof.mid || opts.midCol || (isShadow ? '#241442' : '#7fd4e6');
+      const coreCol = prof.core || opts.coreCol || (isShadow ? '#0d0317' : '#fffdf2');
+      const specCol = prof.spec || opts.specCol || '#ffffff';
+      const shape = prof.shape;
+
+      if (pulse) {
+        ctx.fillStyle = '#fff6cc';
+        ctx.fillRect(x - 3.5, y - 1.5, 7, 3);
+        ctx.fillRect(x - 1.5, y - 3.5, 3, 7);
+      }
+
+      if (shape === 'diamond') {
+        // Quartzo Rosa: orbe em losango nítido
+        ctx.fillStyle = rimCol;
+        ctx.fillRect(x - 3, y - 1, 6, 2);
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillRect(x - 1, y - 3, 2, 6);
+        ctx.fillStyle = midCol;
+        ctx.fillRect(x - 2, y - 1, 4, 2);
+        ctx.fillRect(x - 1, y - 2, 2, 4);
+        ctx.fillStyle = coreCol;
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+        ctx.fillStyle = specCol;
+        ctx.fillRect(x, y - 2, 1, 1);
+      } else if (shape === 'triangle') {
+        // Opala de Fogo: orbe triangular pontiagudo
+        ctx.fillStyle = rimCol;
+        ctx.fillRect(x - 3, y + 1, 6, 2);
+        ctx.fillRect(x - 2, y - 1, 4, 3);
+        ctx.fillRect(x - 1, y - 3, 2, 2);
+        ctx.fillStyle = midCol;
+        ctx.fillRect(x - 2, y + 1, 4, 1);
+        ctx.fillRect(x - 1, y - 2, 2, 3);
+        ctx.fillStyle = coreCol;
+        ctx.fillRect(x - 1, y, 2, 1);
+        ctx.fillStyle = specCol;
+        ctx.fillRect(x - 1, y - 2, 1, 1);
+      } else if (shape === 'square') {
+        // Citrino: orbe quadrado chanfrado
+        const r = pulse ? 3.0 : 2.5;
+        ctx.fillStyle = rimCol;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        ctx.fillStyle = midCol;
+        ctx.fillRect(x - r + 0.5, y - r + 0.5, r * 2 - 1, r * 2 - 1);
+        ctx.fillStyle = coreCol;
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+        ctx.fillStyle = specCol;
+        ctx.fillRect(x - r + 0.5, y - r + 0.5, 1, 1);
+      } else if (shape === 'drop') {
+        // Água-Marinha: gota alongada
+        ctx.fillStyle = rimCol;
+        ctx.fillRect(x - 1, y - 3.5, 2, 2);
+        ctx.fillRect(x - 2, y - 1.5, 4, 2);
+        ctx.fillRect(x - 2.5, y + 0.5, 5, 2.5);
+        ctx.fillStyle = midCol;
+        ctx.fillRect(x - 1, y - 2, 2, 3);
+        ctx.fillRect(x - 1.5, y, 3, 2);
+        ctx.fillStyle = coreCol;
+        ctx.fillRect(x - 0.5, y, 1, 1.5);
+        ctx.fillStyle = specCol;
+        ctx.fillRect(x - 1, y - 2, 1, 1);
+      } else {
+        // Quartzo Branco / padrão: círculo
+        const r = pulse ? 3.0 : 2.5;
+        ctx.fillStyle = rimCol;
+        ctx.fillRect(x - r, y - r + 0.5, r * 2, r * 2 - 1);
+        ctx.fillRect(x - r + 0.5, y - r, r * 2 - 1, r * 2);
+        ctx.fillStyle = midCol;
+        ctx.fillRect(x - r + 0.5, y - r + 0.5, r * 2 - 1, r * 2 - 1);
+        ctx.fillStyle = coreCol;
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+        ctx.fillStyle = specCol;
+        ctx.fillRect(x - 1, y - 1.5, 1, 1);
+      }
+
+      if (isShadow) {
+        // Marca interna sombria de alto contraste (fenda central) para distinguir puro vs sombra sem depender só de cor
+        ctx.fillStyle = specCol;
+        ctx.fillRect(x - 0.5, y - 0.5, 1, 1);
+      }
+    },
+
+    drawGemTypeBadge(ctx, cx, cy, type = 'white', isShadow = false) {
+      if (!ctx || (!this.isColorblind() && !this.isHighContrast())) return;
+      const prof = this.getGemAccessibilityProfile(type, isShadow);
+      const bx = R(cx), by = R(cy);
+      ctx.fillStyle = '#050712';
+      ctx.fillRect(bx - 3, by - 3, 6, 6);
+      ctx.fillStyle = prof.badgeCol || '#ffffff';
+      if (prof.shape === 'diamond') {
+        ctx.fillRect(bx - 2, by, 4, 1);
+        ctx.fillRect(bx - 1, by - 1, 2, 3);
+        ctx.fillRect(bx, by - 2, 1, 5);
+      } else if (prof.shape === 'triangle') {
+        ctx.fillRect(bx - 2, by + 1, 4, 1);
+        ctx.fillRect(bx - 1, by, 2, 1);
+        ctx.fillRect(bx, by - 2, 1, 2);
+      } else if (prof.shape === 'square') {
+        ctx.fillRect(bx - 2, by - 2, 4, 4);
+      } else if (prof.shape === 'drop') {
+        ctx.fillRect(bx, by - 2, 1, 2);
+        ctx.fillRect(bx - 1, by, 3, 2);
+      } else {
+        ctx.fillRect(bx - 1, by - 2, 2, 4);
+        ctx.fillRect(bx - 2, by - 1, 4, 2);
+      }
+      if (isShadow) {
+        ctx.fillStyle = '#050712';
+        ctx.fillRect(bx, by, 1, 1);
+      }
+    },
+
+    drawFocusRing(ctx, target, t = 0, opts = {}) {
+      if (!ctx || !target) return;
+      const reduced = Boolean(opts.reducedMotion ?? (typeof GameHUD !== 'undefined' && GameHUD.reducedMotion));
+      const pulse = reduced ? 0 : (Math.floor(t * 6) & 1);
+      const outerCol = opts.outerCol || '#050712';
+      const innerCol = opts.innerCol || (pulse ? '#ffffff' : '#ffea31');
+      let x0, y0, x1, y1;
+      if (Number.isFinite(target.w) && Number.isFinite(target.h)) {
+        const pad = (opts.pad ?? 2) + (pulse ? 1 : 0);
+        x0 = R(target.x - pad);
+        y0 = R(target.y - pad);
+        x1 = R(target.x + target.w + pad);
+        y1 = R(target.y + target.h + pad);
+      } else {
+        const rx = Math.max(12, R((target.rx || target.r || 14) + (pulse ? 1 : 0)));
+        const ry = Math.max(12, R((target.ry || target.r || 14) + (pulse ? 1 : 0)));
+        x0 = R(target.x - rx);
+        y0 = R(target.y - ry);
+        x1 = R(target.x + rx);
+        y1 = R(target.y + ry);
+      }
+      const w = Math.max(6, x1 - x0);
+      const h = Math.max(6, y1 - y0);
+
+      // Contorno externo escuro de 1px para garantir contraste em qualquer bioma
+      ctx.fillStyle = outerCol;
+      ctx.fillRect(x0 - 1, y0 - 1, w + 2, 1);
+      ctx.fillRect(x0 - 1, y1, w + 2, 1);
+      ctx.fillRect(x0 - 1, y0, 1, h);
+      ctx.fillRect(x1, y0, 1, h);
+
+      // Moldura principal do cursor de foco em pixel art
+      ctx.fillStyle = innerCol;
+      ctx.fillRect(x0, y0, w, 1);
+      ctx.fillRect(x0, y1 - 1, w, 1);
+      ctx.fillRect(x0, y0, 1, h);
+      ctx.fillRect(x1 - 1, y0, 1, h);
+
+      // Cantos chanfrados reforçados (estilo pixel art)
+      ctx.fillStyle = '#ffea31';
+      ctx.fillRect(x0, y0, 4, 2);
+      ctx.fillRect(x0, y0, 2, 4);
+      ctx.fillRect(x1 - 4, y0, 4, 2);
+      ctx.fillRect(x1 - 2, y0, 2, 4);
+      ctx.fillRect(x0, y1 - 2, 4, 2);
+      ctx.fillRect(x0, y1 - 4, 2, 4);
+      ctx.fillRect(x1 - 4, y1 - 2, 4, 2);
+      ctx.fillRect(x1 - 2, y1 - 4, 2, 4);
+    }
+  };
+
+  // ============================================================================
   // 1. BANCO CENTRAL DE ANIMAÇÕES REUTILIZÁVEIS EM LOOP (SpriteBank)
   // Criado UMA ÚNICA VEZ e instanciado em todas as cutscenes e fases do jogo.
   // ============================================================================
-  function decodeHiBitFrame(rows, pal, editFn = null) {
+  function decodeHiBitFrame(rows = [], pal = {}, editFn = null) {
     const W = 64, H = 64;
     const [c, x] = mk(W, H);
     c.hib = true;
+    if (!Array.isArray(rows) || !rows.length) {
+      if (editFn) editFn(x, () => {});
+      return c;
+    }
     const put = (px, py, col) => {
       const ix = Math.round(px), iy = Math.round(py);
       if (ix >= 0 && iy >= 0 && ix < W && iy < H && col) {
@@ -1115,10 +1915,11 @@
     return c;
   }
 
-  function buildBreathingFrame(rows, pal, cutY, editFn = null) {
+  function buildBreathingFrame(rows = [], pal = {}, cutY, editFn = null) {
     const W = 64, H = 64;
     const [c, x] = mk(W, H);
     c.hib = true;
+    if (!Array.isArray(rows) || !rows.length) return c;
     const put = (px, py, col) => {
       const ix = Math.round(px), iy = Math.round(py);
       if (ix >= 0 && iy >= 0 && ix < W && iy < H && col) {
@@ -1144,10 +1945,11 @@
     return c;
   }
 
-  function buildOffsetFrame(rows, pal, dyOffset, editFn = null) {
+  function buildOffsetFrame(rows = [], pal = {}, dyOffset, editFn = null) {
     const W = 64, H = 64;
     const [c, x] = mk(W, H);
     c.hib = true;
+    if (!Array.isArray(rows) || !rows.length) return c;
     const put = (px, py, col) => {
       const ix = Math.round(px), iy = Math.round(py);
       if (ix >= 0 && iy >= 0 && ix < W && iy < H && col) {
@@ -1168,10 +1970,11 @@
     return c;
   }
 
-  function buildSilhouetteFrame(rows, pal, core, rim, accentFn) {
+  function buildSilhouetteFrame(rows = [], pal = {}, core, rim, accentFn) {
     const W = 64, H = 64;
     const [c, x] = mk(W, H);
     c.hib = true;
+    if (!Array.isArray(rows) || !rows.length) return c;
     for (let sy = 0; sy < H; sy++) {
       const row = rows[sy] || '';
       for (let sx = 0; sx < W; sx++) {
@@ -1215,9 +2018,10 @@
     return idxs;
   }
 
-  function buildPortraitFromRows(rows, pal, sxOff, syOff, opts = {}) {
+  function buildPortraitFromRows(rows = [], pal = {}, sxOff, syOff, opts = {}) {
     const [c, x] = mk(28, 28);
     c._isDiamondBust = true;
+    if (!Array.isArray(rows) || !rows.length) return c;
     const isInsideDiamondMask = (px, py) => (Math.abs(px - 13.5) + Math.abs(py - 13.5)) <= 13.5;
     const put = (px, py, col) => {
       if (px >= 0 && py >= 0 && px < 28 && py < 28 && col && isInsideDiamondMask(px, py)) {
@@ -1300,1147 +2104,11 @@
   // ============================================================================
   // PROTAGONISTA — SPRITES REAIS 64x64 (`main  masculino`) + RETRATO 28x28
   // ============================================================================
-  const PROTAG_PIXEL_PALETTE = {
-    "A": '#060606', "B": '#4e312b', "C": '#5a372e', "D": '#1e0f0b', "E": '#402723', "F": '#2f1b17', "G": '#925b46', "H": '#77422f',
-    "I": '#91482d', "J": '#d78763', "K": '#e79b73', "L": '#423d3c', "M": '#ca7352', "N": '#ee9070', "O": '#878b89', "P": '#f6f6f5',
-    "Q": '#3e1b11', "R": '#4b2519', "S": '#ba6246', "T": '#643221', "U": '#d08f54', "V": '#073460', "W": '#05172c', "X": '#041d3d',
-    "Y": '#0e3e70', "Z": '#0f4477', "a": '#042951', "b": '#29262a', "c": '#1e6897', "d": '#40d3f7', "e": '#3688a6', "f": '#298fc4',
-    "g": '#e2d0b1', "h": '#1e384c', "i": '#978065', "j": '#caae88', "k": '#f7e7c3', "l": '#0a4f87', "m": '#020915', "n": '#f9eed2',
-    "o": '#b4977a', "p": '#ccb1a7', "q": '#61615e', "r": '#adadab', "s": '#a0deee', "t": '#a66a36', "u": '#12a0e7', "v": '#35777f',
-    "w": '#4bb7e1', "x": '#587dab', "y": '#0d74af', "z": '#6fcfe8', "0": '#76edfa', "1": '#1cb3ed', "2": '#ddd9d9', "3": '#979890'
-  };
-
-  const PROTAG_IDLE_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '.............................AAAA...............................',
-      '.............................ABBBAA.............................',
-      '......................AB...AAAABBBBA...A........................',
-      '.....................ACBB.DBBBBBBEBBEABA........................',
-      '......................CBBBBBBBBBBBEBBFBA........................',
-      '.......................BBBBBBBBBEBFFEBBBA.......................',
-      '.....................AABBBBBBFBFBFBFEBBBBA......................',
-      '....................AGGBBBBBBFBBBBBFBBBBGHA.....................',
-      '..................AAEGGHBBBBFBBBBBBBBBBGGBD.....................',
-      '..................ABBBBHHBBBFBBBBBBBBBGBBBA.....................',
-      '...................FFBBBHBIEHHBBBBBEBBCBEBBA....................',
-      '...................ABBBBBBBFBHHHBBBEBBBBFBBBAA..................',
-      '..................ABBFBBBBBFBBBBBBBEBBBBBBBBBA..................',
-      '..................ABBBBBEBEDBBBBBBDFCBBBBEBFA...................',
-      '.................AEBFBBBEBEJFBBBEEKKDBEBBFBEL...................',
-      '................ABBBFBBEEDEFABBBDJFFFFEBBDEBD...................',
-      '.................AFFDBBEDMKKKDBBDKKNNNEBBDEA....................',
-      '..................AEABBDMBAAFKABBBFAAACBEEEA....................',
-      '..................AEBFBDHOFFFKKKMKPFFOHBDJAFA...................',
-      '.................ABDJHEDAPQAFKKKKKRAFPIFSJAAA...................',
-      '..................AAKMDFKPTQBKKKKKTRTKGSKJA.....................',
-      '....................CKMGKKPTKKKKKKSKKKGKKA......................',
-      '.....................AUGKKKKKKKKKKKKKKAAA.......................',
-      '......................AAAKKKKKGKSKKKKAVA........................',
-      '......................AAVAKKKKKKKKKKAWXVA.......................',
-      '......................AYWXAAKKKKKKJAWYYYA.......................',
-      '.....................AVYZZVXAAGIIAAXVYYYVA......................',
-      '.....................AZZYYZZVVDMILYYYYVYZA......................',
-      '......................AAXXXXXaVAXVXXXXaXA.......................',
-      '.......................AVVXHHbcdeHXaaYYYA.......................',
-      '......................WVYYZWIIDfAWVYYYYYV.......................',
-      '......................DZYYZZAHIQgVVXaYYYZA......................',
-      '.....................aYYYaWaVAIIEVVVaWDZYVD.....................',
-      '.....................VVXhiWZYZAIIEYYVbgXXYa.....................',
-      '....................WXHjkjXZYlkAIHEYVAkkjmaA....................',
-      '...................WWkkjjiYZZlnkAIHFVAkokkpXD...................',
-      '...................WgkknkAZZYlnjkAIIFaonkkgbVW..................',
-      '..................XVqiknkAXXXXUUKaAIIQjkgroVVV..................',
-      '.................XVVDSSSiATHTGfsltTFIIFSSSHVVVW.................',
-      '...............bVVVVWKKKSATTTGfultTFTRITKKHVYYVXb...............',
-      '.............bvlYVYVWKKKAXXAAAShUADATRITDKKAYYVelb..............',
-      '.............lccZYYXWKKKAYVYVcFWAlaaRHTIAKKAZYccwhh.............',
-      '............hweweZZXWKKKhYYYVVgfgZlVAHFUAKKAZZcwcww.............',
-      '............bfwwwclWWKKDYYYYfOkVgxlZAHIQDKNAclclwcL.............',
-      '.............wcecccaWJKAVYYYugkVkgylAHTTTJDVfclweL..............',
-      '.............adwlwwXXAAAVXXZlVZVZZalaFTHIFXlccewA...............',
-      '..............hwcaclXXXAYYZXXZVaaYaaVATTTAWYceeW................',
-      '...............Fc.WefalAZZZZZZaXXVYZZVAAbyXhcvF.................',
-      '....................AfWlZZZZZZaXXYZZZZYYXWh.L...................',
-      '.....................DAZZZZZZZVWXVZZZZZZYA......................',
-      '......................AZYZZZZZZWWYZZZZZZYA......................',
-      '......................AZVVZZZYVAFVZZZZVaYA......................',
-      '.......................AVXZVVVA..XXVaaVaA.......................',
-      '........................ABBbWA.....WXbbF........................',
-      '.......................AHHHHHTA...AHHHHHA.......................',
-      '.......................AFFFTTQA...AQTTFDA.......................',
-      '.......................AEHTEEA.....AEEHRA.......................',
-      '......................ACCCFBBA.....ABBFBBA......................',
-      '.....................ACCCCBBBA.....ABBCBBBA.....................',
-      '.....................AEEBBEDEA.....AEDEEEEA.....................',
-      '......................AAAAAAA.......AAAAAA......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '.............................AAAAA..............................',
-      '.............................ABBBBAA............................',
-      '......................AC...AAAABBBBBA..A........................',
-      '......................ABBDDBBBBBBBEBBABA........................',
-      '.......................BBBBBBBBBBBBEBFBA........................',
-      '......................DBBBBBBBBFBFFFEBBBA.......................',
-      '.....................AGBBBBBBFBBBBBFEBBBBA......................',
-      '..................AAACGGBBBBFBBBBBBFBBBBGHA.....................',
-      '..................ABBBBHHBBBFBBBBBBBBBBGGBD.....................',
-      '...................FFBBBHBIEHHBBBBBBBBGBBBA.....................',
-      '...................ABBFBBBBFBHHHBBBEBBCBEBBA....................',
-      '..................ABBFBBBBBFBBBBBBBEBBBBFBBBAA..................',
-      '..................ABBFBBEBEDBBBBBBDFCBBBBBBBBA..................',
-      '.................AEBFBBBEBEJFBBBEEKKDBEBBEBFA...................',
-      '................ABBBFBBEEDEFABBBDJFFFFEBBFBEL...................',
-      '.................AFFDBBEDMKKKDBBDKKNNNEBBDEBD...................',
-      '..................AEABBDMBAAFKABBBFAAACBBDEA....................',
-      '..................AEBFBDHOFFFKKKMKPFFOHBEEFA....................',
-      '.................ABDJHEDAPQAFKKKKKRAFnCBDJAFA...................',
-      '..................AAKMDFKPTQBKKKKKTQRPIFSJAAA...................',
-      '....................CKMGKKPTKKKKKKSHjKGSKJA.....................',
-      '.....................AJGKKKKKKKKKKKKKKGKKA......................',
-      '......................AAAKKKKKGKSKKKKKAAA.......................',
-      '.......................AVAKKKKKKKKKKKAVA........................',
-      '......................AYWXAAKKKKKKKJAWXYA.......................',
-      '......................AYVVaXADIIIIAAXYYYA.......................',
-      '.....................AYYYYZZZAMMMIXYYYYYVA......................',
-      '.....................AZZZZZZZZAMHYZZYYVYYA......................',
-      '......................AAXXXXXaVAXVXXXXaWA.......................',
-      '.......................AYVXHHbcdeGXaaYYYA.......................',
-      '......................WVYYZWIIDyAWVYYYYYV.......................',
-      '......................WZYYZZAHIQgVVXaYYYZA......................',
-      '.....................DYYYaWaVAIIEVVVaWDZYV......................',
-      '....................bYVXAiWZYZAIIEYYVbgXmYA.....................',
-      '....................WXbjkjXZYlkAIHEYVAkkjmaD....................',
-      '....................WgkjjiYZZlnkAIHFVAkokkpW....................',
-      '....................bknnkAZZYlnjkAIIFaonkkpF....................',
-      '...................mhMknkAXXXXUUKaAIIQjkgrGVW...................',
-      '..................DVWMSSiATHTGfsltTFIIFSSSHVV...................',
-      '..................XVmKKKSATTTGfultTFTRITKKHAYVW.................',
-      '.................WVVWKKKAXXAAAShUADATRITDKKAYYV.................',
-      '................WVZYWKKKAYVYVcFWAlaaRHTIAKKAZlfVh...............',
-      '...............blwcYWKKKhYYYVVgfgZlVAHFUAKKAZlfccb..............',
-      '..............LccfyZWKKAYYYYfOkVgxlZAHIQDKNAlllfww..............',
-      '.............DflwcfcVAKAVYYYugkVkgylAHTTTJDlfcfcwb..............',
-      '.............DwzcwclXXAAVXXZlVZVZZalaFTHIFXcwylwh...............',
-      '..............bdlZddXXXAYYZXXZVaaYaaVATTTAYZZzzV................',
-      '...............bddccyfZAZZZZZZaXXVYZZVAAblVcffA.................',
-      '................Lhb.DWWlZZZZZZaXXYZZZZYYXhbWD...................',
-      '.....................DAZZZZZZZZWXVZZZZZZYA......................',
-      '......................AZYZZZZZYWWYZZZZZZYA......................',
-      '......................AZVVZZZYVA.YZZZZVaYA......................',
-      '.......................AVXZVVVA...XVaaVaA.......................',
-      '........................ABBbWA.....WXbbF........................',
-      '.......................AHHHHHTA...AHHHHHA.......................',
-      '.......................AFFFTTQA...AQTTDDA.......................',
-      '.......................ARHTEEA.....AEEHRA.......................',
-      '......................ACCCFBBA.....ABBFBBA......................',
-      '.....................ACCCCBBBA.....ABBCBBBA.....................',
-      '.....................AEEBBEDEA.....AEDEEEEA.....................',
-      '......................AAAAAAA.......AAAAAA......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '.............................AAAAA..............................',
-      '.......................A.....ABBBBAA............................',
-      '......................ACA..AAAABBBBBA..A........................',
-      '......................ABBBDBBBBBBBEBBABA........................',
-      '.......................DBBBBBBBBBBBEBFBA........................',
-      '......................ABBBBBBBBFBFFFEBBBA.......................',
-      '.....................AGBBBBBBFBBBBBFEBBBBA......................',
-      '..................AAACGGBBBBFBBBBBBFBBBBGHA.....................',
-      '..................ABBBBHGBBBFBBBBBBBBBBGGBD.....................',
-      '...................FFBBBHBIEHHBBBBBBBBGBBBA.....................',
-      '...................ABBFBBBBFBHHHBBBEBBCBEBBA....................',
-      '..................ABBFBBBBBFBBBBBBBEBBBBFBBBAA..................',
-      '..................ABBFBBEBEDBBBBBBDFCBBBBBBBBA..................',
-      '.................AEBFBBBEBEJFBBBEEKKDBEBBEBFA...................',
-      '................ABBBFBBEEDEFABBBDJFFFFEBBFBEL...................',
-      '.................AFFDBBEDMKKKDBBDKKNNNEBBDEBD...................',
-      '..................AEABBDMBAAFKABBBFAAACBBDEA....................',
-      '..................AEBFBDHOFFFKKKMKPFFOHBEEEA....................',
-      '.................ABDJHEDAPQAFKKKKKRAFnCBDJAFA...................',
-      '..................AAKMDFKPTQBKKKKKTQRPIFSJAAA...................',
-      '....................CKMGKKPTKKKKKKSHjKGSKJA.....................',
-      '.....................AJGKKKKKKKKKKKKKKGKKA......................',
-      '......................AAAKKKKKGKSKKKKKAAA.......................',
-      '.......................AVAKKKKKKKKKKKAVA........................',
-      '......................AYWXAAKKKKKKKJAWXYA.......................',
-      '......................AYVVaXADIIIIAAXYYYA.......................',
-      '.....................AYYYYZZZAMMMIXYYYYYVA......................',
-      '.....................AZZYZZZZZAMHYZZYYVYYA......................',
-      '......................AAXXXXXaVAXVXXXXaWA.......................',
-      '.......................AYVXHHbcdeGXaaYYYA.......................',
-      '......................WVYYZWIIDyAWVYYYYYV.......................',
-      '......................WZYYZZAHIQgVVXaYYYYA......................',
-      '.....................DYYYaWaVAIIEVVVaWDZYVD.....................',
-      '....................WYVXAiWZYZAIIEYYVbgXAYV.....................',
-      '....................WWbjkjXZYlkAIHEYVAkkjmaA....................',
-      '....................WgkjjiYZZlnkAIHFVAkokkpW....................',
-      '...................mWknnkAZZYlnjkAIIFaonkkpbD...................',
-      '..................FahMknkAXXXXUUKaAIIQjkggHVm...................',
-      '..................WVWMSSiATHTGfsltTFIIFSSSHaVA..................',
-      '.................bVVWKKKSATTTGfultTFTRITKKHAYW..................',
-      '.................DYVWKKKAXXAAAShUADATRITDKKAYVm.................',
-      '................baYYWKKKAYVYVcFWAlaaRHTIAKKAYYW.................',
-      '................XlYYWKKKhYYYVVgfgZlVAHFUAKKAZZl.................',
-      '...............DlfZZWKKAYYYYfOkVgxlZAHIQDKNAlZwX................',
-      '...............WdwwZVAKAVYYYugkVkgylAHTTTJDZlwwcW...............',
-      '..............bwwfyfaXAAVXXZlVZVZZalaFTHIFXflycyw...............',
-      '..............DwwZcwaWXAYYZXXZVaaYaaVATTTAXfwllzA...............',
-      '...............XdylyfVYAZZZZZZaXXVYZZVAAblVylz0F................',
-      '................Ad0zhcWlZZZZZZaXXYZZZZYYXWlczXA.................',
-      '.................AhdwXAZZZZZZZaXXVZZZZZZYAhwh...................',
-      '...................A..AZYZZZZZZWWYZZZZZZYA.D....................',
-      '......................AZVVZZZYVAFVZZZZVaYA......................',
-      '.......................AVXZVVVA..bXVaaVaA.......................',
-      '........................ABBbWA.....WXbbF........................',
-      '.......................AHHHHHTA...AHHHHHA.......................',
-      '.......................AFFFTTQA...AQTTFDA.......................',
-      '.......................AEHTEEA.....AEEHRA.......................',
-      '......................ACCCFBBA.....ABBFBBA......................',
-      '.....................ACCCCBBBA.....ABBCBBBA.....................',
-      '.....................AEEBBEDEA.....AEDEEEEA.....................',
-      '......................AAAAAAA.......AAAAAA......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '.............................AAAAA..............................',
-      '.............................ABBBBAA............................',
-      '......................HA...AAAABBBBBA..A........................',
-      '.....................ACBBADBBBBBBBEBBABA........................',
-      '.....................ACBBBBBBBBBBBBEBFBA........................',
-      '......................ABBBBBBBBFBFFFEBBBA.......................',
-      '.....................ABBBBBBBFBBBBBFEBBBBA......................',
-      '..................AAACGGBBBBFBBBBBBFBBBBGHA.....................',
-      '..................ABBBBHBBBBFBBBBBBBBBBGGBD.....................',
-      '...................FFBBBHBIEHHBBBBBBBBGBBBA.....................',
-      '...................ABBFBBBBFBHHHBBBEBBCBEBBA....................',
-      '..................ABBFBBBBBFBBBBBBBEBBBBFBBBAA..................',
-      '..................ABBFBBEBEDBBBBBBDFCBBBBBBBBA..................',
-      '.................AEBFBBBEBEDBBBBEEKKDBEBBEBFA...................',
-      '................ABBBFBBBEEEFDBBBDJFFFFEBBFBEL...................',
-      '................ABBBDBBEEDFFDDBBDKKNNNEBBDEBD...................',
-      '.................AFEABBEDMAAKKABBBFAAACBBDEA....................',
-      '..................AEBFBDMBAAFKKKMKPFFOHBEEFA....................',
-      '.................AEDJHEDEOQAFKKKKKRAFOCBDJAFA...................',
-      '.................AADKMDFKPTQBKKKKKTQRPIFSJAAA...................',
-      '...................DKJMGKKPTKKKKKKSHjKGSKJA.....................',
-      '....................BAJGKKKKKKKKKKKKKKGKKA......................',
-      '......................AAAKKKKKKKKKKKKKAAA.......................',
-      '.......................AVAKKKKKKKKKKKAVA........................',
-      '......................AYWXAAKKKKKKKJAWXVA.......................',
-      '......................AYVVaXADIIIIAAXYYYA.......................',
-      '.....................AVYYYZZZAMMMIXYYYYYVA......................',
-      '.....................AZZZZZZZZAMHYZZYYVYZA......................',
-      '......................AAXXXXXaVAXVXXXXaXA.......................',
-      '.......................AVVXHHbcdeHXaaYYYA.......................',
-      '......................WVYYZWIIDyAWVYYYYYV.......................',
-      '......................WZYYZZAHIQgVVXaYYYYA......................',
-      '.....................DYYYaWaVAIIEVVVaWDZYV......................',
-      '.....................YVXWiWZYZAIIEYYVbgXWYW.....................',
-      '....................WXbjkjXZYlkAIHEYVAkkjmaD....................',
-      '....................WgkjjiYZZlnkAIHFVAkokkpW....................',
-      '....................WknnkAZZYlnjkAIIFaonkkpD....................',
-      '...................AhMknkAXXXXUUKaAIIQjkggCaA...................',
-      '...................VWMSSiATHTGfsltTFIIFSSSHVa...................',
-      '..................WVmKKKSATTTGfultTFTRITKKHAVD..................',
-      '.................DVVWKKKAXXAAAShUADATRITDKKAVW..................',
-      '.................DYYWKKKAYVYVcFWAlaaRHTIAKKAYW..................',
-      '.................WYYWKKKhYYYVVgfgZlVAHFUAKKAYVW.................',
-      '.................XYZWKKAYYYYfOkVgxlZAHIQDKNAZZX.................',
-      '................WdwZVAKAVYYYugkVkgylAHTTTJDZldeD................',
-      '...............bhddyVXAAVXXZlVZVZZalaFTHIFXlwwwW................',
-      '...............DdwfyyXXAYYZXXZVaaYaaVATTTAelcdfw................',
-      '...............bedllwaVAZZZZZZaXXVYZZVAAblcel0wW................',
-      '.................W0zcYWlZZZZZZaXXYZZZZYYXXcldeA.................',
-      '.................DAdlVAZZZZZZZaXXVZZZZZZYmcdeD..................',
-      '...................md.AZYZZZZZZWWYZZZZZZYAdbL...................',
-      '....................D.AZVVZZZYVAFYZZZZVaVADA....................',
-      '.......................AVXZVVVA...XVaaVaA.......................',
-      '........................ABBbWA.....WXbbF........................',
-      '.......................AHHHHHTA...AHHHHHA.......................',
-      '.......................AFFFTTQA...AQTTDDA.......................',
-      '.......................ARHTEEA.....AEEHRA.......................',
-      '......................ACCCFBBA.....ABBFBBA......................',
-      '.....................ACCCCBBBA.....ABBCBBBA.....................',
-      '.....................AEEBBEDEA.....AEDEEEEA.....................',
-      '......................AAAAAAA.......AAAAAA......................',
-      '................................................................'
-    ]
-  ];
-
-  const PROTAG_WALK_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ACA............',
-      '..................................ABABBBEBBBBBBEEBCA............',
-      '..................................ABDBEFBBBBBBBBBBD.............',
-      '..............................AAAAFBBBEFFFFBFEFBBBBAA.AA........',
-      '..............................ABBBGBBBFFBBBBBBBFBBBBAABA........',
-      '...............................ABBBGBBBFBBBBBBBBFBBBBBF.........',
-      '................................ABBBGBBBBBBBBBBBEEBBtBD.........',
-      '............................AAAABBBBBBtBBBBBBBBHHEtBBBBA........',
-      '............................ABBBBBBBBBBBBBFBBHHHBFBBBBFBA.......',
-      '.............................ABBBBBBFBBBBBFBBBBBBFBBBBBBEA......',
-      '..........................AWALFBBBBFBBBBBFKFBBBBBFDBBBBEBDA.....',
-      '.........................AllZAEBFCBFBBBBFKKKFFBBCFKFBEBFA.......',
-      '........................AZZZAABFFFBFBBCFKFFKKFBBFKKJEEEA........',
-      '.......................AZZZaABEFFFFFBBFKKKMFKDCFKKFEMFCA........',
-      '......................AZZZZZZAAFFFFFBBFKKFAAFFFKKEAAAFCA........',
-      '......................AZZZZZZZAAFFKHFCFKIOPFFJSKKPFqAFA.........',
-      '......................AVaZZZZZZAAKItKFFKKPEAEKKKKFAPAA..........',
-      '.................AAAAAAAWYYZZZZZAKKtKKAKKPBBBKKKKBBP............',
-      '.............AAAAZYYVVVVZXAAYZZZXAKSKKKKKKPHKKKKSHPA............',
-      '............AZZZZZZZZZZZZZYXAXZZZZAKKMKKKKKKKKKKMKKA............',
-      '...........AZZZZZZZZZZZZZZZZZZXXXZZAAtGKKKKKFKKKKKKA............',
-      '..........AlZZZZZZZZZZZZZZZZZZZZZXZZZYGGKKKKKMAAAKA.............',
-      '.........AZZZZZZZZYZYYZYZZZZZZZZZZaXZZZGIUKKKAAKKA..............',
-      '........AeZZZZZZZAAAAAAAAAZZZZYYYYYYXXaYShAAAKKKKKA.............',
-      '........A1YYZZZAAfffaWXXXXAAAAAAAmmaYYmAAVZAAKKKKKKA............',
-      '........A00VYAA1faaac1XXXXXXaXWXhEiDAA2gkoikpAKKKKKA............',
-      '........Ac0caAAAA11VWV1yXXXXXAZZYaApkkkknjonIFKKKKKA............',
-      '........AYdcA....AA1ffmffWXXAZZZZZmWgkkknoknIKKKKAA.............',
-      '........AdcA.......DA11aa1XWAlZZZZYWWoknkkknMKKKAA..............',
-      '........DdA..........AA1aauAEAYZZZYYAAppnJnnMKNA................',
-      '.........DD............AAAAATTAYZZYYajApiknkHTD.................',
-      '.......................AZYYaAHTAmlYaknaAogpkKD..................',
-      '.............AAA.......AlZZZWATTAAAiMFA..AAAA...................',
-      '............AFEBAAAA....AlZZlAATTTxPctAOX.......................',
-      '............AAFBCFEHFA...XlllZYAATJyGl1flA......................',
-      '...........AABBCBFTaWYAAAallZlZyAAAAkf10l.......................',
-      '..........ADBCCCFHHaYZZWaaWY11u2kkYZlnknA.......................',
-      '.........AFBCCGFCIaalZaaYZaYyZknlllZZZZYlA......................',
-      '.........AECCFIFHHaZZZaYZZYZYZZYZZZaZZZZZZA.....................',
-      '.........ABCCHAAHFVlZZYYZZYZZZYYYXZZZZZZZZZA....................',
-      '.........ABBA...AAAlZZZZZZZZZYZAAaaaZZZZZZZZA...................',
-      '..........AA.......AYZZZZZZZZAA.AAaaaaZZZZZZZA..................',
-      '....................AAZZZZZAAA....AAVaZZZZZZZa..................',
-      '......................AAAAA.........AVaZZZZZYaA...AAAA..........',
-      '.....................................AZZZZZZaHTA.ACCEFA.........',
-      '......................................AZZZZXCHEEAHCBDDA.........',
-      '.......................................AYZaFCBFTFHBFAAA.........',
-      '........................................AAAHCFBBCCFAAA..........',
-      '..........................................ATEEBBFEAAA...........',
-      '...........................................DABBBDAAAA...........',
-      '............................................AATFFAAA............',
-      '.............................................ADFAA..............',
-      '..............................................AAAA..............',
-      '...............................................AA...............',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA...AA........',
-      '..............................AAAAEBBBEFFFFBFEFBBBBAA.CA........',
-      '..............................AABBSBBBFFBBBBBBBFBBBBAABA........',
-      '...............................ABBBGBBBFBBBBBBBBFBBBBBF.........',
-      '............................AAA.ABBBGBBBBBBBBBBBBEBBtBD.........',
-      '............................ABBABBBBBBtBBBBBBBBHHESBBBBA........',
-      '.............................ABBBBBBBBBBBBFBBBHHBFBBBBFBA.......',
-      '..............................DBBBBBFBBBBBFBBBBBBFBBBBBBBDA.....',
-      '..........................AAAWFBBBBFBBBBBDKJDBBBBFFBBBBEA.......',
-      '.........................AllVABBFBBFBBBBDKKKKDBBBDKFBEBDA.......',
-      '........................AZZVABBFFFBFBBBFKFDKKDBBFKKKEEBA........',
-      '........................XZZaaDAFFFFFBBDKKKMFKKBFKKFENFBA........',
-      '...........AAAAAAAA....AZZZZZZAAFFFFBBFKNDAADKDKKFAAAEDA........',
-      '..........AcZZZZZZYWAA.AZZZZZZZAAFKHDBFKHoPFFKMKKPFLAEA.........',
-      '.........WfZZZZZZZZZZZAAVVZZZZZZANHGKDFKKPEAEKKKKFDPAA..........',
-      '........AdfZZZZZZZZZZZZVVaZZZZZZANKGKKAKKPBEEKKKKHEP............',
-      '.......Ay00ZZZZZZZZZZZZZZaAaZZZZZAKGKKKKKKPHKKKKSHPA............',
-      '......Ddy0YZZZZZZZZZZZZZZZZXAaZZZlANKSKKKKKKKKKKtKKA............',
-      '.....DdycAAAAAAAAZZZZZZZZZZZZXaZlllVASGKKKKKDKKKKKKA............',
-      '.....DDAD........AAZZZZZZZZZZZZXXXXZZZISKKKKKSJKKKA.............',
-      '.....D.............AAZZZZZZZZZZZZZYVXVYYSMKKKKKKKA..............',
-      '.....................AAAAZZZZZZZZZZZZZXaMlAKKKNAA...............',
-      '........................AAAAAAAAAAAAAAVVXucAAAAA................',
-      '.............................AaVAnkkkkAalVAAAA..................',
-      '............................AZllAnkkkkjAAANDKKA.................',
-      '............................AlllAnkkkoigkAKKKKKA................',
-      '...........................AEAlZAkkkokgnTAKKKKKA................',
-      '...........................ACAAZAOngkkPGHKKKKKKA................',
-      '.......................AAAAAATTAApoJkkJSKKKKKKKA................',
-      '....................AAAAlZZXAATTAAgnkkSKKKKKAAA.................',
-      '..................ADFECAZZZZZAATCEAxnGSKKKAA....................',
-      '..................ADFCCLAlZZZlhAAHjXkSFAAA......................',
-      '...............AAAECCCBEHAYZZZYyAAAAnAW0Z.......................',
-      '..............AEFCCCCFETCAZZ1uuknkYZZnkkA.......................',
-      '..............ADCCEICFHSaAVVyYknZZZZZZZZZA......................',
-      '..............ACTCESFTHXVAVVZlZZZZZZZZZZZZA.....................',
-      '..............ABBFAAAIaZZXZZZZZZZZZZZZZZZZZA....................',
-      '...............ADD...AalZWZZZZZZZlAVaZZZZZZA....................',
-      '......................AlZZZZZZZZZAAaVZZZZZZA....................',
-      '......................AlZZZZZZZZcA.AAZZZZZZA....................',
-      '.......................AZZZZZZZlA..AYZZZZZlA....................',
-      '.......................DWZZZZZlA...AZZZZZZZ.....................',
-      '........................AAZZZZA....AaaZZZYA.....................',
-      '..........................AAAA....AIITXXXXX.....................',
-      '..................................AECTHHID......................',
-      '..................................AFFFFFF.......................',
-      '..................................ACBBHIFAAAA...................',
-      '..................................ACBBBBIIIHTA..................',
-      '..................................AFFFBBHCCCCA..................',
-      '..................................AEFAEFEEEEEA..................',
-      '..................................AAAAAAAAAAAA..................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA.............',
-      '................................AAEBBBEFFFFBFEFBBBBAA...........',
-      '.............................ABBBBSBBBFFBBBBBBBFBBBBAAAAA.......',
-      '..............................AABBBGBBBFBBBBBBBBFBBBBBBA........',
-      '................................ABBBGBBBBBBBBBBBBEBBtBA.........',
-      '..............................AABBBBBBtBBBBBBBBHHESBBBBA........',
-      '............................AAEBBBBBBBBBBBFBBHHHBFBBBBFEA.......',
-      '............................AEBBBBBBFBBBBBFBBBBBBFBBBBBBB.......',
-      '.............................LFBBBBFBBBBBDKFBBBBBFFBBBBBCA......',
-      '.............................ACBFBBFBBBBDKKKDEBBBDKFBEBFDA......',
-      '.............................ABFFFBFBBBFKFDKKDBBFKKKEEBA.A......',
-      '............................AFFFFFFFBBDKKKMFKKBFMKFEIFBA........',
-      '............................AAAFFFFFBBFKNDAADKDiKFAAAECA........',
-      '..............................AAFFKHDBFKHoPFFKHKKPFqAEA.........',
-      '...............................AANHGKDFKKPEAEKKKKFDPAA..........',
-      '......AAAAAAA............AAAAAAAANKGKKAKKPBEEKKKKEBP............',
-      '......AdX1fldWAAA......AWYZZZZZZVAKGKKKKKKPHKKKKSHPA............',
-      '.......Adlf0fcZZYAAAA.AVYZZZZZZZZZANKSKKKKKKKKKKtKKA............',
-      '........Wddd1YZZZZZZZWAXVZZZZZZXXYlAASGKKKKKDKKKKKKA............',
-      '........DuZZZZZZZZZZZZVVXaaaaaZlZVaZZZSSKKKKKSJKKKA.............',
-      '.........DlZZZZZZZZZZZZZYaaVYlAAAllaXZVMSSKKKKKKKA..............',
-      '..........AYZZZZZZZZZZZZZZZVZAkkkAAcVaVVMfANKKKAA...............',
-      '...........DDZZZZZZZZZZZZZlAAkkkkkkAlVaah1fAAAA.................',
-      '.............AZZZZZZZZZZZlAokkkkkkkgAAAlYlyD....................',
-      '..............AAAZZZZZlAAAggMkoookgWllkAAAZA....................',
-      '.................AAAAAA.AjjkkkkkiiWAZZkOkkAAAA..................',
-      '........................ApkgkkkkknWlYgkkphAKKKA.................',
-      '........................AopGttSSTkkAAAkkYAKKIKKA................',
-      '.........................DFKKKKKKFDKKKAcAAoKIKSA................',
-      '.........................AAAMKKKKKKKKKKAITTKHHKA................',
-      '........................AllZAAKKKKKKKKKAAAHHTKAA................',
-      '.......................AZZZZZAAKKKKKKNA...AGSKD.................',
-      '.......................AlZZZYZllAKKKKA1....AAA..................',
-      '........................FlZZudunkAAKNA1V........................',
-      '........................hAAVyYknZllAAkPf........................',
-      '.......................AAAAAhVZZZZZZZAp.........................',
-      '......................AFFCEEAaZZZZZZZWA.........................',
-      '......................AFBCFTGXWZZZZZZZA.........................',
-      '......................AEBCFTIVYXZZZZZZA.........................',
-      '.....................AFBBCFTIalZaaZZZZA.........................',
-      '....................AFFBBSFEIalZZZZZZZA.........................',
-      '....................AEBBEFAAAAWlZZZZZA..........................',
-      '....................AEBBTMAAZZAllllVA...........................',
-      '....................ABBBEDAAVVaAAAAAA...........................',
-      '.....................AAAD.AIIhhVVYA.............................',
-      '..........................DFTHIIBA..............................',
-      '.........................AEEFFEBI...............................',
-      '.........................ABBBBGFAAAA............................',
-      '.........................ABBBBBTHTTTA...........................',
-      '.........................AFFFBBHBBTTA...........................',
-      '.........................AEEAFFFFFEEA...........................',
-      '.........................AAAAAAAAAAAA...........................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA.............',
-      '................................AAEBBBEFFFFBFEFBBBBAA...........',
-      '.............................ABBBBSBBBFFBBBBBBBFBBBBAAAAA.......',
-      '..............................AABBBGBBBFBBBBBBBBFBBBBBBD........',
-      '................................ABBBGBBBBBBBBBBBBEBBtBD.........',
-      '...............................ABBBBBBtBBBBBBBBHHESBBBBA........',
-      '............................AAABBBBBBBBBBBFBBHHHBFBBBBFB........',
-      '............................ABBBBBBBFBBBBBFBBBBBBFBBBBBBBA......',
-      '.............................ABBBBBFBBBBBDKFBBBBBFFBBBBECA......',
-      '.............................LFBFBBFBBBBDKKKDEBBBDKFBEBEDA......',
-      '.............................ABFFFBFBBBFKFDKKDBBFKKKEEBA.A......',
-      '.............................FFFFFFFBBDKKKMFKKBFMKFENFBA........',
-      '............................AAAFFFFFBBFKNDAADKDFKFAAAECA........',
-      '..............................AAFFKHDBFKHoPFFKHKKPFLAEA.........',
-      '...............................AANHGKDFKKPEAEKKKKFDPAA..........',
-      '................................AKKGKKAKKPBEEKKKKEBP............',
-      '............................AAAAWAKGKKKKKKPHKKKKSHPA............',
-      '........................AAAAAAlVaZANKSKKKKKKKKKKtKKA............',
-      '......................AokMkkkkAlZXlAASGKKKKKDKKKKKKA............',
-      '.....................AkkkJMkkkkAYZaZZZSSKKKKKSGKKKA.............',
-      '....................AAMkkkkkkkkkAllaZZStGMKKKKKKKA..............',
-      '....................AAtMkkkKkkkkkAVlaZVNNlWNKKNDA...............',
-      '...................AcANNtkkKopkoopAAlaVWNlcAAAA.................',
-      '..................AlZANNtIkkioAAXXZZAVaZYdcVADA..AAAA...........',
-      '..........A......AZZZANNKJHkAAaVZZZlZAWYYlcVAiAAAKJJKA..........',
-      '......AAAVXAAAAAAZZZAAKKKAAAAXVaZZZZZk2AAAAAkGPAGKtMKKA.........',
-      '......AdfVdyZZYYYZZAXAKKKKKAAlZZZZZVckknkkAkGkkAMKtHIKA.........',
-      '.......DudfduVYZZAAaXAKKKKKNAAZZZZZXkkkkkWppnPHHEGgHKKA.........',
-      '........AAflZZVAAfcfuANKKKKKATAZZZV2kkkplqoknGSJIHHHMKA.........',
-      '..........DAAAAAlfYXXANNNNKNAHTAAAakkkkyAAopnGKKMSSMAA..........',
-      '................hDDuffAMNJKAAATTAAcoiDAA..ABPMMKKAAA............',
-      '...................AAyhAAAAllAATEElnaSA.....AAAAA...............',
-      '.....................AAAYlllllyAACkAAAA.........................',
-      '........................hllZlluuOkZZZZZWAA......................',
-      '.........................alZ11kkZYZZZZZZZZA.....................',
-      '.........................AAAlZYVZZZZZZZZZZZA....................',
-      '........................AVaaAVYZZZZZZZZZZZZA....................',
-      '.......................AaaaaAAWWaVZZZZZXZZlA....................',
-      '......................AZZaaaVVXXAAAaZZZZZZlA....................',
-      '.....................AZZZZZZZVaVAHhaZZZZZZA.....................',
-      '....................AlZZZZZZZlhAATtXaYZZZA......................',
-      '...................AlZZZZZZZZADABEHttaalA.......................',
-      '..................AZVlZZZZZZA.AECBFBTIHA........................',
-      '.................AIhXZZZZZZA..AEBCCFFA..........................',
-      '................AEBHLXZZZZA...AEFCCITT..........................',
-      '...............ABBFHHIXVah.....AABBBHtHA........................',
-      '..............ABBBBDEHqAB.......AECCHIGA........................',
-      '..............AFBCCCFDD..........AFBBBHA........................',
-      '..............AFFCCCIDF...........AECCHA........................',
-      '...............AAECCCIHW...........AAAA.........................',
-      '................AEBCCHHHA.......................................',
-      '................DAEBBBBBA.......................................',
-      '.................AAFFFFEA.......................................',
-      '...................AAAAAA.......................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA.............',
-      '..............................AAAAEBBBEFFFFBFEFBBBBAA.AA........',
-      '..............................ABBBSBBBFFBBBBBBBFBBBBAABA........',
-      '...............................ABBBGBBBFBBBBBBBBFBBBBBF.........',
-      '................................ABBBGBBBBBBBBBBBBEBBtBD.........',
-      '............................AAAABBBBBBtBBBBBBBBHHESBBBBA........',
-      '............................ABBBBBBBBBBBBBFBBHHHBFBBBBFBA.......',
-      '.............................ABBBBBBFBBBBBFBBBBBBFBBBBBBBA......',
-      '..............................DBBBBFBBBBBDKFBBBBBFFBBBBEBDA.....',
-      '.............................ABBFBBFBBBBDKKKDDBBBDKFBEBEA.......',
-      '............................AAFFFFBFBBBFKFDKKDBBFKKKEEBA........',
-      '............................AAFFFFFFBBDKKKMFKDBFKKFENFBA........',
-      '.......................AAA....AFFFFFBBFKNDAADKDKKFAAAECA........',
-      '.....................AAkggA.AAAAFFKHDBFKHoPFFKKKKPFLAEA.........',
-      '....................AkknKJnDAXaVANHGKDAKKPEAEKKKKFDPAA..........',
-      '.................AAAAIknkJkkkAlaANKGKKAKKPBEEKKKKEBP............',
-      '...............AAZZZAMSnkKkkkkVVXAKGKKKKKKPHKKKKSHPA............',
-      '..............AYYYAAKKMJkJkkkkAlaaANKSKKKKKKKKKKtKKA............',
-      '.............AYaAADAKKKGkkonkkkAZVlAASGKKKKKDKKKKKNA............',
-      '............DZWAXXANKKKIKkijjkkkAZaZZZSSKKKKKSKKKKA.AAAA........',
-      '...........WVAAXXXAKKKAFkAAAFipkpAZaZZJSSMKKKKKKKD.AKKKAA.......',
-      '...........VAaXXXAKKKKAAAAWXWADijVAZaVNNShWNKKNAA.AKKHKKA.......',
-      '..........AVAcWXXAKKKKKAAXXXXaAYYlYAaYNNSllAAAAjoAAKKHHKNA......',
-      '.........AlAXu1XXAKKKKKKAXXXXAYVZZlapAlll1lZAkkkonoASKTTKA......',
-      '.........AZAWaV1fANNKNKAAXXXAAZZZZZVkkAVZZZAkkkkoPHEIITMJA......',
-      '........A1AfycWluuAJKKNAXXXXAlZZZZVVokpkALAjkkkJnoGJMSTAA.......',
-      '........AlDDVuuaXuuAAAAXXXXAEAZZZZZOkkkkkxAAoojKnTIKJtA.........',
-      '........AADADAuuuaXf11XXXXAATTAZZZVkkkkkxA..AiignnIKSA..........',
-      '........AA....DDAufaaa1uulAWATTAAVakkknla....DGjinIEA...........',
-      '.................AA1uuXVlAZZWATTAAiooAAZA.....FDAAAD............',
-      '...................AA11uAZZZZAATTHlPlJAA........................',
-      '.....................AAAAZZZZllAACgclSxA........................',
-      '.............AAAAA.......WZZZZYcfpgAAjfA........................',
-      '............AFFBBBAAAAAAAAAZZ1uupkVZYAf.........................',
-      '............AFCCCEThYYVVaVVAYlYknYZZZZA.........................',
-      '............ADCCCFHhVZZZZZaAYVlZZZZZZZZA........................',
-      '...........AFBBCCFHVVZZZZZZXAVZZZZZZZZZZA.......................',
-      '..........ADEBBSBFHYZZZZZZZZaAVVZZZZZZZZZA......................',
-      '..........ABBBBSFACXZZZZZZZZYaAVaaZZZZZZZZA.....................',
-      '..........ABBBTH..AAAZZZZZZZAAAAAaaZZZZZZZZA....................',
-      '..........ABBBC......AAAAAAA....AAVaaZZZZZZa....................',
-      '...........AAAD...................AaVZZZZZZaA...AAAA............',
-      '...................................AZZZZZZaHTA.ABBBFA...........',
-      '....................................AZZZZXCIFEAIBBFDA...........',
-      '.....................................AZZXXCBFTFHBFAAA...........',
-      '......................................AAATBFBBBBEAAA............',
-      '........................................ATEEBBFFAAA.............',
-      '.........................................DDCBBDAAAA.............',
-      '..........................................AATFFAAA..............',
-      '...........................................AFFAA................',
-      '............................................AAAA................',
-      '.............................................AA.................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA...AA........',
-      '..............................AAAAEBBBEFFFFBFEFBBBBAA.CA........',
-      '...............................ABBSBBBFFBBBBBBBFBBBBAABA........',
-      '...............................ABBBGBBBFBBBBBBBBFBBBBBF.........',
-      '............................AAA.ABBBGBBBBBBBBBBBBEBBtBD.........',
-      '............................ABBABBBBBBtBBBBBBBBHHESBBBBA........',
-      '.............................ABBBBBBBBBBBBFBBHHHBFBBBBFBA.......',
-      '..............................FBBBBBFBBBBBFBBBBBBFBBBBBBBDA.....',
-      '.............................ABBFBBFBBBBBDKFBBBBBFFBBBBEA.......',
-      '.............................ABFFBBFBBBBDKKKDDBBBDKFBEBDA.......',
-      '............................AFFFFFBFBBBFKFDKKDBBFKKKEEBA........',
-      '.............................AAFFFFFBBDKKKMFKKBFKKFENFBA........',
-      '...........FDAAAAAAA..........AAFFFFBBFKNDAADKDKKFAAAECA........',
-      '...........VVVVVYYZZWAAA.......AAFKHDBFKHoPFFKKKKPFLAEA.........',
-      '.........hVVVVYYYYZZZZZXWAAAAA..ANHGKDAKKPEAEKKKKFDPAA..........',
-      '........YlaAAAADDhZZZZZZZVVVVVXAANKGKKAKKPBEEKKKKEEP............',
-      '.......WVWWVu1AWWAAAAVZZAAAAAAYVYAKGKKKKKKPHKKKKSHPA............',
-      '......FcW1XaaV1VXWXXXAADkgkkkkAlXZANKSKKKKKKKKKKtKKA............',
-      '.....AaAAyffVXX111XXXFFkkJkkkkkAZVlAASGKKKKKDKKKKKKA............',
-      '.....AA..DAcf1aVa11WWDkkkkMkkkkkAlVZZZSSKKKKKSKKKKA.............',
-      '.....A.....FA11YXVZ1WAGMkkkJkkkkkAlVZZSSSMKKKKKKNA..............',
-      '.............AD1faXacAKNSkkjogkpggAlXZVNMcANKKNAA...............',
-      '...............DAu111AKKSSnkJjLALqXAWlYKSllAAAA..AAAA...........',
-      '.................AAAAAKKKMGkEADVXYZYcAlllfZlApF.AKKKKA..........',
-      '.....................ANNKAAAAWaaZZZVinAaVVYAkiPOAKSJKKA.........',
-      '.....................ANNKJAAAlZZZZZViknTnkAgonjAKKMCtKA.........',
-      '.....................AKKKKKKAWZZZZZakkkknhoooPITTtgTGKA.........',
-      '.....................AKKKKKKADAZZZVpkkkklookPGGNJIHHSKA.........',
-      '.....................ANKKKKKAHTAAVakkknyAAjgPGGKJSttAA..........',
-      '.....................OANKKgAAATTAAioiDAA..AqPPSJMAAA............',
-      '....................AAAMAAAhZAATTCcPYMD.....AAAAA...............',
-      '...................AFFBAAVYYZlZAADglYM..........................',
-      '..................DADECTZZZZZZYlu0kAAAA.........................',
-      '.................AAFCCBBAAZZZZu1dkZZlZAA........................',
-      '................ADBBBBCFHIAAVlYkkYZZZZZZ........................',
-      '...............AFBCBTIDCIVVYAVVZZZZZZZZZA.......................',
-      '...............ABBBTEIFHLVZZaAaVZZZZZZZZZA......................',
-      '...............ABBHAAACIVlZZZVAAVZZZZZZZZA......................',
-      '................AAA...AAhZZZZXXXAVZZZZZZZA......................',
-      '........................AYlZZZZXVAZZZZZZZA......................',
-      '.........................ADZZZZZVZAYZZZZZA......................',
-      '..........................DAZZZZXAAZZZZZZA......................',
-      '............................AAAA..WaVZZZVA......................',
-      '.................................AIVaaaaA.......................',
-      '.................................ATHHIIIA.......................',
-      '.................................AEEFBEEA.......................',
-      '.................................ACFFFIHFDAAA...................',
-      '.................................ATBBBBBSSIHCA..................',
-      '.................................AEEBBLBHCCCCA..................',
-      '.................................AEEAEEEEEEEEA..................',
-      '.................................AAAAAAAAAAAAA..................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA.............',
-      '................................AAEBBBEFFFFBFEFBBBBAA...........',
-      '.............................ABBBBSBBBFFBBBBBBBFBBBBAAAAA.......',
-      '..............................AABBBGBBBFBBBBBBBBFBBBBBBA........',
-      '................................ABBBGBBBBBBBBBBBBEBBtBA.........',
-      '..............................AABBBBBBtBBBBBBBBHHESBBBBA........',
-      '............................AABBBBBBBBBBBBFBBHHHBFBBBBFEA.......',
-      '............................AEBBBBBBFBBBBBFBBBBBBFBBBBBBD.......',
-      '.............................LFBBBBFBBBBBDKFBBBBBFFBBBBBCA......',
-      '.............................AFBFBBFBBBBDKKKDEBBBDKFBEBFDA......',
-      '.............................ABFFFBFBBBFKFDKKDBBFKKKEEBA.A......',
-      '............................AFFFFFFFBBDKKKMFKKBFKKFENFBA........',
-      '............................AAAFFFFFBBFKNDAADKDFKFAAAECA........',
-      '..............................AAFFKHDBFKHoPFFKTKKPFLAEA.........',
-      '...............................AANHGKDFKKPEAEKKKKFDPAA..........',
-      '.....DAAAAAAAAA..........AAAAAAAANKGKKAKKPBEEKKKKEEP............',
-      '.....D11Xffcd1YVaAAAA..FDZZZZZZZhAKGKKKKKKPHKKKKSHPA............',
-      '......A1dl00lZZZZZZZZDAVYZZZZZZZZZANKSKKKKKKKKKKtKKA............',
-      '.......Aad1cyZZZZZZZZZAWVZZZZZZXXVlAASGKKKKKDKKKKKKA............',
-      '........AyZZZZZZZZZZZZZVaaaaaaZZZVaZZZSSKKKKKSGKKKA.............',
-      '.........AZZZZZZZZZZZZZVYaaVVlAAAllaaZVMSSKKKKKKKA..............',
-      '..........AAZZZZZZZZZZZZZZZYVAkkkAAlVaVVMfANKKKAA...............',
-      '............AZZZZZZZZZZZZZlAAkkkkkkAlYVaaffAAAA.................',
-      '.............ADZZZZZZZZZZlApkkkkkkkkAAAlllyD....................',
-      '..............DAAZZZZZlAAAppJkooonkWll2AAAZA....................',
-      '.................AAAAAA.AjKnkkkkSSpWlZkjkkAAAA..................',
-      '........................ApkkkkkkknDyZkknkcAJKKA.................',
-      '........................AiktttSSHkkAAAkklAggIKKA................',
-      '.........................DFKKKKKKFDKKKAyAAKgHKSA................',
-      '.........................AAAMKKKKKKKKKDDITTgHHKA................',
-      '........................AllZAWKKKKKKKKKAAAHHTNA.................',
-      '.......................AZZZZZAAKKKKKKNA...AGGJA.................',
-      '.......................AlZZZZZYYAKKKKA1....AAA..................',
-      '........................hlZZ1dunnAANKA1l........................',
-      '........................FAAVyYknYllAAnnf........................',
-      '.........................AAWVlZZZZZZAZlD........................',
-      '.........................ADAaaZZZZZZAZlA........................',
-      '.........................DDDaaZZZZZZAZZZA.......................',
-      '........................AFETAZZZZZZZAZZZA.......................',
-      '.......................DFCCBAVZZZZZZAZZZA.......................',
-      '......................AAEBEBAaaZZZZZAZZZA.......................',
-      '......................AEBBCTDVaaZZZZAZlA........................',
-      '......................ABBBHAalllZZZZAAA.........................',
-      '.......................AAAAAaZlZZZlA............................',
-      '..........................DHHaaZZlA.............................',
-      '..........................DBHHIaWA..............................',
-      '.........................ABEBBCIW...............................',
-      '.........................DBBEIFFDAAA............................',
-      '........................AGBBBBEIITBTA...........................',
-      '........................AFFFFCBHCBCCA...........................',
-      '........................AFEAABEEEFEFA...........................',
-      '........................AAAAAAAAAAAAA...........................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................AAAAA...................',
-      '......................................AABBBBA.....A.............',
-      '..................................A..ABBBBBAAAA..ABA............',
-      '..................................ABABBBFBBBBBBFFBCA............',
-      '..................................ABDBEFBBBBBBBBBBA.............',
-      '................................AAEBBBEFFFFBFEFBBBBAA...........',
-      '.............................ABBBBSBBBFFBBBBBBBFBBBBAAAAA.......',
-      '..............................AABBBGBBBFBBBBBBBBFBBBBBBD........',
-      '................................ABBBGBBBBBBBBBBBBEBBtBD.........',
-      '...............................ABBBBBBtBBBBBBBBHHESBBBBA........',
-      '............................AAABBBBBBBBBBBFBBHHHBFBBBBFB........',
-      '............................ABBBBBBBFBBBBBFBBBBBBFBBBBBBBA......',
-      '.............................ABBBBBFBBBBBDKFBBBBBFFBBBBECA......',
-      '.............................LFBFBBFBBBBDKKKDEBBBDKFBEBEDA......',
-      '.............................ACFFFBFBBBFKFDKKDBBFKKKEEBA.A......',
-      '.............................FFFFFFFBBDKKKMFKKBFKKFENFBA........',
-      '.............................AAFFFFFBBFKNDAADKDFKFAAAECA........',
-      '..............................AAFFKHDBFKHoPFFKTKKPFLAEA.........',
-      '...............................AANHGKDFKKPEAEKKKKFDPAA..........',
-      '................................AKKGKKAKKPBEEKKKKEBP............',
-      '..............................AAWAKGKKKKKKPHKKKKSHPA............',
-      '............................AAlZZlANKSKKKKKKKKKKtKKA............',
-      '...........................AZZZZlllAASGKKKKKDKKKKKKA............',
-      '..........................WlZZZXXXXZZZSSKKKKKSGKKKA.............',
-      '.........................AlYaXZZllllaXVGISKKKKKKKA..............',
-      '.........................aXXlZlllAAAAZXYMcFNKKKAA...............',
-      '........................AAlllllAAkkkkAXaVcfAAAA.................',
-      '.....................AAAZZZZZZAAkkkkkkAXZYcA....................',
-      '...................AAlZZZZZZZAVAkkkkkkpAAAAFA...................',
-      '......AAAAWDAAAAAAAllZZZZZlAAllAkkkkpiiAAiKKKA..................',
-      '......Ad1Yf1ZZZZYVVZZZZZlAAWAllAkkkKkjPTAiKKKKA.................',
-      '.......Dyd10dZZZZZZZZZlAAXXAEAZAiPkkknSTGKJJKKA.................',
-      '........AAfclZZZZZZZAAAycaAATTAaioJkkSSKJKKKKKA.................',
-      '..........DDAaWWWAAAA1XWcAZaATTAGknkkSKKKKNKKKA.................',
-      '.............FWWA11uycuuAlZZWATTAookCKKKKKAAAA..................',
-      '.................AAAAAAAZZZZlAATFAAkGHAAAG......................',
-      '........................ZZZZlllADFqAAAf0DA......................',
-      '........................DlZZZZluAAAAAnkkYZDA....................',
-      '.........................Ayf11uknnYZZZZZZZZZA...................',
-      '........................AVXayYkkZZZZXZZZZZZZZA..................',
-      '.......................DaVaYZlZZZZZZZZZZZZZZZA..................',
-      '.......................AaaZZZZZZllWaaaXXZZZZlA..................',
-      '......................AZaZZZZZZZlAAAAAaZXZZZlA..................',
-      '.....................AZZZZZZZZZZA..AAVlZZZZlA...................',
-      '....................AZZZZZZZZZZD..AFITaaZZlA....................',
-      '...................AZZZZZZZZlA...ABFBIIVaaA.....................',
-      '..................AZZZZZZZZZA...ABBBFFHHHA......................',
-      '..................WVZZZZZZZA....AFECCBFD........................',
-      '.................AHaXZZZZZA.....AFFECCIFA.......................',
-      '................AEHIaaVVlA.......AADBBHITA......................',
-      '...............ABEFHHTXZA..........AFCBGHA......................',
-      '..............AEBBBFBBIW...........AAFCBTA......................',
-      '..............AEBBBHBED..............AFEEA......................',
-      '..............FFFBBHBBBD..............AAA.......................',
-      '..............DAAEBBSSICA.......................................',
-      '................AWBBCBCBA.......................................',
-      '................AAFEEEEEA.......................................',
-      '.................AAAAAAAA.......................................',
-      '................................................................'
-    ]
-  ];
-
-  const PROTAG_FALL_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '............................AAAAAAA.............................',
-      '..........................AA0000000AA...........................',
-      '.........................A00llZYZYY00A..........................',
-      '........................A0Zl000000dyl0A.........................',
-      '.............AAAAA.....AfVl0zAAAAAfz0VzA.....AAAAA..............',
-      '...........AVf0000A....AyV0clABBBBAAf0VyA...A0000fVA............',
-      '...........Ad0lllllAAAATDwlAAAABBBCCAyzAfAAAVVZZZ0zA............',
-      '............AYll00YXuuACCCQCBBBBBBEBCABAVffVa00lYZA.............',
-      '............A00lZZ1yVVfFCBBBBBBBBBBEBQCAfVVYfZZZ0zA.............',
-      '.............AZYYYZayfABBBBEBBBFBFFFEBBBAffVVZYYZA..............',
-      '.............AZYYYYaaAGBBBBEBFBBBBBFBBBBCAVaYZYYYA..............',
-      '.............AZZYYAAABGGEBBBFBBBBBBFBBBBGHAaZZYYYA..............',
-      '.............AZZYYABCCFESBBBFBBBBBBBBBBGSCDVZZYYYA..............',
-      '..............AZYYZFFBEBCBGEHHBBBBBBBBGEBBAZZZYYA...............',
-      '..............AZYYZABBFBBBBFBHHHBBBEBBBBEBBAZZYYA...............',
-      '..............AYZZABBFBBBBBFBBBBBBBEBBBBFBBBAAZYA...............',
-      '...............AYZABBFBBECEDBBBBBBFFTBBBBBBBCAZA................',
-      '...............AYAEBFCBBECEKFBBBFEKKDCEBBEBFAlZA................',
-      '...............AACBBFCBEBDQKABBBDKKBFFEBBFBBEZZA................',
-      '................AAQFDCBFAMNFFABBDKFFNKEBBDEBAZA.................',
-      '................AlAEACBDKRAAFKABEHQAAFHBBFEAllA.................',
-      '................AVAETFCDH3FFQKKKMKPFFrHBEEEAlVA.................',
-      '.................ARFKIQDDPQAQKKKKKEAFPCBAKAFAA..................',
-      '..................AAKMAFKPTFTKKKKKTFTPHFMJAAA...................',
-      '................AAAAHKMGKKPTKKKMKKtHgNISJKAAAAA.................',
-      '...............AongjXAKGKKKKKKKKKKKKKKGKKAXjjnjA................',
-      '.............AASTjnjjYAAAKKKKKHJSJKKKKAAAVjjnjHGAA..............',
-      '............AKKKJGnngnAaZAKKKKKKKKKKKAlVAkjnnIMKKKAA............',
-      '...........ANSKKKSHngnnDVYAAKKKKKKKJAYaAknjnHSKKKMNAA...........',
-      '..........ASHKKUKAUnjAA.AVaVAAIHIIAAVXA.AAonoAKKKNHMA...........',
-      '..........AGNAAAKAjnA...AAXXXllSIlYXXW....AnjAKAAAKtAA..........',
-      '...........AA..AKAAA.....AYmWHaVXaXXVA.....AAAKAA.AAA...........',
-      '...............AAA.......AZZlASyTAXYZA........AA................',
-      '................A........AZZZZAIIFZZZA..........................',
-      '.........................AZZZlnAIIFZZA..........................',
-      '..........................AAYlnnAIIRD...........................',
-      '.........................ATAEmUjKAAIIFFA........................',
-      '........................AVATRS3UlMTAIQIIA.......................',
-      '.......................AYZYATSuulMTFATRITA......................',
-      '.......................AZZlVAAiMUAAAATITHA......................',
-      '.......................AVXl11nAAAnyulAHFUD......................',
-      '......................AYYXynnjYYYnj1lAIHQF......................',
-      '......................AYYYaVYYYYYZnllAHTRTA.....................',
-      '.....................AlZZZZZZVAXYZZZZVATItA.....................',
-      '.....................AZZZZZZVA.AXZZZZVATTA......................',
-      '.....................AZZZZZVAA..AZZZZZYAAA......................',
-      '.....................AVVZZVVAFA..AZZZZZZaA......................',
-      '......................AVVVVARFA..AXZZZZZaA......................',
-      '.......................AVVFRFEA..AVVZZZVaA......................',
-      '........................AFFFQQA..AXVZZZVA.......................',
-      '.........................AFDEA...AHEVVVA........................',
-      '.........................AQEQA..AQFHHHBA........................',
-      '..........................AAA...ABFFFFD.........................',
-      '................................ABBFHHA.........................',
-      '................................AQBBFFCA........................',
-      '.................................AFBBBCA........................',
-      '..................................AQEEEA........................',
-      '...................................AAAA.........................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '............................AAAAAAA.............................',
-      '..........................AA0000000AA...........................',
-      '.........................A00lYVVVVV00A..........................',
-      '........................Azll0AAAAA0clzA.........................',
-      '.............AAAAA.....AfV00lAAAAAA00VdA.....AAAAA..............',
-      '...........Al1000lA...ABDV0AAAABBCAAD0V1A...AZ0l01hA............',
-      '...........Ad0llYYlAAAACCCRCBBABBBBCAl0A1AAAVVZZYZzA............',
-      '............AYll00fXuuACCBBBBBBBBBEBCABAV11Yal0lYZA.............',
-      '............A00lYYlyaVAFBBBBEBBBBBBEBFCAAVVYfZYY0zA.............',
-      '.............AYYYYZXVfABBBBEBBBFBFFFEBBBAAfVVZYYYA..............',
-      '.............AYYYYAAaASBBBBEBFBBBBBFBBBBTAAaZZYYYA..............',
-      '.............AYYYYAAACGGBBBBFBBBBBBBBBBBSIAaZZYYYA..............',
-      '..............AYYYABBBBHCBBBFBBBBBBBBBBGGCDYZZYYA...............',
-      '..............AYYYZAFBEBCBGEHHBBBBBBBBGEBCAAYZYYA...............',
-      '..............AYYZAACBFBBBBFBHHHBBBEBBBBEBCAAAZZA...............',
-      '...............AYZAEBFBBBBBFBBBBBBBEBBBBFBBCAAZA................',
-      '...............AYAEBBFBBECEDFBBBBBFFTBBBBBBBClZA................',
-      '...............AAABBFCBBECEKFBBBFEKKDBEBBEBFAZYA................',
-      '................AABBFCBFCDFFAABBDKKQFFEBBFBBEZA.................',
-      '................AAAFDCBFATKFFABBDKFFKNEBBDEBAZA.................',
-      '................AVAEADCDH3AAFKABEHQAADHBBFEAlZA.................',
-      '.................AAETDEDDiFFFKKKKKPAF3HBEEEAlA..................',
-      '.................AADKIAFKPCAQKKKKKRAFPHBAKAFAA..................',
-      '..................AABJAFKPTFTKKKKKTHHPHFMKAAA...................',
-      '................AAAABKJGKKPTKKKMKKtH2KISJKAAAAA.................',
-      '...............ATnnjWANDAKKKKKKKKKKKKKGNKAbjnnjA................',
-      '.............AASHjngghAAAAKKKKKKKJKKKKAAAVjknjHSAA..............',
-      '............ANKKKGnngnAaYAAAKKKKKKKKKAlVAnjnnHKKNNAA............',
-      '...........ANSKKKSHngnnAXYAAAAKKKKKJAYXAknjnqSKKKSNAA...........',
-      '..........AMTKMMKAjnAAA.AAXXAAYIIIAAVWA.AAAnjAKMMKHMA...........',
-      '..........AIKAAANAAA.....AYmXXYVaYXXXA.....AAAKAAANIA...........',
-      '...........AA..ANA.......AYVAIG1qAXXVA.......AKAA.AAA...........',
-      '................A........AZZZAAIRFZZZA........AA................',
-      '.........................AZZZlAAIIFZZA..........................',
-      '..........................AlZlnnAIIQZA..........................',
-      '.........................ATAVlgjkAIID...........................',
-      '........................AATHRDJJUWAIIFDA........................',
-      '........................AVATTtuslMTAIRIIA.......................',
-      '.......................AZZZATSuulMRRATRIHA......................',
-      '.......................AZZZVAAMMUAAAATITIA......................',
-      '.......................AXXV11nAAAkl1YAIFRF......................',
-      '......................AYYYYnnjYYYkn1lAITRTA.....................',
-      '......................AYZZZYYYVVYYYZlAHTISA.....................',
-      '.....................AZYZZZZZVAWZZZZZVATHHA.....................',
-      '.....................AZZZZZVVA.AXZZZZZYAAA......................',
-      '.....................AVZZZVVAA..AZZZZZZYA.......................',
-      '.....................AAaZZVARFA..AZZZZZZaA......................',
-      '......................AaVVVARFA..AXVZZZZaA......................',
-      '.......................AaFFFQRA..AVVYZZVA.......................',
-      '........................AFFFRA...AXVVVVA........................',
-      '.........................ADDQA...AHEDEBA........................',
-      '.........................AEEQA..AQFHHHHA........................',
-      '..........................AAA...ABEFFFD.........................',
-      '................................ACBBBHA.........................',
-      '................................AEBBBFCA........................',
-      '.................................AFEBHCA........................',
-      '..................................AQEEEA........................',
-      '...................................AAAA.........................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '............................AAAAAAA.............................',
-      '..........................AAA000000AA...........................',
-      '.........................AA0llYYYYY00A..........................',
-      '........................AAll000f000cl0A.........................',
-      '.............AAAAA.....AWYl0zAAAAA100VzA.....AAAAA..............',
-      '...........Al10000A....AfY0clACCCCAAf0V1A...A0000fhA............',
-      '...........A10llZZYAAAACAfZAAAABBBBBAl0AAAAAVYYZZ0zA............',
-      '............Alll00VXffACCTRCBBBBBBEBCABAV11VV00lZZA.............',
-      '............A00lYY1yaVyFBBBBBBBBBBBEBFCAYVXYfZYY0zA.............',
-      '.............AYYYYZXyfABBBBEBBBFBFFFEBBBAffXVZYYZA..............',
-      '.............AYYYYZaaASBBBBEBFBBBBBFBBBBTAVaZZYYYA..............',
-      '.............AYYYYAAACGGBBBBFBBBBBBFBBBBSIDaZZYYYA..............',
-      '.............AYYYYACBBBHGBBBFBBBBBBBBBBGGCDaZZYYYA..............',
-      '..............AYYYZFFBEBCBGEHHBBBBBBBBGEBCAYYZYYA...............',
-      '..............AYYYZACBFBBBBFBHHHBBBEBBBBEBCAYYYYA...............',
-      '..............AYYYABBFBBBBBFBBBBBBBEBBBBFBBCAAYYA...............',
-      '...............AYYABBFBBECEDBBBBBBFFTBBBBBBBCAYA................',
-      '...............AZAEBFCBBECEKFBBBFEKKDBEBBEBFAlYA................',
-      '...............AABBBFCBECDFKABBBDKKKFFEBBFBBEZZA................',
-      '................AAQFDCBFAMKDFABBDKFFKNEBBDEBAlA.................',
-      '................AlAEABCDKBAAFKABEHQAAFHBBFEAZZA.................',
-      '................AVAETDCDH3FFFKKKMKPQF3HBEEEAlYA.................',
-      '.................ARDKHQDDPQAQKKKKKRAFPHBAKAFAA..................',
-      '..................AAKJADNPTFTKKKKKTFHPHFMKAAA...................',
-      '................AAAAHKMGKKPTKKKMKKtH2KISJKAAAAA.................',
-      '...............AingAXANtKKKKKKKKKKKKKKGNKAbjjnjA................',
-      '.............AAGHjngjaAAANKKKKIMSJKKKKAAAVjknjHtAA..............',
-      '............AKKKJtnngnAaYAKKKKKKKKKKKAlVAnjnnHMKKKA.............',
-      '...........ANSKKKSHngnnAXZAANKKKKKKJAYYAknjnnSKKKSKA............',
-      '..........AMHKKJKSHnoAA.AVaaAAIIIIAAVWA.AAonHSKKKKHMA...........',
-      '..........AIKAAANAjkA...AAXXXYYSSYYXXm....AnjAKAAAKIAA..........',
-      '...........AA..ANAAA.....AVmWXVVaXXXaA.....AAAKAA.AA............',
-      '...............ANA.......AZZZAtfBAaZYA.......ANA................',
-      '................A........AZZZZAIIFZZZA........A.................',
-      '.........................AZZZlnAIIDZlA..........................',
-      '..........................AZYlkkAIIQD...........................',
-      '.........................ATAhlJjkAIIIFFA........................',
-      '........................AaATTSUJUMTAIQIIA.......................',
-      '.......................AYZYATSu1lMTRATRITA......................',
-      '.......................AYZZVAAUUUAAAATITHA......................',
-      '.......................AXXV11nAAAkl1YAIFUD......................',
-      '......................AYYXYnnjYYYkj1lAIIRR......................',
-      '......................AYYZXYYYVVYYn1lAHTTHA.....................',
-      '......................AYZZZZZVAXYZZZZZDTIIA.....................',
-      '.....................AZZZZZVVA.AVZZZZZYTTTA.....................',
-      '.....................AZZZZZVAA..AZZZZZZAAA......................',
-      '.....................AVYZZVVAFA..AZZZZZZaA......................',
-      '......................AaVVVARFA..AXVZZZZaA......................',
-      '.......................AaaFRFRA..AVVYZZVaA......................',
-      '........................AFFFRQA..AVVVVZVA.......................',
-      '.........................ADDEA...AbVVVVA........................',
-      '.........................AEERA...AHECHHA........................',
-      '..........................AAA...AQFHFFD.........................',
-      '................................ABQFFFA.........................',
-      '................................AQBBHFCA........................',
-      '.................................AFBBCCA........................',
-      '..................................AQEEBA........................',
-      '...................................AAAA.........................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '............................AAAAAAA.............................',
-      '..........................AA0000000AA...........................',
-      '.........................A00lZZZlll00A..........................',
-      '........................Adll000D000yl0A.........................',
-      '.............AAAAA.....AfYl0ZAAAAAb0dVwA.....AAAAA..............',
-      '...........Al10000A...AADY0llACCCCAAy0afA...A0000fXA............',
-      '...........Aw0ZZYYlAAAATAxlAAAABBBCCDl0AfAAAXVYZY0dA............',
-      '............AYZY00YVffACCCRBBBBBBBEBBARAVffYV00lZYA.............',
-      '............A00ZYYflVVyFBBBBBBBBBBBEEQCAlXVYfYZZ0dA.............',
-      '.............AYYYYYayfACBBBEBBBFBFFFEBBBAffaYYYYYA..............',
-      '.............AYYYYZaVASBBBBEBFBBBBBFBBBBTAXaZZYYYA..............',
-      '.............AZZYYAAACSGBBBBFBBBBBBFBBBBGIFaYZYYYA..............',
-      '..............AYYYACBBBHGBBBFBBBBBBBBBBGGCDZYZYYA...............',
-      '..............AYYYZFFBEBCBGEHHBBBBBBBBGEBCAYYZYYA...............',
-      '..............AYYYZACBFBBBBFBHHHBBBEBBBBEBCAZZYYA...............',
-      '..............AYYYABBFBBBBBFBBBBBBBEBBBBFBBCAAYYA...............',
-      '...............AYYABBFBBEBEDBBBBBBFFTBBBBBBBBAYA................',
-      '...............AZAEBFCBBEBEKFBBBFEKKDCEBBEBFAlZA................',
-      '...............AABBBFCBEBDEKABBBDKKQFFEBBFBBEZZA................',
-      '................AAQQDCBFDJJFQDABDgFQNNEBBDEBAZA.................',
-      '................AYAEABBDKEAAFKABECQAADHBBFEAlZA.................',
-      '.................AAETDBDIrFAQKKKMKPFFrHBEEAAAA..................',
-      '.................ARAKHQDDPFAQKKKKKRAFPCBAKAFAA..................',
-      '..................AAKJAHKPTDTKKKKKTFHPHFMUAAA...................',
-      '................AAAACKMGKKPTKKKMKKGH2KISJKAAAAA.................',
-      '...............AjnnjmAKGKKKKKKKKKKKKKKIKKAXojnjA................',
-      '.............AASIjnggVAAANKKKKIKKJKKKKAAAVjknoHSAA..............',
-      '............ANKKJGnngnAaYAKKKKKKKKKKKAlVAnjnnGKKKKAA............',
-      '...........ANGKKKSHngnnAmYAAKKKKKKKJAVXAknjnqSKKKSMAA...........',
-      '..........ASHKJMKAjnAAA.AAXVAAIHIIAAVmA.AAAnjAKJMKIMA...........',
-      '..........AINDAAKAAAA....AYmXXZVXYYXXA....AAAAKAAANIA...........',
-      '...........AA..AKA.......AYZAHGdlaXXVA......AAKA..AA............',
-      '................A........AZlZAIqRFaZZA........AA................',
-      '.........................AZZZlAIIIDlZA..........................',
-      '..........................AlZlnAAIIbZA..........................',
-      '.........................ARAVlkjnAIID...........................',
-      '.........................ATTEmUJUDAIIFFA........................',
-      '........................AYATTSfPlMHAHQIIA.......................',
-      '.......................AZlZAHSuulMTRATRHHA......................',
-      '.......................AYYZYAAUUUAAAATITIA......................',
-      '.......................AaXV11kAAAky1lAIQUQ......................',
-      '......................AYYXakkoYZYkj1lAIIRFA.....................',
-      '......................AYYYYYVYYVYYnZZAHTTSA.....................',
-      '.....................AYYZYYYYVAXYZZZZZAHHHA.....................',
-      '.....................AZYZZZVVA.AaZZZZZZAAA......................',
-      '.....................AZZYZZVAA..AYZZZZZZm.......................',
-      '.....................AaaZZVVAFA..AZZZZZZVA......................',
-      '......................AVVVVARFA..AXZZZZYVA......................',
-      '.......................AaaFBFQA..AVVVVZVA.......................',
-      '........................AFFFRQA..AbVVVYVA.......................',
-      '.........................ADDRA...AIRbBCA........................',
-      '.........................ARREA..AFQHHHHA........................',
-      '..........................AAA...ACQFFFD.........................',
-      '................................ACBEHHA.........................',
-      '................................AQBBEFCA........................',
-      '.................................AFBBTTA........................',
-      '..................................AFEEEA........................',
-      '...................................AAAA.........................',
-      '................................................................'
-    ]
-  ];
-
-  const PROTAG_LAND_ROW = [
-    '................................................................',
-    '................................................................',
-    '.............................AAAAA..............................',
-    '.......................A.....ABBBBAA............................',
-    '......................ABA..AAAABBBBBA..A........................',
-    '......................ABBBQBBBBBBBEBBAEA........................',
-    '.......................FBBBBBBBBBBBEBFBA........................',
-    '......................ABBBBBBBEFEFFFEBBBA.......................',
-    '.....................AGBBBBBBFBBBBBFEBBBBA......................',
-    '..................AAABGGBBBBFBBBBBBFBBBBGHA.....................',
-    '..................ACBBBHGBBBFBBBBBBBBBBGGCF.....................',
-    '...................FFCEBCBGEHHBBBBBBBBGEBCA.....................',
-    '...................ABBFBBBBFBHHHBBBBBBBBEBCA....................',
-    '..................ABBFBBBBBFBBBBBBBEBBBBFBBBAA..................',
-    '..................ABBFBBEBEDBBBBBBDFCBBBBBBBCA..................',
-    '.................AEBFBBBEBEKFBBBFEKJDBEBBECFA...................',
-    '................ABBBFBBEBDEFABBBDKFFFFEBBFCBB...................',
-    '.................AFFDBBFDMKKKDBBDKKKKKEBBDEBA...................',
-    '..................AEABBDKBAAQKABECFAAACBBFEA....................',
-    '..................AECFCDH3QFFKKKMKPFFrHBEEEA....................',
-    '.................ARDKIQDAPRAFKKKKKQAFPCBAKAQA...................',
-    '..................AAKMAFKPTFTKKKKKTFTPHFMJAAA...................',
-    '....................TKSGKKPCKKKMKKGHgKISJKA.....................',
-    '.....................AKGKKKKKKKKKKKKKKIKKA......................',
-    '......................AAAKKKKKIJSJKKKKAAA.......................',
-    '......................DYaAKKKKKKKKKKKAYlA.......................',
-    '......................AYYYADKKKKKKKJAZYZA.......................',
-    '.....................AZZYZVXAASIIIAAZYYYZA......................',
-    '.....................AZZYYZZYVSSSYlZYZVYZA......................',
-    '......................AAXXXXXVmAXVXXXXamA.......................',
-    '.....................AllYYXIHXlAvSWaVYYYZA......................',
-    '....................AlZYYZlWHWDfmmZZZYZZZZA.....................',
-    '...................AZZZYaWAAHIDfoVaWXWXlYZYAA...................',
-    '..................AZZWADjjmYATIRkVYZVqixAAZYYA..................',
-    '...............AAmlXAknkggXYYAIIFYYYYDkknkbDaZA.................',
-    '.............AAlZlTknnoggAalZlAIIRYYYAAknonnkhYmAA..............',
-    '..........AADlYZYYknnnnojAVZYlnAIIRYYAAkjnnnnhYYYlAAA...........',
-    '.........DdYf1YZZZGCCnkkqAZZZlnnAIIbYXWhknnHqhYYYl1l0A..........',
-    '.........A0YfyZZYWAMMTjjXAXXXXnjkAIIHXXAoqGJAAZZYY1Y0A..........',
-    '.........A0YddZZAATKKJWWXATHXIUUSVAIIIRXWWUKNAAaY1dV0A..........',
-    '.........DdY0dcADlNKKDWWWATTHtfsltTDIRRHVAANKNXmVydh0A..........',
-    '.........DW0ldA..AKKKKAWWWXADtffltTFTRITADKKKKAWAf1Z0D..........',
-    '..........Ddla...ANKIKAWmYYYAADXAADATRITAKgSNNA..TV00...........',
-    '...........AdD...AKNSAD1AYYYYVDXAlccRHTSAqDSNKA..D0AA...........',
-    '............A.....ANKAWYWYYYfxkYkxclAHFUDDAKKA....A.............',
-    '...................AA..AVYYYunkllkrYAHHFF.AAA...................',
-    '.......................AaXXZZVYYYZZZAHTBI.......................',
-    '.......................AYYZXWYVaVZXXVFTII.......................',
-    '.......................AYZZYZZaWaVZZVARD........................',
-    '.......................lZZZZZZaWVZZZZZZm........................',
-    '......................AZYZZZZZa.WZZZZZZZA.......................',
-    '......................AZYYYYZZY.DZZZZZZZA.......................',
-    '......................AZVVZZZZa.DYZZZYaYA.......................',
-    '.......................AVXZVVYA..WYaXYaA........................',
-    '........................ABBbXA....AWbFF.........................',
-    '.......................AHHHHHTA..AHHHHHA........................',
-    '.......................AFFFCCRA..ARRCFFA........................',
-    '.......................ARHTEEA....AFFHTA........................',
-    '......................ABCCFBCA....ABBFBBA.......................',
-    '.....................ACCCCBBCA....ABBBBBCA......................',
-    '.....................AEEBBEDEA....AEDEEEEA......................',
-    '......................AAAAAAA......AAAAAA.......................',
-    '................................................................',
-    '................................................................'
-  ];
+  const PROTAG_PIXEL_PALETTE = SPR.PROTAG_PIXEL_PALETTE || {};
+  const PROTAG_IDLE_ROWS = SPR.PROTAG_IDLE_ROWS || [];
+  const PROTAG_WALK_ROWS = SPR.PROTAG_WALK_ROWS || [];
+  const PROTAG_FALL_ROWS = SPR.PROTAG_FALL_ROWS || [];
+  const PROTAG_LAND_ROW = SPR.PROTAG_LAND_ROW || [];
 
   function drawProtagBlink(put, y0) {
     for (const ox of [25, 34]) {
@@ -2470,7 +2138,7 @@
   function buildProtagFallenPose() {
     const [c, x] = mk(64, 64);
     c.hib = true;
-    const base = PROTAG_IDLE_ROWS[0];
+    const base = PROTAG_IDLE_ROWS[0] || [];
     for (let sy = 2; sy < 63; sy++) {
       const row = base[sy];
       if (!row) continue;
@@ -2506,811 +2174,9 @@
   // ============================================================================
   // PROTAGONISTA FEMININA — SPRITES REAIS 64x64 (`Main Feminino`) + RETRATO 28x28
   // ============================================================================
-  const FEMALE_PROTAG_PIXEL_PALETTE = {
-    "A": '#020208',     "B": '#050302',     "C": '#070607',     "D": '#100e2e',     "E": '#170c0c',     "F": '#22295b',     "G": '#27191a',     "H": '#2f3581',
-    "I": '#34211f',     "J": '#392e46',     "K": '#3e2068',     "L": '#424ba8',     "M": '#432a27',     "N": '#514d65',     "O": '#523431',     "P": '#5e3d39',
-    "Q": '#604288',     "R": '#6872d0',     "S": '#7071b2',     "T": '#75ddfd',     "U": '#7d4531',     "V": '#80baf5',     "W": '#8461b3',     "X": '#855952',
-    "Y": '#898dde',     "Z": '#8f8c9a',     "a": '#a25e4e',     "b": '#ac8bde',     "c": '#adaef1',     "d": '#b0adbc',     "e": '#b27ca5',     "f": '#bfe5f9',
-    "g": '#ca876f',     "h": '#cdccf5',     "i": '#d1d0d6',     "j": '#d4bba9',     "k": '#f3f3f4'
-  };
-
-  const FEMALE_PROTAG_IDLE_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '.......................CCC...........QCC........................',
-      '......................EQQQGB.......BCbQWb.......................',
-      '.....................EbbbbbWE.CCC.CWbbbbbQE.....................',
-      '....................EPbbbWbWbCOOOCbbbWbbWWC.....................',
-      '....................CPQbkcWWQKWhQKWWWYkkQD......................',
-      '.....................MQbcccWGMMIOMIbchhYQC......................',
-      '..................DDNDWbbGMOPPPPOIPOMYhYQWWDD...................',
-      '................DSWbWQWWIPPPPPMMPPPOPOGWQWbkcD..................',
-      '...............ZbbfbQQQMPPPPOMOOMMMPPPPGWWWVbbC.................',
-      '...............bbbcWWWGXPPOPMPPPPMMPMMPOIbbbbbB.................',
-      '..............BWWWWbbMPXXPPPPPPPPPPOPPXXPJcbWbB.................',
-      '...............DQQWbbMPPPPXOXPPPMMMPPXXOXMcbWD..................',
-      '.................QbbCOPPPPPMPPPPGMOIPPPPPOGbbD..................',
-      '.................BWWCOPPPPPUPPPMggggPPPPPOIWbW..................',
-      '..................CGIPMPPOIOMPPMggPOMPPPMMMEWD..................',
-      '.................BOMOIPPPMXgMPPMggaggMPPPMOGC...................',
-      '................COOGIPPPMaPPgMPOgggOMgIPPPMIE...................',
-      '...............BOOGMOPPMUBCCCgMOggCBBCaMPPOMiRO.................',
-      '...............BOIQRNIMICZkBEgggggkCEXBMMIIOYSOC................',
-      '................MMJRJaOIgkIBMgggggIBMkgMPaCMMXE.................',
-      '................COOJdaMOgkMOMgggggIPPkgMaUGGIPOGE...............',
-      '...............BOOIWWOgOggjgggggggggjggMgCIIIPOOPC..............',
-      '..............COOIOWIIGOagggggggggggggMOIMIIcYXMOOC.............',
-      '.............COIEOOiIIMOEggggggaggggggCMMIMIcYPEIOC.............',
-      '.............BOCMONVVJOIIGGgggggggggCGIIOGMMMQOIOOB.............',
-      '.............BPOIOIYdIOOEIIGBXaaaXCCIGEMIIIMOOOOMC..............',
-      '..............COOIOIIIGOIGGECSaaaSBDGGIIIIMIOOOIC...............',
-      '...............CMOIOIIGGICCUFhiaiiHLDCEIIIIOIOOOOC..............',
-      '..............COOOIOMIIIERHUJRSYSYRLHSdGIIIIOMIOOOC.............',
-      '.............COMIIMMIIICiYHFUIkLkHcYHSdkIIIIIIMIOOC.............',
-      '............COMCMMIIIIEkkdHRUUYRiciRHkkkEIIIIMOEIOC.............',
-      '............COMCMMIIIEikkkHLFUIRHLLLHdikkCIIIMGOMC..............',
-      '.............CMMGMIIEikkkiHHLJUQLLLLHdkikkEIGMOC................',
-      '...............CMIGGkkkkBCCDDHUIHHHHHikkkkkCGMMB................',
-      '...............CEIECkkkEDHZjjDGUMHHFZikkkkkBECB.................',
-      '................CBECkiiCFFNHZjFcUCEPZikkkkiB....................',
-      '...................EdddDJJPFjHFcYUbWZikiiid.....................',
-      '....................EdiFJJJFjEQYhUPEJdddddC.....................',
-      '....................CggIFJJHjEDiFFUUCEdikEE.....................',
-      '....................BggaaJJFjDLHLHFFOGZggGUE....................',
-      '....................BggaIFFHjDLLLLLEMPgggGUPE...................',
-      '.....................BggDPFjjDLLLLLCOagggEUUC...................',
-      '....................BHGaXJFjFDLLLLLFPUaggEUPE...................',
-      '...................CHHHLLDFDDLLLLLLHIUgggPUUE...................',
-      '...................CHLHLLLHLLLLLLLLLEUXIJaUUC...................',
-      '..................ELLLLLLLHLLLLLLLLLCPYVYPPGC...................',
-      '..................HLLHLLLLLLLLLLLLLLLCEcECCHHB..................',
-      '.................HhYHLLLLHLLLLLkLLLLLFHHHFLHSHB.................',
-      '................CHiRHLRLLFLLLLLkLLLRRLLLLLHRiLB.................',
-      '...............CRYLLHRRcLLLhLLkcVLLRRLLLRRHLLLRC................',
-      '..............CYYYcHLLLLHRRRLLYkLLLRLYLLYLLRYcccB...............',
-      '..............CccccRccLLHcRcLccRcccccYHLLRcRccccB...............',
-      '...............CYYRYccccLLYccccRRcLLcHLcccccYccB................',
-      '................CCRccccccLaIXHHHHHHLXXYccccYRXB.................',
-      '..................CCYcYYDdiiiBCBBBBCiiGYYYYBB...................',
-      '....................CCCCEGIIGB.....EIGIMBBB.....................',
-      '.......................CCMgIGB.....BIggEC.......................',
-      '.......................BMMMIGB.....BIMMMMB......................',
-      '......................COOOOIIB.....BIIOXMMB.....................',
-      '......................CIIIIIEB.....BEIIIIIB.....................',
-      '.......................BBBBBB.......BBBBBB......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '.....................................ICC........................',
-      '.......................CCC...........QWWJ.......................',
-      '......................CWWQGB.......AbbbbbB......................',
-      '.....................EbbbbbWE.CCC.CbbWbbbWE.....................',
-      '....................EPbbbWbWbCOPPCbbbbkbQWC.....................',
-      '....................CPQbkcWWQKWhQKWWWhckQD......................',
-      '.....................MQbcccWGMMIOMIWcYhYQC......................',
-      '..................DDNDWbbGMOPPPPOIPMMPcWQWWDD...................',
-      '................AWWbWQWWIPPPPPMMPPPOPOGWQWbkcD..................',
-      '................bbfbQQQMPPPPOMOOMMMPPPPGWWWYbbC.................',
-      '...............WbbcWWWGXPPOPMPPPPMMPMMPOIbbbbbB.................',
-      '...............EWWWbbMPXXPPPPPPPPPPOPPXXPJcbWWB.................',
-      '................NQWbbMPPPPXOXPPPMMMPPXXOXMcbWD..................',
-      '.................BWbCOPPPPPMPPPPGMOIPPPPPOGbbFC.................',
-      '.................BWQCOPPPPPUPPPMggggPPPPPOINWWC.................',
-      '..................CGIPMPPOIOMPPMggPOMPPPMMOEEW..................',
-      '.................BOMOIPPPMXgMPPMggaggMPPPMMMCC..................',
-      '................COOGIPPPMaPPgMPOgggOMgIPPPMIGiE.................',
-      '...............BOOGdOPPMaBCCCgMOggCBBCaMPPOOiRXC................',
-      '...............BOIQRNIMICZkBEgggggkCEZBMMIEMNdPE................',
-      '................MMMRGaOIgkIBMgggggIBMkgMXaCMMXC.................',
-      '................COOGiaMOgkMOMgggggIPPkgMaCGGIPOGC...............',
-      '...............BOOINWMgOggjgggggggggjggMIMIIIdOOPC..............',
-      '..............COOIOJcIGOagggggggggggggMOIIMIcYdMOOC.............',
-      '.............CPIEOOYiIMOEggggggaggggggCMMGMIOiPEIOC.............',
-      '.............BPCMOMVVNOIIGGgggggggggCGIIOGMMMQOIOOB.............',
-      '.............BOOIOIOdIOOEIIGBNaaaXBCIGEMIIIMOOOOMC..............',
-      '..............CMOIOIIIGOIGGECiaaaiHLGGIIIIMIOOOIC...............',
-      '...............BMOIOIIGGICCUFhidSiRLHREIIIIOIOOOOC..............',
-      '..............COOOIOMIIIERHUJRSYSYRYHSdEIIIIOMIOOOC.............',
-      '.............COMIIMMIIICiYHFUIkLkHcYHSkkIIIIIIMIOOC.............',
-      '............COMCMMIIIIEkkiHRUUdRiciLHkikEIIIIMOEIOC.............',
-      '............CMMCIMIIIEikkkHLFUIRLLLLHdkkkCIIIMGOMC..............',
-      '.............CMMGMIIEikkiDHHLJUQLLLLHdkikkEIGMOC................',
-      '...............CMIGGkkkkECCDDHUIHHHHHikkkkkCGIIB................',
-      '...............BEIECkkkkCHQjjDGUMHHFZikkkkkBGCB.................',
-      '................BBECkiidEFNHZjFcUCWPZikkkkiB....................',
-      '...................EEdZZDJPFjNFcbUXQZikiiid.....................',
-      '....................EdidFJJFjEDdHXPOJdddddC.....................',
-      '....................CggPFJJHjELHLHFUCEdikEGC....................',
-      '....................BgggaJJFjDLLLLFFOGgggGUEE...................',
-      '....................BgggIFFHjDLLLLLEMPgggGPUC...................',
-      '.....................BggDPFjjDLLLLLCOagggEUUC...................',
-      '....................BHGaXJFjNDLLLLLFPUaggEUPE...................',
-      '...................CHHHLLDDDDLLLLLLHIUgggPUUE...................',
-      '...................CLLHLLLHLLLLLLLLLEUPIJaUUC...................',
-      '..................BLLLLLLLHLLLLLLLLLCPYVYPPGC...................',
-      '.................BLLLHLLLHLLLLLRLLLLLCEcECCHHB..................',
-      '................EHhYHLLLLFLLLLLkLLLLLFHHHFLHSHB.................',
-      '................CHiRHLRLLFLhLLLkbLLRRLLLLLHRiLB.................',
-      '...............CRYLLHRRcHLLRLLkcVLLRLLLRhRHLLLRB................',
-      '..............CYYccHLLLLHRRRLLYkLLLRRYLLYLLRYcccB...............',
-      '..............CYcccRccLLHccccccRcccccYHLLRcRccccB...............',
-      '...............CYYRYccccLLYHYLYRRRLLHHLcccccYccB................',
-      '................CCRccccccQaUXHHHHHHLaXYccccYRXC.................',
-      '..................CCYYYYDdiiiBCCBBCCiiGYYYYBB...................',
-      '....................CCCCEGIIGB.....EIGIMBBB.....................',
-      '.......................CCMgIGB.....BIggEC.......................',
-      '.......................BMMMIGB.....BIMMMMB......................',
-      '......................COOOOIIB.....BIIOXXMB.....................',
-      '......................CIIIIIEB.....CEIIIIIB.....................',
-      '.......................BBBBBB.......BBBBBB......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '.......................CCC...........ICC........................',
-      '......................NQQQGB.......BDWWWD.......................',
-      '.....................EbbbbbWE.CCC.CWbbbbbB......................',
-      '.....................JbbbWbWbCOOOCbbbWbbbWE.....................',
-      '....................BObbkcWWQKWhQKWWWYkbQWC.....................',
-      '....................BONbcccWGMMIOMIWchckQD......................',
-      '...................DDNQbbGMOPPPPOIPMMWhYQC......................',
-      '..................WcbQNWIPPPPPMMPPPOPPGWQWWDD...................',
-      '.................bbcWQQMPPPPOMOOMMMPPPPGWWWicD..................',
-      '...............BbbccWWGXPPOPMPPPPMMPMMPOIbWYbbC.................',
-      '...............BbbcbbMPXXPPPPPPPPPPOPPXXPJcbbbC.................',
-      '...............EWWWbbMPPPPXOXPPPMMMPPXXOXMcbWWC.................',
-      '................CQWbCOPPPPPMPPPPGMOIPPPPPOGbbDB.................',
-      '.................BWbCOPPPPPUPPPMggggPPPPPOIbbbB.................',
-      '.................BWGIPMPPOIOMPPMggPOMPPPMMIFWWC.................',
-      '.................BOMOIPPPMXgMPPMggaggMPPPMOEEQG.................',
-      '................COOGIPPPMaPPgMPOgggOMgIPPOMOCI..................',
-      '...............COOGGOPPMUBCCCgMOggCBBCaMPPOIIkC.................',
-      '...............BOIQRNIMICZkBEgggggkCEXBMMIIMiRZC................',
-      '................MMMRFaOIgkIBMgggggIBMkgMOgCMMiPE................',
-      '................COOGdaMOgkMOMgggggIPPkgMaUBIIgC.................',
-      '...............BOOMIWagOggjgggggggggjggMgCIGIPOGC...............',
-      '..............CPOIOIcMGOagggggggggggggMMIMIIIkOPPC..............',
-      '.............COIEOOOiGMOEggggggaggggggCMIIMIcYZMOOC.............',
-      '.............COCMOMYVYOIIGGgggggggggCGIIOGMIOdPEIOC.............',
-      '.............BOOIOIIcIOOEIIGBUaaaXCCIGEMIGMMMQOIOOC.............',
-      '..............COOIOIIIGOIGGECRaaaSCEGGIIIIIMOOOOIC..............',
-      '...............BMOIOIIGGICCUFhhaiiHLDCEIIIMIOOOIC...............',
-      '..............COOOIOMIIICRHUJRSiSdRLHSYGIIIOIOOOOC..............',
-      '.............COMIIMMMIIGdYHFUIkLkHcYHSdEIIIIOMIOOOC.............',
-      '............COMCMMIMIIIEkdHRUUdRiciRHSkkIIIIIIMIOOC.............',
-      '............COMCMMMIIIEkkkHLFUIRHLLLHkikEIIIIMOEIOC.............',
-      '.............CMMGMIIIEikkdHLLJUQLLLLHdkkkCIIIMGOMC..............',
-      '...............CMIIIEkkkkEEHHHUIHHHHHdkikkEIGMOC................',
-      '...............BEIECkkkkJdjCEHGUMHHFSikkkkkCGIIC................',
-      '................CBECiiidEFHZjEFcUCDPZikkkkkBJCC.................',
-      '...................EEddZDFPFjZFTRUbWZikkkkiB....................',
-      '....................EdidFJJFjFFRhUPEGikiiid.....................',
-      '....................CggaFJJFjEDdFFUPNEddddC.....................',
-      '....................BgggaJJHjELHLHFUCEdikEUE....................',
-      '....................BgggaJJFjDLLLLFFOGXggGUPE...................',
-      '....................BgggIFFHjDLLLLLEMPgggGPUC...................',
-      '.....................BggDPFjjDLLLLLCOagggEUUC...................',
-      '....................BHGaXJFjDDLLLLLFPUaggEUPE...................',
-      '...................CHHHLLDDDDLLLLLLHIUgggPUUE...................',
-      '...................ELLHLLLHLLLLLLLLLEUXIJaUUC...................',
-      '..................BLLLLLLLHLLLLLLLLLCPYVYPPGC...................',
-      '.................BLLLHLLLHLLLLLRLLLLLCEcECCHHB..................',
-      '................EHhYHLLLLFLLLLLkLLLLLFHHHFLHSHB.................',
-      '................CHiRHLRLLFLhLLkkbLLRRLLLLLHRiLB.................',
-      '...............CRYLLHRRcHLLRLLYTVLLRLLLRhRHLLLRC................',
-      '..............CYYccHLLLLHRRRLLLkLLLRYYLLYLLRYcccB...............',
-      '..............CccccRccLLHccccccRcccccYHLLRcRccccB...............',
-      '...............CYYRYccccLLYGLLRRRLLLHHLcccccYccB................',
-      '................CCRccccccZaaXHHHHHHLaXYccccYRXB.................',
-      '..................CCYYYYDdiiiBCBBBCCiiJLYYYBB...................',
-      '....................CCCCEGIIGC.....CIGIMBBB.....................',
-      '.......................CCMgIGB.....BIggEC.......................',
-      '.......................BMMMIGB.....BIMMMMB......................',
-      '......................COOOOIIB.....BIIOXMMB.....................',
-      '......................CIIIIIEB.....CEIIIIIB.....................',
-      '.......................BBBBBB.......BBBBBB......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '......................................B.........................',
-      '.......................CCC...........WWWE.......................',
-      '......................DWWQGB.......BbbbbbB......................',
-      '.....................EbbbbbWE.CCC.CbbbbbbWE.....................',
-      '....................EPbbbWbWbCOPPCbbbbkbQWC.....................',
-      '....................CPQbkcWWQKWhQKWWWYckQD......................',
-      '.....................MQbcccWGMMIOMIbchhYQC......................',
-      '..................DDNDWbbGMOPPPPOIPMMWcWQWWDD...................',
-      '.................WWbWQWWIPPPPPMMPPPOPPGWQWbkcD..................',
-      '................bbcbQQQMPPPPOMOOMMMPPPPGWWWVbbC.................',
-      '...............IbbcWWWGXPPOPMPPPPMMPMMPOIbbbbbB.................',
-      '...............EWWWbbMPXXPPPPPPPPPPOPPXXPJcbWbB.................',
-      '................QQWbbMPPPPXOXPPPMMMPPXXOXMcbWD..................',
-      '.................QbbCOPPPPPMPPPPGMOIPPPPPOGbbD..................',
-      '.................BWWCOPPPPPUPPPMggggPPPPPOIQWW..................',
-      '..................CGMPMPPOIOMPPMggPOMPPPMMOEEW..................',
-      '.................BOMOIPPPMXgMPPMggaggMPPPMMICC..................',
-      '................COOGIPPPMaPPgMPOgggOMgIPPOMGGZG.................',
-      '...............COOGJOPPMaBCCCgMOggCBBCaMPPOOfRPC................',
-      '...............BOIQRNIMICZkBEgggggkCEZBMMIIOQQPE................',
-      '................MMMRIaOIgkIBMgggggIBMkgMUaCMMPC.................',
-      '................COOGdaMOgkMOMgggggIPPkgMaUGGIPOGE...............',
-      '...............BOOIJWMgOggjgggggggggjggMgCIIIPOPPC..............',
-      '..............CPOIOWWIGOagggggggggggggMMIMIIcYZMOOC.............',
-      '.............CPIEOOcIIMOEggggggaggggggCMIIMIOdPEIOC.............',
-      '.............CPCMOJVVKOIIGGgggggggggCGIIOGMMMQOIOOC.............',
-      '.............BPOIOIcZIOOEIIGBUaaaXCCIGEMIIIMOOOOIC..............',
-      '..............CMOIOIIIGOIGGECQaaaSDLGGIIIIMIOOOIC...............',
-      '...............CMOIOIIGGICCUFhhaiiHLHCEIIIIOIOOOOC..............',
-      '..............COOOIOMIIICRHUJRSbSYRLHSdEIIIIOMIOOOC.............',
-      '.............COMIIMMIIICdYHFUIkLkHcYHSkkIIIIIIMIOOC.............',
-      '............COMCMMIIIIEkkdHRUUbRiciLHkkkEIIIIMOEIOC.............',
-      '............CMMCIMIIIEikkkHLFUIRLLLLHdikkCIIIMGOMC..............',
-      '.............CMMGMIIEkkkkiHHLJUQLLLLHdkikkEIGMOC................',
-      '...............CMIGGkkkkkCCDDHUIHHHHHikkkkkCGMMC................',
-      '...............CEIECkkkkEFHjjDGUMHHFdikkkkkBICC.................',
-      '................BBECiiidCFJHZjDcUCGPZikkkkiB....................',
-      '...................EdddZDJPFjHFcYUPWZikiiid.....................',
-      '....................EdidFJJFjEDbHUPOJdddddC.....................',
-      '....................CggaFJJHjELHLFUUCEdikEUC....................',
-      '....................BgggaJJFjDLLLLFFOGZggGUPE...................',
-      '....................BggaIFFHjDLLLLLEMPgggGPUC...................',
-      '.....................BggDPFjjDLLLLLCOagggEUUC...................',
-      '....................BHGaXJFjJDLLLLLFPUaggEUPE...................',
-      '...................CHHHLLDFDDLLLLLLHIUgggPUUE...................',
-      '...................EHLHLLLHLLLLLLLLLEUPIJaUUC...................',
-      '..................BLLLLLLLHLLLLLLLLLCPYVYPPGC...................',
-      '.................BLLLHLLLLLLLLLRLLLLLCEcECCHHB..................',
-      '................EHhYHLLLLFLLLLLkLLLLLFHHHFLHSHB.................',
-      '................CHiRHLRLLFLLLLLkLLLRRLLLLLHRiLB.................',
-      '...............CRYLLHRRcLLLRLLkcVLLRRLLLRRHLLLRB................',
-      '..............CYYYcHLLLLHRRRLLYkTLLRcYLLYLLRYcccB...............',
-      '..............CYcccRccLLHcRcccckcccccYHLLRcRccccB...............',
-      '...............CYYRYccccLLYYcccRRYLLYHLcccccYccB................',
-      '................CCRccccccZaPXHHHHHHLXXYccccYRXC.................',
-      '..................CCYcYYDdiiiBCCBBBCiiZLYYYBB...................',
-      '....................CCCCEGIIGC.....CIGIMBBB.....................',
-      '.......................CCMgIGB.....BIggEC.......................',
-      '.......................BMMMIGB.....BIMMMMB......................',
-      '......................COOOOIIB.....BIIOXXMB.....................',
-      '......................CIIIIIEB.....BEIIIIIB.....................',
-      '.......................BBBBBB.......BBBBBB......................',
-      '................................................................'
-    ]
-  ];
-
-  const FEMALE_PROTAG_WALK_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................CCC..........CCC..............................',
-      '.................DWWWCC.....CCCWWWJ.............................',
-      '................CbcbbWWC...CWWcbbbcC............................',
-      '................CccQbbbWCCCWbbbbbbcC............................',
-      '................CbkbQQbFbQbcQccbbbcMCCCC........................',
-      '................CbbcccQbcKQWWQckbbWNbbbbWK......................',
-      '...............CWbbIMMQIMIQQWbbkbbWKbckkbbE.....................',
-      '...............CMOOPPPMMMMIIcbccbcWKWbbbbbbC....................',
-      '..............CMIOMMPPPPPPPPPMIcccWKQQbbbQQC....................',
-      '.............CPPPMPPMPPMMMPPPPPIccKWWbbbQWCCCCCCC...............',
-      '............CUPPMPPPMPOPPPMPPPPPMQQccccWWCPPGPPPPE..............',
-      '...........CPXPOPPPPPPMPPPXOPPPPIQbccccWCCPPPPPPPM..............',
-      '...........CPPXMaPPMMPPPXaPPMPPPPIQWbccQCPPPPPIIOOC.............',
-      '..........CPPPOPPPMIMOOPPPPPMMPPMOkQQQWQCOOPMOOCIMC.............',
-      '..........CPPPMPPPMggggPOPPPPMUIPOIkLECMOOMOdOOMCG..............',
-      '..........CPPIMOPPIggOOMMPPPPMIIOOIMkVfMNckVVkOOOE..............',
-      '..........COPIIaPUMggOgggIPPPPPIMOIMGkJcccPOOOOOIMCCC...........',
-      '..........CMPMXaMUOgggOOggIMPPPIMOIOIMMOOOOOOOOOOIOPPC..........',
-      '...........COMXCCOOggCCCCggMMMIMaOIIIOOOOOOOOOOIIIOPOPC.........',
-      '............GCCNCgggCkCCNCggMMgagMIIMMOOMMIIIIIOOIIIOOC.........',
-      '.............IIkCggggICOkgggOMXXgCIIIIIIIEOOOOIIIIOEIPC.........',
-      '..............CkOggggOUPkgggOgaagLCNkkkkkkCGIIIIIIEMOC..........',
-      '..............CggggggggjggggOgggDLkkkkkkkkkCIIIIIIMC............',
-      '..............CgggggggggggggOiLLLkkkkkikkkkkCCCCCCCC............',
-      '.............CCCgggagggggggOMjLLFckkiiikkkkiCUOGC...............',
-      '............CjiDCggggaggaaaagGcLLFccECikkZZdeUUMPC..............',
-      '............CjjHHCCgggkaUPkcRdYLLHHHHCCkddkkCakMUPC.............',
-      '............CjjHUJFFCkkiMUOIhLcYLLLHKECCCZgggCjMUUOC............',
-      '............CjjFFPJFDkkddHOUMaILLLHHCeCLHEggggCUUPOC............',
-      '............CiFFJJJFkkiidCfJOUUUUMMMMMDDEgggggCUUOMC............',
-      '...........CjjFJJJJFiiiiCCELLHFJUUUUUUUUIaXgggkVVOC.............',
-      '...........CjjFJJJJHddiC...CHHFDEZcFFFFFHGaagCfVVeC.............',
-      '...........EjFNNJJFHddC.....CCFhkQHFLLLLLCCCCUPVVCCCC...........',
-      '............CFFFFNFCCC.....CCFFHFFHLLLLLLLLCCOPCCLLcYC..........',
-      '.............CCCHHFC......CHLLLLLLLLLLLLLLLLCCCLShLhcC..........',
-      '................CCC.....CCHLLkLLLLLLLLLLLLLLLLLLLcLLRC..........',
-      '.......................CCLLcfccLLLLLLLLLLLLLLLLLYLLhYC..........',
-      '......................CSRLLLkHLLLLLLLLLLLLLLLLLcLLccC...........',
-      '......................bcchhhcccYLLLkLLLLLLLLLLYLLcccC...........',
-      '.....................CHHLLLLHLhccRLLLkLLLYRYkLLLccYC............',
-      '.....................CHFgggXaNHYccccLLLLLLLLLLccccC.............',
-      '.....................CHFggggggaFDHYcccccccccccccSC..............',
-      '......................CFEgggggkIIGFFLLLLcccccccCC...............',
-      '......................CHDEagggkGIMECXXXXECCCCCC.................',
-      '.......................EFHCCIkEIIMECXXXXELC.....................',
-      '.........................CECFCMgMMECXXgggC......................',
-      '............................CCCEPMGCXggggC......................',
-      '..............................COPIICagggggC.....................',
-      '..............................CIIIC.CgggggE.....................',
-      '...............................CCC...CggggZN....................',
-      '.....................................CgggikE....................',
-      '......................................CiidIC....................',
-      '......................................CIGGGGC...................',
-      '......................................CIgIIIC...................',
-      '.....................................CMMIIIIGC..................',
-      '....................................COXUIIIGGC..................',
-      '....................................CIIIIMCCCC..................',
-      '.....................................CCCCC.C....................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '..................CCC..........CCC..............................',
-      '.................CWWWCC.....CCCWWWJ.............................',
-      '................CbbbbWWC...CQQbbbbcC............................',
-      '................CccQbbbWCCCWbbbbbbcC............................',
-      '................CbkbQQbFbQbcQccbbbcMCCCC........................',
-      '................CbbcccNbcKQWWNckbbWNbbbbWK......................',
-      '...............CQbbIIIQIMIQQWbbkbbWKbbkkbbC.....................',
-      '...............CMPPPPPMMMMIIcbccbcWKWbbbbbbC....................',
-      '..............CMIPMMPPPPPPPPPMIcccWKQQbbbQWC....................',
-      '.............CPPPMPPMPPMMMPPPPPIccKWWbbbWWC.....................',
-      '............CPPPMPPPMPMPPPMPPPPPIQQccccWQC......................',
-      '...........CPaPOPPPPPPMPPPXMPPPPIQbccccWC.......................',
-      '...........CPPaMaPPMMPPPaaPPMPPPPIQWbccQC.......................',
-      '..........CPPPPPPPMIMOOPPPPPMMPPMOkQQQWQC.......................',
-      '..........CPPPMPPPIggggPPPPPMMUIIOIkLCCPOEC.....................',
-      '..........CPPPMOPPIggOOMPPPPPMPPOOIOkYfOPPPCE...................',
-      '..........COPIGgOUMggMggIPPPPPPMMOIMIkOIXUPNPCC.................',
-      '..........CMPMagMUMgggOMgMIPPPPMMOIOIIOffkVfPOOC................',
-      '...........CPMXCCMMggCCCCgPMMIIgaOIIIIMIICXXkMMMG...............',
-      '............GECQCgggCkCCNCggMMgXgOIIMkkkkkCPOOMEPC..............',
-      '.............IMkCggggICOkgggOMXXgCZZkkkkkkkCPOMCP...............',
-      '..............CkPggggMUPkgggOgXagFkkkkikkkkkCMIOC...............',
-      '............CCCggggggggjggggOgggEkkkkdikkkkhEMMMOC..............',
-      '...........CiiCgggggggggggggOiLLHckkiiikkddiCCMMOPC.............',
-      '...........CiiHCgggagggggggPMiLLHcYYCCCkddkkCCEIMPC.............',
-      '...........EiiHOCggggXggaaaagEcLLFHLCOPCCCgggggCMPC.............',
-      '..........CiiiFUFCCgggkaUOkcRccLLHLHHCCCCCCggggCIC..............',
-      '..........CiiFFJJFCCGkkjMUOOMIccLLLHHC...EgggggC................',
-      '.........CiiQJJJJFkkkkdiDHJUUUULLLHHCWCCCCaXggC.................',
-      '.........CiiFFJJJFkkkiiiCCkRRRUUUIMMMUOOOOGXECEG................',
-      '.........CiFXPJJJFiiiiCC..ELRRFFUUUUUUUUjkgMkGUOC...............',
-      '..........CFFFFFFHddiCC....CHHFECZkFFFFJGgjkjgaaUC..............',
-      '...........CCFHHCjddC...CCCDCCFfkQHFLLLLDCOUjkfVVPC.............',
-      '.............CCCDCCC..CCCLLLHHFLFFHLLLLLLCGEOOPVVVC.............',
-      '......................LLLLLkLLLLLLLLLLLLLLLCCOMMCC..............',
-      '.....................SLLLccccLLLLLLLLLLLLLLLLCCC................',
-      '....................CQhccLkLLLLLLLLLLLLLLLLLLLLECE..............',
-      '....................CQHHhhccLLLLLLLLLLLLLLLLLLLLcLC.............',
-      '....................CggaLQRhcLLLLLLLLLLLLLLLLLLcLLcC............',
-      '....................CgggggHLccYLkLLLLLLLLLLLLLYLLhcC............',
-      '....................CggggjCCHcccLLkLLLLLLLLLkLLLchcC............',
-      '....................CggggCHHFHLccLLLLLYYckLYLLccccC.............',
-      '....................CggggCHHFFFLccccYLLLLLLLLccRSC..............',
-      '....................CggggCHHFFFFFFHHcccccccchLHEC...............',
-      '....................CkkkgCCDFFFFHHHHDCCHHHHHHHggGC..............',
-      '....................CMMjOC...CCHHHHHDDCCCgggggggggCCCC..........',
-      '....................EOIGIE.....CCCCC.....CgggggggkEGIIEC........',
-      '..................ECMgIIIC................CCEggggkIIIEC.........',
-      '.................COMMIMMIIC..................ECEkGIIIIC.........',
-      '................COUUUIMMEIC.....................COgIIICZ........',
-      '................CMMMMMMCCCC......................CEMOMEC........',
-      '.................CCCCCC.C........................CCIUIIC........',
-      '..................................................CIPME.........',
-      '..................................................CGMMC.........',
-      '...................................................CCC..........',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................CCC..........CCC..............................',
-      '.................CWWWCC.....CCEWWWJ.............................',
-      '................CbbbbWWC...CQQbbbbcCCCCC........................',
-      '................CccQbbbWCCCWbbbbbbcCbbbbQK......................',
-      '................CbkbQQbFcQbcQccbbbcObbkkbbC.....................',
-      '...............CQbbcccKbcKQWWNckbbWQbbbbbbbC....................',
-      '...............CQbbIIIQIMIQQWbbkbbWKWbbbbQQC....................',
-      '...............CMPPPPPMMMMIIcbccbcWKQQbbbQC.....................',
-      '..............CMIPMMPPPPPPPPPMIcccWKQbbbQC......................',
-      '.............CPPPMPPMPPMMPMPPPPIccKbcccWC.......................',
-      '............CPPMMPPPMPMPPPXMPPPPIQQccccWCCCCCCC.................',
-      '...........CPaPOaaPPPPMPaaPPMPPPIQQWbccQCPPOPPUEE...............',
-      '..........CPPPMPPPPMMPPPPPPPPMPPMOkQQQQJMMMMaOPPPC..............',
-      '.........CPPPMPPPPIMMOMMPPPPPMMIIOIkYYYfSYkYYkMIOPC.............',
-      '.........CPPPMPPPIggggggIPPPPPPPOOIOPikMVcUPOOIEIIC.............',
-      '.........CPPIMPPMggggOOMgXIIPPPMMPIOMMMMOOPPOOOOIC..............',
-      '.........COPMCPPIggggMgggggMMPPMMOIOIIOOOOPPPOPOMOC.............',
-      '.........COM.CMOggggggOMggggMIPMMOIPIMOOPPPPPMIIMOOC............',
-      '..........CM.CgCgggggCCCCgggMIIgaOIIIOOOMMIIIOOOIPOC............',
-      '...........E..CLCgggCkCCQCggMMgXgMIIMMMIIEPPIIIIIMOPC...........',
-      '..............EkCggggICOkgggOMXXgCMIkkkkkiCMIIIIMIMPC...........',
-      '..............CkPggggMUPkgggOgXagHDZkkkkkkkCEIIICMMOC...........',
-      '..............CggggggggjggggOgggCHkkkkikkkkkCCIC.CJE............',
-      '............CCCgggggggggggggOiLLHkkkddikkkkdC.CC..C.............',
-      '...........CiiDCgggagggggggPMiLLDcikiCikkddii...................',
-      '...........CiiHECggggXggaaaagEcLLFccCCCkddkkCCC.................',
-      '...........CiiFUJCCgggkUUOkcRccLLHHHHC.CCdgggCJCC...............',
-      '..........CiiiFFUFHCCkkiMUIIcLccLLLHFC.CMCggggCVVC..............',
-      '..........CiiFFJJJFCkkdddFUUUUILLLHHC.COMgggggCVVRE.............',
-      '.........CiiiFJJJJFkkiiiCCkHOUUUUIMMIIUUIgUgggEMMC..............',
-      '.........CiiFFJJJJFiiiiC..CLLLFFUUUUUUUFHDaagCCC................',
-      '.........CiiFPJJJFHdiiC....CHFFECjkFFFFLLCCCCLCCF...............',
-      '..........CCFFFQFCdddC......CCFfkQHFLLLLLLLLLLLLDCC.............',
-      '...........CCCFHHCCCC.......PLFLFFHLLLLLLLLLLLLYLLcC............',
-      '..............CCC..........CHLLLLLLLLLLLLLLLLLhcLccC............',
-      '..........................CLLLLLLLLLLLLLLLLLLLYLLhD.............',
-      '........................DFRLLLLLLLLLLLLLLLLLLcLLhcE.............',
-      '.......................CQkfcLLLLLLLLLLLLLLLLLLLccEEC............',
-      '......................CLLHLLLLLLLLLLLLLLLLLLLRcYDMMCC...........',
-      '.....................CYhccccLLLkLLLLLLLLkLLLYhRJMMIMMC..........',
-      '.....................EFHHLcccYLLLkLLLYcRLLchcLNNMMMMMMC.........',
-      '......................CgQQLLccccLLLLLLLcYcccHHgkIagMUIIC........',
-      '.....................CgggXXXJHcccchccccccLLHgggkiCCEOIIC........',
-      '....................CgggggggCCCCCCCCCDJJPXaggggCC....CC.........',
-      '...................CCggggggC.........CaaagggggC.................',
-      '...................gggggggC............CggggCC..................',
-      '...........CCC...CCggggggC..............CCCC....................',
-      '..........CMMUCCDJkgggggC.......................................',
-      '..........CMMaUMMIkkgggC........................................',
-      '..........CMMPPMgIIJkkC.........................................',
-      '...........CMIIMIIIMCC..........................................',
-      '............CIMMMMMII...........................................',
-      '.............CEIMMMC............................................',
-      '...............CIIC.............................................',
-      '................CE..............................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................CCC...........................................',
-      '.................CWWWWC.......CCCC..............................',
-      '................CbccbWWE.....CWWWWJ.............................',
-      '................CccbbWWE...CKWbbbbcCCCCC........................',
-      '................CbcQbbbQCCCWbbbbbbcCbbbbQK......................',
-      '................CbkbQQbFbQbbQccbbbcObbkkbbC.....................',
-      '...............CQbbcccKbcKQWWNckbbWQWbbbbbWC....................',
-      '...............CQbbIIIQIMIQQWbbkbbWKWQbbbQQC....................',
-      '...............CMPPPPPMMMMIIcbccbcWKQbbbQWCCCCCCCC..............',
-      '..............CMIPMMPPPPPPPPPMIcccWKQbcWWCPPGPPPOOC.............',
-      '.............CPPPMPPMPPPPPMPPPPIccKbcccWCCPPPUMMCC..............',
-      '............CPPMMPPPMPMPPPXMPPPPIQWccccWCPOPkMMG................',
-      '..........CCPaPOaPPPPPMPaaPPMPPPPOQQWWWQCMMfMMOC.CCCC...........',
-      '.........CPPPPPPPPMMMPPPPPPPPMMIMOkKKKCEOckJOOOMEOOOOC..........',
-      '........CPPPMPPPPIMMaOMPPPPPPMMPIOIkhYVhVVXOOOOMMPPPOPC.........',
-      '........CPPIIPPPEagggggPIPPPPPPMOOIMOkkOUPPPOOOPIIIIMPC.........',
-      '........CPOICUXEgggggOOMgIIIPPPMMPIOMMOMPPPPPPIIIIMMEEE.........',
-      '........COE.CMMggggggMgggggMMIPMMOIOIIOOPPPPPOOPOICC............',
-      '.........IC..CXgggggggOMggggMIPMMOIPIMOOPIIIIIIIIC..............',
-      '.............CgCgggggCCCCgggMIIgaOIIIOOOPOPOIIIIC...............',
-      '..............CQCgggCkCCQCggMMgXgMIIIIIIIIIIIMCE................',
-      '..............EkCggggICOkgggOMXXgCIIIIIIIIECCC..................',
-      '..............CkPggggMUPkgggOgXagCCCCCCCC..COIGEEC..............',
-      '..............CggggggggjggggOgggCHHC......EUXMUUUPC.............',
-      '..............CgggggggggggggOiLLLLLdC.....CUkMUUOOC.............',
-      '...............CgggagggggggPMiLLFdkjiC...CUXkaUUVOC.............',
-      '................CggggaggXaaagEcLHikkkkC..CUUkgXVVYC.............',
-      '.................CCgggUUOOkcRccLDikkkkkC.UUUgMkVVCE.............',
-      '...................CCCCZIOMHkLccHDikkkkkCEOUkkaUUE..............',
-      '................CCCHHHCdiCOUGbLLLHCcikkkkCkgUUCCC...............',
-      '...............CFHFHHFFCCCCOUUUOHHCYkkkkkCUUGG..................',
-      '..............CkFaaOPJFFkkCFHUUUOCikkkkkkCLJCC.CC...............',
-      '...............CZFXFgFJFhcdJFFFECadddkkkkCLLLLLDDEC.............',
-      '...............CkHFFJJJFFHZdCCCggDZkdkkkCLLLLLLLYLcC............',
-      '................EiFFJJJJHHdCXCggggggddiCLLLLLLLYLYcC............',
-      '................EiFFJJFQFFCCLCagggggddCRLLLLLLhcLccC............',
-      '................OgFFXFFHFFCCLLDgggggCHLLLLLLLLcLLcYC............',
-      '.................ChFQHHCECCLLLFCgggCLLLLLLLLLYLLccC.............',
-      '..................CLHCCC.CLLLLLRCCCLLLLLLLLLkLLccC..............',
-      '...................CC...CLLLLLLLLLLLLLLLLLLYLccYC...............',
-      '.......................CLLcLLLLLLLLLLLLLLkLLRhRE................',
-      '.......................CLFLkkLLLLLLLLLLccLLccHO.................',
-      '.......................CLhLLLLLkLLLLLYcLLhhcFJC.................',
-      '........................ChccLLLLLkLLLLLccLLLMMIC................',
-      '.........................EFccccLLLLcccccLIgIUMMC................',
-      '..........................CLHRccccchiHLHkkCCOPMC................',
-      '..........................CggHHHHLLHHgggCC..CCC.................',
-      '..........................CgggggCagggggC........................',
-      '..........................CgggggCagggEE.........................',
-      '..........................CggggC.CCCC...........................',
-      '.........................CgggggC................................',
-      '.........................CgggggE................................',
-      '.........................CkkkkGC................................',
-      '........................CMGGMMC.................................',
-      '.....................CCCDgIIIIC.................................',
-      '....................CMMMMMMMIIC.................................',
-      '....................CIPPPIIIIIC.................................',
-      '....................CIIIIIMCCCC.................................',
-      '.....................CCCCCC.C...................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................CCC..........CCC..............................',
-      '.................CWWWCC.....CCCWWWJ.............................',
-      '................CbcbbWWC...CWWbbbbcC............................',
-      '................CccQbbbWCCCWbbbbbbcC............................',
-      '................CbkbQQbFcQbbQccbbbcOCCCC........................',
-      '................CbbcccNbcKQWWNckbbWNbbbbWK......................',
-      '...............CQbbIIIQIMIQQWbbkbbWKbbkkbbC.....................',
-      '...............CMPPPPPMMMMIIcbccbcWKWbbbbbbC....................',
-      '..............CMIPMMPPPPPPPPPMIcccWKQQbbbQQC....................',
-      '.............CPPPMPPMPPMMMPPPPPIccJWWbbbQWCCCCCCC...............',
-      '............CPPPMPPPMPMPPPMPPPPPIQQccccWWCPPGPPPPC..............',
-      '...........CPaPOPPPPPPMPPPXMPPPPIQbccccWCCPPPPPPPPC.............',
-      '...........CPPaMaPPMMPPPaaPPMPPPPIQWbccQCPOPPPMIIMC.............',
-      '..........CPPPPPPPMIMOOPPPPPMMPPMOkQQQWQCOOMkMOICE..............',
-      '..........CPPPMPPPMggggPPPPPPMUIIOIkLCCIOOPfMMOIE...............',
-      '..........CPPPMOPPIggOOMMPPPPMMIOOIMkcfMPckJOOOOMCCCC...........',
-      '..........COPIGaPUMggMgggIPPPPPMMOIMGkMcccOOOOOOMMOOOC..........',
-      '..........CMPMXaMUMgggOMggIMPPPMMOIOIMMOOOPPPPOOPIPPOC..........',
-      '...........CPMXCCMMggCCCCggMMIIgaOIOIOOOOPPPPPPIIIIIMC..........',
-      '............GCCQCgggCkCCQCggMMgXgMIIIOOOOPIIIIIOPOICC...........',
-      '.............IMkCggggICOkgggOMXXgCIIIOIIOIPOPOIIIIC.............',
-      '..............CkPggggMUPkgggOgXagCMIIIIIIIIIIIIIIC..............',
-      '..............CggggggggjggggMgggCCIIIIIIIIIIIICCC...............',
-      '..............CgggggggggggggOhLHLLEECCCCCCECCCC.................',
-      '...............CgggagggggggPMHFkkHHLC......CMIIGG...............',
-      '................CggggCCCaaaagHkkkkHLC.....EUUMUUUC..............',
-      '.................CCgCgggCOkYRYkkkkHLHC....UUUMUUPMC.............',
-      '...................CgggggCMMSdkkkkHHHC...CXXkUUUOOC.............',
-      '...................CgggggCZZZdkkkiHHCWC.CUUUkUUVVeC.............',
-      '...................CgggggkZkkiikkkECaWCCOUUUjkkVVdC.............',
-      '....................CgggkkZkkkkkkkEIIIOUkkkkkkkVVC..............',
-      '.....................CCCkdkkkkkkkCUUUUUUUaaaUOPE................',
-      '......................CFCdkkkkkkkCFFFFFFFFFJECC.................',
-      '......................CCFCCdkkkiCLLLLLLLLLLLLCCC................',
-      '.......................jECLECCCLLLLLLLLLLLLLLLLEYCC.............',
-      '.......................CHLLLLLLLLLLLLLLLLLLLLLLLLYcC............',
-      '......................CSLLLLLLLLLLLLLLLLLLLLLLLhLhcC............',
-      '.....................ELHhcLLLLLLLLLLLLLLLLLLLLYYLRSC............',
-      '....................EhhLLhkLLLLLLLLLLLLLLLLLLLYLLhb.............',
-      '....................CLhhLHRkhLLLLLLLLLLLLLLLkLLLcbC.............',
-      '....................CZLLcbRLLLLLLLLLLLLLLLLYLLccYC..............',
-      '....................CggSHhhhcLLLkLLLLLLLLkLLLhcHC...............',
-      '.....................CgggQLLccYLLLkLLLYYYLLccYD.................',
-      '......................CagggLLLhcYLLLLLLLLhccCC..................',
-      '.......................CCCCkDDLcccccccccccHH....................',
-      '...........................CMgIFJccccchHLNgC....................',
-      '............................CEUMMCCCCCPZgggC....................',
-      '............................CMPIIC...CggggggC...................',
-      '............................CIIIC.....CgggggC...................',
-      '.............................CCC.......CggggZN..................',
-      '.......................................CgggikC..................',
-      '........................................CiidIC..................',
-      '........................................CIIIEEC.................',
-      '........................................CIgIIIC.................',
-      '.......................................CMMIIIIIC................',
-      '......................................COUUIIIGGC................',
-      '......................................CIIIIMCCCC................',
-      '.......................................CCCCC.C..................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '..................CCC..........CCC..............................',
-      '.................CWWWCC.....CCCWWWJ.............................',
-      '................CbbbbWWC...CQQbbbbcC............................',
-      '................CccQbbbWCCCWbbbbbbcC............................',
-      '................CbkbQQbFbQbcQccbbbcOCCCC........................',
-      '................CbbcccNbcKQWWNckbbWNbbbbWK......................',
-      '...............CQbbIIIQIMIQQWbbkbbWKbbkkbbC.....................',
-      '...............CMPPPPPMMMMIIcbccbcWKWbbbbbbC....................',
-      '..............CMIPMMPPPPPPPPPMIcccWKQQbbbQWC....................',
-      '.............CPPPMPPMPPMMMPPPPPIccJWWbbbQWC.....................',
-      '............CPPPMPPPMPMPPPMPPPPPIQQccccWQC......................',
-      '...........CPaPOPPPPPPMPPPXMPPPPIQbccccWC.......................',
-      '...........CPPaMaPPMMPPPaaPPMPPPPIQWbccQC.......................',
-      '..........CPPPPPPPMIMOOPPPPPMMPPMOkQQWbQC.......................',
-      '..........CPPPMPPPMggggPPPPPMMUIIOIkLCCOOEC.....................',
-      '..........CPPPMOPPIggOOMPPPPPMMPOOIMkYcOPPPCC...................',
-      '..........COPIGaPUMggMggIPPPPPIMMOIMGkOMPPONUCC.................',
-      '..........CMPMXgMUMgggOMgMIPPPPMMOIOIMMffkcfUPOCC...............',
-      '...........CPMXCCMMggCCCCgPMMIIgaOIIIOPPSOONkMMMMC..............',
-      '............GECQCgggCkCCNCggMMgXgMIIIOPPPOPPPOOC................',
-      '.............IMkCggggICOkgggOMXXgCIIOOOPPIPIIPPGCECC............',
-      '..............CkPggggMUPkgggOgXagCMIOOOOPOPOIIIIMMMO............',
-      '..............CgggCCgggjggggMgggECIIIIIIIMIIIOPIOPMG............',
-      '..............CggCCCCCggggggMHLLLLCMIIIIIPOOIIIIMMC.............',
-      '...............CgggggCgggggOOLkLQLLCCIIIIIIIIIIEEE..............',
-      '................CgggggCgOUONkkkkHLLDhCCMIIIIIIIE................',
-      '................CgggggGZJCkkkkkkFLLHHCCCCCCCCCCC................',
-      '.................CgggkidkiikikkiFLLHHC..........................',
-      '..................CCkkddkkikkkkDFLLHCeCCCCCCCC..................',
-      '....................CiikkkkkkkkJLLHDZQCCaXaPOOCC................',
-      '....................CkkkkkkkkkEMODDjjJUUUUkIOUUUI...............',
-      '.....................CkikkkkkCUUUUUUUUaaaUgjUUUOOC..............',
-      '......................CCCCCCCFFJJFFFFFJJgkkNkVVVPC..............',
-      '.......................CCCLLLLLLLLLLLLLHEUUkkfVDCC..............',
-      '....................DCRRLLLLLLLLLLLLLLLLLCCUOOCC................',
-      '...................CccLhLLLLLLLLLLLLLLLLLLLCCC..................',
-      '..................CFLcLLfLLLLLLLLLLLLLLLLLLLFLC.................',
-      '..................CgQchLRkLLLLLLLLLLLLLLLLLLLLSC................',
-      '..................CggLhcLLkLLLLLLLLLLLLLLLLLLLcLC...............',
-      '..................CggQLhcLLLLLLLLLLLLLLLLLLLLcRLcC..............',
-      '..................CgggNLcccLLLLLLLLLLLLLLLLLYRLcRE..............',
-      '..................CggggEHccYLLkLLLLLLLLLLLkLLLcYC...............',
-      '..................CggggC.JcccLLLkLLLLLLLLYLLLcR.................',
-      '..................CkgggC..JJcccLLLLLcchkLLLccHCC................',
-      '..................CMkkkC....DchccccLLLLLLchRNgggEC..............',
-      '.................CEUIIGC......EcccccccccSLQQgggggdCCCC..........',
-      '...............DICMgIIIE.......CCCCCCCCCCCgggggggkEEIGEC........',
-      '..............EOOMOMIIIGC.................CECggggkIIIECC........',
-      '..............EMUUMMIEEGC....................CCCkIIIIIC.........',
-      '..............CMIIIMCCCCC.......................CMgIIIC.........',
-      '...............CCCCC.............................CIMOIIC........',
-      '.................................................CCMUIIC........',
-      '..................................................CMPME.........',
-      '..................................................CGMMC.........',
-      '...................................................CCC..........',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................CCC..........CCC..............................',
-      '.................CWWWWC.....CCEWWWJ.............................',
-      '................CbbbbWQC...CQQbbbbcCCCCC........................',
-      '................CccQbbbWCCCWbbbbbbcCbbbbQK......................',
-      '................CbkbQQbFcQbcQccbbbcObbkkbbC.....................',
-      '...............CQbbcccNbcKQWWNckbbWQbbbbbbbC....................',
-      '...............CQbbIIIQIMIQQWbbkbbWKWbbbbQWC....................',
-      '...............CMPPPPPMMMMIIcbccbcWKQQbbQWC.....................',
-      '..............CMIPMMPPPPPPPPPMIcccWKWbbWQC......................',
-      '.............CPPPMPPMPPMMMMPPPPIccJbcccWC.......................',
-      '............CPPMMPPPMPMPPPXMPPPPIQQccccWCCCCCCC.................',
-      '...........CPaPOaPPPPPMPaaPPMPPPIQWWbccQCOPOPPUEE...............',
-      '..........CPPPMPPPPMMPPPPPPPPMPPMOkQQQQNOOMMXMPPPC..............',
-      '.........CPPPOPPPPIMMOMMPPPPPMMPIOIkVVYhSYkcVkMIMPC.............',
-      '.........CPPPMPPPIggggggIPPPPPPMOOIOPkkOccUPOOIEIIC.............',
-      '.........CPPIMPPMggggOOMgUIMPPPMMPIOMMMMOOPOOOOOEC..............',
-      '.........COPMCPPIggggMgggggMMIPMMOIOIIOOOOPOOOPOMME.............',
-      '.........COM.CMOggggggOMggggMIPMMOIPIIOOOOPOPIIIMOOC............',
-      '..........CM.CaCgggggCCCCgggMIIgaOIIIOOPIMIIIOOOIOOC............',
-      '...........E..CLCgggCkCCNCggMMgXgMIIIOOIOPPOIIIIIMPPC...........',
-      '..............EkCggggICOkgggOMXXgCIIIIIIIIIIIIIIIIMPC...........',
-      '..............CkPggggMUPkgggOgXagCMIIIIIICCCIIIICOMPC...........',
-      '..............CggggggggjggggOgggCCIMICCCC...CCIIECME............',
-      '..............CgggggggggggggOiLLLLCECC.......CCC................',
-      '...............CgggaCCCggggPMHHLLLLLC...........................',
-      '................CggCgggCgaUXXNikHLLLC...CCCCCC..................',
-      '.................CCgggggCOkjYkkkkFLHHC..CXjMUUUD................',
-      '..................CggggCCIEEikkkkJLDHC.CUUkkacVVC...............',
-      '..................CggggkiiiiikkkZFHHCSCMUUUgkkVcVC..............',
-      '...................CgggkdZkkikkkFFDjjDCIgkkjgUUOPC..............',
-      '....................CCkddkkkkkkkEIIOIIUUUUIIEECCE...............',
-      '......................CddkkkkkkEIUUUUUXFFFCCC...................',
-      '.......................CiikkkkECjJFJFFLLLLLLLCCCCC..............',
-      '........................CNkkkdCLFFLLLLLLLLLLLLLYLcC.............',
-      '........................CCCCCCLLLLLLLLLLLLLLLLLYLhC.............',
-      '........................CLLLLLLLLLLLLLLLLLLLLLkLYcC.............',
-      '.......................CYLLLLLLLLLLLLLLLLLLLLYSLcC..............',
-      '.....................DCScLLLLLLLLLLLLLLLLLLLYYLccECC............',
-      '....................CcRLhhLLLLLLLLLLLLLLLLLkLLccEMMCC...........',
-      '....................CdcRLkkLLLLLLLLLLLLLLLYLLhREIMIMMC..........',
-      '.....................CYhYLLLLLLLLLLLLLLLLLLLhYFQIMIMMMCC........',
-      '.....................CLLhhcLLLkLLLLLLLcckLLcLHgkMaaMUIIC........',
-      '....................CggNHRcYSLLLkLLLccLLLhhHggggkCEEOMMC........',
-      '...................CggggXaFRcccLLLLLLLcchhHggggCC....CC.........',
-      '..................CgggggggCCYcccccccccccHHggggC.................',
-      '.................CgggggggC..CCEcccccccFCggggCC..................',
-      '...........CCC..CgggggggC......ECCCCCC..CCCC....................',
-      '..........CMUUCCCkgggggC........................................',
-      '..........CMUUMOOIkgggC.........................................',
-      '..........CMIUIgaIIkiE..........................................',
-      '...........EIIIIIIIIE...........................................',
-      '............CMIIIMIC............................................',
-      '.............CEIIEC.............................................',
-      '..............EEIE..............................................',
-      '...............E................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................CCC...........................................',
-      '.................CWWWWC.......CCCC..............................',
-      '................CbcbbWQE.....CWWWWJ.............................',
-      '................CccQbbWE...CMWbbbbcCCCCC........................',
-      '................CbcQbbbQCCCWbbbbbbcCbbbbQK......................',
-      '................CbkbQQbFbQbcQccbbbcObbkkbbC.....................',
-      '...............CQbbcccNbcKQWWNckbbWQbbbbbbbC....................',
-      '...............CQbbIIIQIMIQQWbbkbbWKWQbbbQQC....................',
-      '...............CMPPPPPMMMMIIcbccbcWKQQbbWWCCCCCCC...............',
-      '..............CMIPMMPPPPPPPPPMIcccWKWbcWWCPPGPPPPME.............',
-      '.............CPPPMPPMPPPPPMPPPPIccJbcccWCCPPPUMMEC..............',
-      '............CPPMMPPPMPMPPPXMPPPPIQWccccWCPOOkMMME...............',
-      '..........CCPaPOPPPPPPMPaaPPMPPPPIQWWWWQCMOfMMME................',
-      '.........CPPPPPPPPMMMPPPPPPPPMMIMOkKKKCEMckJOOOPCCCCC...........',
-      '........CPPPMPPPPIMXMOMPPPPPPMMPIOIkdVVfVVgOOOOMMOOOPC..........',
-      '........CPPIIPPPEagggggPIPPPPPPMOOIOOkkOUPPOOPOPIMIMMPC.........',
-      '........CPOICUXCgggggOOMgIIMPPPMMPIOMMOMOOOOOOIIIIMMEEE.........',
-      '........COG.COMggggggMgggggMMIPMMOIOIIOOPOPPPPOPOICC............',
-      '.........IC..CXgggggggOMggggMIPMMOIPIIOPPIMIIIIIIC..............',
-      '.............CgCgggggCCCCgggMIIgaOIIIOOOPOPPPPIIC...............',
-      '..............CQCgggCkCCNCggMMgXgMIIIIIIIIIIIMCC................',
-      '..............EkCggggICOkgggOMXXgCIIIIIIIIECCC..................',
-      '..............CkPggggMUPkgggOgXagCCCCCCCC..COIEEEC..............',
-      '..............CggggggggjggggOgggCHLC......CUUMUUPOC.............',
-      '..............CgggggggggggggOiLLLLLdE.....CUkMUUMOC.............',
-      '...............CgggagggggggPMjLLHdkiPC...CUUkUUUYOC.............',
-      '................CggggaggaaaagEcLLikkkkC..CUUkaXVVcC.............',
-      '.................CCgggUUOOecRccLJikkkkkC.MUUgUkVVcC.............',
-      '...................CCCCCJUOOfLcYLFkkkkkCCPPUjkjUZC..............',
-      '................CCCCHHHCCFUUIbHLLEEiikkkCPjjaUIEC...............',
-      '...............CCHHFHFFHCCCIUUUOHHCikkkkCUUUMME.................',
-      '...............CkFXPXJJHDkCLFFUUGCkkkkkkCUUUCC..................',
-      '...............DjFFFFJJJHhdCCHCCGRdZkkkkCLLLLLLEEEC.............',
-      '...............DCiFFJJJJFFddECggaXkZkkkCLLLLLLLLRLcC............',
-      '.................CdFJJJJJFHdCaXggggfdkCLLLLLLLLYLRcC............',
-      '................CEiFJJJQQFCCCaggggggdCLLLLLLLLLcLccC............',
-      '.................EgFFUFFFFDCLCgggggDDLLLLLLLLLYLLcYC............',
-      '.................IiFNJHFCCCRLHCgggCLLLLLLLLLLYLLccC.............',
-      '...................CHHCC.CLLLLLCCCLLLLLLLLLLkLLccC..............',
-      '....................CC..CRLLLLLLLLLLLLLLLLLYLhhcC...............',
-      '.......................CHRcLLLLLLLLLLLLLLkLLRhRD................',
-      '.......................CLHRkkLLLLLLLLLLccLLchHJ.................',
-      '.......................CYcLLLLLkkLLLLccLLhhcHJC.................',
-      '........................CcccLLLLkkLLLLLchLHHMMIC................',
-      '.........................CLccccLLLLcccccLKgMUPMC................',
-      '..........................CLHYcccccchHLLkjCCPUMC................',
-      '..........................CggHHHHHHHLgggCC..CCC.................',
-      '..........................CgggggMOgggggC.....C..................',
-      '..........................CgggggCagggCE.........................',
-      '..........................CggggC.CCCC...........................',
-      '.........................CgggggE................................',
-      '.........................CgggggI................................',
-      '.........................CkkkkIE................................',
-      '........................COIIIMC.................................',
-      '.....................CCCDgIIIIC.................................',
-      '....................CMMMOMMMIIC.................................',
-      '....................CIPPPMIIIIC.................................',
-      '....................CIIIIIMCCCC.................................',
-      '.....................CCCCCC.C...................................',
-      '................................................................'
-    ]
-  ];
+  const FEMALE_PROTAG_PIXEL_PALETTE = SPR.FEMALE_PROTAG_PIXEL_PALETTE || {};
+  const FEMALE_PROTAG_IDLE_ROWS = SPR.FEMALE_PROTAG_IDLE_ROWS || [];
+  const FEMALE_PROTAG_WALK_ROWS = SPR.FEMALE_PROTAG_WALK_ROWS || [];
 
   function drawFemaleProtagBlink(put, y0 = 20) {
     for (const ox of [25, 34]) {
@@ -3340,7 +2206,7 @@
   function buildFemaleProtagFallenPose() {
     const [c, x] = mk(64, 64);
     c.hib = true;
-    const base = FEMALE_PROTAG_IDLE_ROWS[0];
+    const base = FEMALE_PROTAG_IDLE_ROWS[0] || [];
     for (let sy = 2; sy < 63; sy++) {
       const row = base[sy];
       if (!row) continue;
@@ -3376,82 +2242,8 @@
   // ============================================================================
   // RAINHA DA "ORDEM" / FADA LIBERTA — SPRITES 64x64 + CORRIDA (`Fada ordem`)
   // ============================================================================
-  const ORDEM_FAIRY_PALETTE = {
-    A: '#150a28', B: '#b76039', C: '#f1fbfa', D: '#c8723c', E: '#889ce9', F: '#571526', G: '#77eef8', H: '#8e3730',
-    I: '#75262e', J: '#95ecf6', K: '#cbf7f9', L: '#a34935', M: '#84d8f7', N: '#261635', O: '#391d3b', P: '#64e1f5',
-    Q: '#6782d6', R: '#4ba1e4', S: '#5e44c0', T: '#b7a8f1', U: '#b8bdf6', V: '#e2adf6', W: '#122b7d', X: '#6c9fd9',
-    Y: '#b9d2f9', Z: '#86c3ef', a: '#34294a', b: '#5b373d', c: '#6d69d8', d: '#47132a', e: '#4ec0ee', f: '#764a3d',
-    g: '#182560', h: '#987eec', i: '#3765cf', j: '#143f90', k: '#b095ef', l: '#2c7cc8', m: '#b7e5fa', n: '#cdfadd',
-    o: '#4a2c41', p: '#383b68', q: '#e6e2f6', r: '#455390', s: '#2942b3', t: '#445776', u: '#581941', v: '#f09732',
-    w: '#f99475', x: '#f7d75b', y: '#170714', z: '#646165', 0: '#5a9caa', 1: '#b7b3b9', 2: '#fbf293', 3: '#ac9374'
-  };
-
-  const ORDEM_FAIRY_ROWS = [
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '................................................................',
-    '.....YKKCZ..................pONNAAA...................XCCCK.....',
-    '.....YXZJKCZ..............rbbboOAAaaCe.CP...........XCCJZXK.....',
-    '.....YXJCJUCCX...........rfffOOAANotGCGKC.........QCCUJCJXK.....',
-    '......mXJJZETCCQ........rfBbbbbOONbtResPP........MCqEZJJXm......',
-    '......mXXEVKTEqCE......rbbDffbbbOOpCGi2xPCK....QCCTEVVEXXm......',
-    '......EMEEVVqTEkCE....raObfDffbAAAtrRlxCRR....ECkTTqVVEEmE......',
-    '......EckCVVVVCTECE...pOOoffDbAHHIazGiDviJ...ECkTCVVVVCEQE......',
-    '.......TQccqkVTUTECQ..pNoNObfAHDDLAzCPiiPC..QCETUTVVCcQQU.......',
-    '.......kQRhETCTUCCECQ.ANAAOOAHDDDDHotgGGg..QCECCUTnZZheQU.......',
-    '........TShkUUQCnJJXK.AAAoOAHDDDDDLAaogKg.QKXJJnCQUTThcU........',
-    '........cTSkUUYQnJKGXAOooAAddbDDDbddAaagaAKXJKJnQUUTTSTc........',
-    '........cmYSVVnQnJKGXAAAAFdAIHBBBLIAIAAAAAXGJKJnQnVVSYmc........',
-    '.........hSSEZMMRnGGPadBdAyqAHBBBIqAANdBNNPGJGnRZUUESSk.........',
-    '.........hSGhEMMMRKGPadHdF1yyBBBBByd1FOHNNPGGKRJJmYkGSk.........',
-    '.........YSShUXJGGeKPpNLIIDfDBBBBBfDBFILNaPGKeJJJZYkSSm.........',
-    '..........kSSSYJKKeeraAADFwwDBBvBBDwwFDNNareeJKKJYSSST..........',
-    '..........YEYEEEMPPpaNOAAALBBBBBBBBBHAAAopapGPMMEEQYEm..........',
-    '...........YShEZPPOrPNbOAAAHBBBBBBBHAAAoopGraGGMZEkSY...........',
-    '...........YccEZPPOpZobOOAAAFHBBBHFAAAOobtRaaGGMZEccY...........',
-    '............mEiEZMMNffbAOAAAAAdddAAAAANAfftaPMMERiEK............',
-    '.............mEQZZabDfAOAAIIIIIIIIIIFAAaABftpZZRQXK.............',
-    '..............mKRRObfANAAHDDBLLHLLBBDIAANAfbNRRmKm..............',
-    '................KKNbOANAFDDGCBBDDDCPDBdANAObNKK.................',
-    '..................NOOAaALDQGCCDD3CCGiDHAaAOOA...................',
-    '..................AOOAAOBHjGKPeDMGKeWBHAANOaN...................',
-    '................XCJAOaAFBHjleGeleGPlgBBdNaaAJCX.................',
-    '...............XCZGGaNFLBHgjelllllljNHBLNaNGGZCX................',
-    '..............ECEMGGpoLBHFAWsijZjisWNFLDHppGGMECX...............',
-    '..............CQZMRKPLDBINAHggxCDggHANHDDIPKRMMhCX..............',
-    '.............EkVVXMegBDLFMgHD2vKvxDHgMILDIPPMQVVVZ..............',
-    '.............TcQEMZRLBLFMWssggDevggWsWMIBDFPXMEccT..............',
-    '.............TSVEMLLLBIMWiRWlsWDWsiWRiWMILBuQMEVST..............',
-    '.............ThSdDBDLIMWQPiieisWsieicPQWMIBDDQSShT..............',
-    '..............TFDdFDIEWEeQjeejSQSjPRjEPEWEBIFBIST...............',
-    '..............kFFdLIEjUUGsRGPjERQjPGRiZUYjILFFFSk...............',
-    '..............YkShchlKCUQWJGRiJRZlRGJWhUCKhchSSkY...............',
-    '............QCEUkTcclChYWYnJjRYMUijJnYWYhClcckVUEC..............',
-    '...........lCJc..mTYPVUWWCnJjGKMUXjJnCWjUVPYTY..cJC.............',
-    '...........qJEc.....WWjRWCRPFGKUUXFeRCWRWWj.....cEMC............',
-    '...........qEU........QRWGeFFhqUCcIdeGWRQ........YhC............',
-    '...........00.........RllWFHHNVqEFHHFglle.........XZ............',
-    '..........................FLLIgqgHLHF...........................',
-    '..........................dBDLdgFLLLr...........................',
-    '..........................FHDLd.dLDHu...........................',
-    '..........................FHHHF.dIIIu...........................',
-    '..........................FLLLF.dIIIu...........................',
-    '..........................FLBBF.dIII............................',
-    '...........................LBBF.FIId............................',
-    '...........................FBBu.FHHF............................',
-    '...........................FBBu.FHHF............................',
-    '...........................FDDH.FIIF............................',
-    '...........................FDDL.FHHF............................',
-    '...........................FDDBF................................',
-    '...........................FHHHF................................',
-    '................................................................'
-  ];
+  const ORDEM_FAIRY_PALETTE = SPR.ORDEM_FAIRY_PALETTE || {};
+  const ORDEM_FAIRY_ROWS = SPR.ORDEM_FAIRY_ROWS || [];
 
   function buildMysterySilhouettePortrait(pulseStep) {
     const [c, x] = mk(28, 28);
@@ -3505,548 +2297,8 @@
   }
 
 
-  const ORDEM_WALK_PALETTE = {
-    "A": '#708ab8', "B": '#52b8e0', "C": '#f1fbfa', "D": '#95ecf6', "E": '#5cd1f0', "F": '#77eef8', "G": '#64e1f5', "H": '#b7a8f1',
-    "I": '#84d8f7', "J": '#cbf7f9', "K": '#4ba1e4', "L": '#6c9fd9', "M": '#383b68', "N": '#34294a', "O": '#391d3b', "P": '#150a28',
-    "Q": '#4a2c41', "R": '#9fc5f5', "S": '#e2adf6', "T": '#889ce9', "U": '#6782d6', "V": '#86c3ef', "W": '#5b373d', "X": '#b8bdf6',
-    "Y": '#b76039', "Z": '#b7e5fa', "a": '#b9d2f9', "b": '#c8723c', "c": '#764a3d', "d": '#310e28', "e": '#261635', "f": '#3473be',
-    "g": '#e6e2f6', "h": '#9a94e9', "i": '#f7e7a8', "j": '#a34935', "k": '#b28d6d', "l": '#fae687', "m": '#676abe', "n": '#b095ef',
-    "o": '#47132a', "p": '#8082e1', "q": '#6d69d8', "r": '#75262e', "s": '#241c4d', "t": '#5e44c0', "u": '#cdfadd', "v": '#498fdb',
-    "w": '#8e3730', "x": '#170714', "y": '#afb3bf', "z": '#eca14f', "0": '#f99475', "1": '#571526', "2": '#3765cf', "3": '#122b7d',
-    "4": '#1b2f98', "5": '#2155a8', "6": '#182560', "7": '#1c1d53', "8": '#143f90', "9": '#2942b3', "!": '#726f72', "@": '#69687b',
-    "#": '#525282', "$": '#535b72'
-  };
-
-  const ORDEM_WALK_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDE............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..ICRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........UJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '............AZLDDVTHCaA.........MWbbcWWdWWQPefBBCaT.............',
-      '.............ZUUTSgHhCCL.......MQWWbbcPccWWOeQMiXCH.............',
-      '.............LRZTSSgXhXCL......NOWWWbOcbccWPPWjklBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWPcbbcPjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPeWccPjbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOOPOOWPjbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PePOPPPOQPjbbbbrPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPeeeOWQePQbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPeOOePPrjbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPPPPPPPgPwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxxYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY11rrrwPPPPOe..............',
-      '.....................CLKKeWWWWOePPwbbbbbjjbb1PPPOe..............',
-      '.......................JJeOOPPPPPobbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPPobbwfDCCbbCCKPe................',
-      '........................BeOOeeNPPobbofKDCFfFCG3s................',
-      '.......................ECIeNPPNPPobbO4vKEFfEEv3.................',
-      '......................ECIFeNNNNPPobbO44vv5Z5f6F.................',
-      '.....................BCLIFFeNNPPPobbo3333bCb7OCE................',
-      '....................BCTIIKDCePPPPojb1jbbzCCCb1CE................',
-      '...................LCTXXKDJKFIUg.djbbo7ssbgbsOoE................',
-      '...................ZCTFUFFFEITa..8obbo9946b694oG................',
-      '...................CpqRTIFBIVUg.BGOYb12299324K8G................',
-      '...................CthtTRVUVUX.VJB5obbov9292B8GG................',
-      '....................XttpqqpUqTJCU5Fobbbo9q24E8LCB...............',
-      '....................gthtqpptXDCT8DFGrbbr2TL4EZ3CC...............',
-      '....................CXttpttX.663CZaKsY17KVI8KCT6CG..............',
-      '..................ACaaHttHH...f5CgR2vZF3KXRB3CC663..............',
-      '.................ACDq..XXX....fCCXT3TCD3KXXX3VC6K...............',
-      '.................CZTq.........vCXH76CCD33CXX6vIBE...............',
-      '.................CCZ...........V67r7CCF67CCC776.................',
-      '.................EE............7sorOaZKd1TCT7...................',
-      '..............................oowrjYs6oo1OC7....................',
-      '.............................owwwwwjjooor1s7....................',
-      '...........................oowwwww11o.o111d.....................',
-      '...........................owwwwo1....orro......................',
-      '...........................owwwo......orro......................',
-      '...........................oYY1......o1rro1.....................',
-      '............................1Yo......o1rrro.....................',
-      '............................oYo........oooo.....................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDE............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..ICRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........AJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '.............ZLDDVTHCaA.........MWbbcWWdWWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbcPccWWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWbOcbccWPPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWPcbbcPjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPeWccPjbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOOPOOWPjbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PePOPPPOQPjbbbbrPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPeeeOWQePQbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPeOOePP1jbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPrPPPPPgPwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxxYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOePPYbbbbbjjbb1PPPOe..............',
-      '.......................JJeOOPPPPPobbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPPobbrfDCCbbCCKPe................',
-      '........................BeOOeeNPPbbbofKDCFfFCG3s................',
-      '.......................BCIeNPPNPobbbo4vKEFfEEv6.................',
-      '......................BCIFeNNNNPobbb444vv5Z5f7o.................',
-      '.....................BCLIFFeNNPPobbo33333bCb71oF................',
-      '....................BCTIIKDCePPPobborYbbzCCCbrro................',
-      '...................LCTXXKDJKDIUgobbo7ssssbgbsOrd................',
-      '...................ZCTFUFFFEITa.obbo999946b694ro!...............',
-      '...................CTqRTIFBIVUg.obbof99299324K31o...............',
-      '...................CthtTRVUVUX.LdbboK9Kv9292B3ELQ...............',
-      '....................XttpqqpUqL.Lobbjv9KK9q24EZvCC...............',
-      '....................gthtqpptXTJCobbw52BB5LL3EZ43CC..............',
-      '....................CXttpttX.ZCqOww1f9II3LIvfCg3633.............',
-      '..................ACaaHttHH..663gCaL22ZD3vXR3LCC6f..............',
-      '.................ACZq..XXX.....4CCX23RCD3KXX3fBC6f..............',
-      '.................CZTq..........5CXh76CCD33CXA7v6V...............',
-      '.................CCZ............V67O7CCF67CCC6..................',
-      '.................EE.............7..oOXZKreLCX6..................',
-      '..................................dr1N711N7g7...................',
-      '.................................o1wwwjYo..7....................',
-      '.................................owwwwwo........................',
-      '................................owwwwro.........................',
-      '................................owwwo1..........................',
-      '................................dYbo11!.........................',
-      '.................................1bo1ro.........................',
-      '.................................oroooo.........................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDB............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..VCRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........UJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '............AZLDDVTHCaA.........MWbbcWWdWWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbcPccWWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWbOcbccWPPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWPcbbcPjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPeWccPjbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOOPOOWPjbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PePOPPPOQPWbbbbdPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPeeeOWQePjbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPeOOePgPwbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPrPPPPPxPwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxxYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOeP1Ybbbbbjjbb1PPPOe..............',
-      '.......................JJeOOPPPPPbbbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPobbbrfDCCbbCCKPe................',
-      '........................BeOOeeNPrbbbofKDCFfFCG3s................',
-      '.......................BCIeNPPPobbbbo4vKEFfEEv6.................',
-      '......................BCIFeNNNPobbbo444vv5Z5f7o.................',
-      '.....................BCLIFFeNNPobbbe63333bCb71oE................',
-      '....................BCTIIKDCePPobborjYbbzCCCbrro................',
-      '...................LCTXXKDJKDIUobbo7sssssbgbsOrr................',
-      '...................ZCTFUFFFEITaobbo9999946b694rro...............',
-      '...................CTqRTIFBIVUgoYbo2v99299324K5rwo..............',
-      '...................CthtTRVUVUX!oYboEv9Kv9292B3GLro..............',
-      '....................XttpqqpUqTZobbbMv9KK9q24EKfCZ1..............',
-      '....................gthtqpptXDC1bbbo3vGK2TL4EZ3CCC..............',
-      '....................CXttpttX.663wroL4RI3KVI3KCX6CK..............',
-      '..................ACaaHttHH...f4CCa2vZD3vXRB3CC663..............',
-      '.................ACZq..XXX....fCCXL3XCD3KXXX3LC6v...............',
-      '.................CZTq..........CXh76CCD33CXX63IBE...............',
-      '.................CCZ...........V77o7CCF67CCC6.7.................',
-      '.................EE............77oooXZB1oTCX7...................',
-      '................................oooos7OwjsC7....................',
-      '................................oooo1rjb1.7.....................',
-      '................................oooorwbbo.......................',
-      '................................oooowbbo........................',
-      '...............................ooooojbbo........................',
-      '...............................oooo1bbo.........................',
-      '..............................ooooowbbo.........................',
-      '..............................ooooorwbo.........................',
-      '...............................oooo.oYbo........................',
-      '.....................................ooo........................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDB............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOPPPPQ..VCRSTJL............',
-      '...........UJLVDCCV...............MWWWOOOPPNBCDCSCT.............',
-      '...........AJLDCDXCCL............MYWWWWdWPPOMCDCCTT.............',
-      '.............ZLDDVTHCaA.........MWbbccPccWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbOcbccWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWWPcbbcPjPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQQWPeWccPjboeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOeOOPOOWPjbbbPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeOPPPOQPdbbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PePeeOWQePQbbbooPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPPeOOePP1jbYjgPPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPPPPP@gPwYYYxPPMa...............',
-      '................HttTRRIvuDDDKCNPYOPrryxxwYYYrdeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrwywbYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjbzbYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOeP1YbbbbbjjbbjPPPOe..............',
-      '.......................JJeOOPPPPPbbbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPobbbrfDCCbbCCKPe................',
-      '........................BeOOeeNobbbbofKDCFfFCG3s................',
-      '.......................BCIeNPPNbbbbo44vKEFfEEv6.................',
-      '......................BCIFeNNNobbbo7444vv5Z5f7ro................',
-      '.....................BCLIFFeNNobbbe763333bCb71rwo...............',
-      '....................BCTIIKDCePYbboPrwYbbzCCCbrrrr...............',
-      '...................LCTXXKDJKDI1bbo56sssssbgbsOrrwo..............',
-      '...................ZCTFUFFFEIA1b15v2999946b694Orrjo.............',
-      '...................CTqRTIFBIVAob1BK9v99299324K4O111.............',
-      '...................CthtTRVUVUobb1L5Bv9Kv9292B3ENrr1.............',
-      '....................XttpqqpUUobbboIGffKK9q24E3BGd1W.............',
-      '....................gthtqpptaMrb11IE4vGK2TL4ED5Cy@..............',
-      '....................CXttpttX.I77gZZv4RI3KVI3BZ3CCV..............',
-      '..................ACaaHttHH..M24CgR9vZD3vXRBfCa7A6..............',
-      '.................ACZq..XXX....fCCXT3TCD3KXXX3ZC7f...............',
-      '.................CZTq..........CXh76CCD33CXX6vJ5E...............',
-      '.................CCZ...........V77o7CCF67CCC6.7.................',
-      '.................EE............eeoooXCBooTCX7...................',
-      '...............................ooooo77err7C7....................',
-      '..............................oooooo.owwbO7.....................',
-      '..............................ooooo..dwYboQ.....................',
-      '..............................oooo...owbbro.....................',
-      '.............................oooo.....1bbbo.....................',
-      '............................oooo......ojbbo.....................',
-      '............................oooo.......obbYo1o..................',
-      '.............................oooo......owbbbro..................',
-      '.............................oooo.......rjwo....................',
-      '........................................1oo.....................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDE............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..ICRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........UJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '............AZLDDVTHCaA.........MWbbcWWdWWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbcPccWWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWbOcbccWPPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWPcbbcPjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPeWccPjbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOOPOOWPjbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PeeOPPPOQPjbbbbrPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPPeeOWQePQbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPeOOePP1jbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPPPPPPPgPwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxxYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOeP1YbbbbbjjbbrPPPOe..............',
-      '.......................JJeOOPPPPPbbbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPobbbrfDCCbbCCKPe................',
-      '........................BeOOeeNPbbbbofKDCFfFCG3s................',
-      '.......................BCIeNPPNobbbo44vKEFfEEv6.................',
-      '......................BCIFeNNNobbbo7444vv5Z5f7ro................',
-      '.....................BCLIFFeNNobbbe763333bCb71rwo...............',
-      '....................BCTIIKDCedbbboPrwYbbzCCCbrrwo...............',
-      '...................LCTXXKDJKDdbbbo3ssssssbgbsOrwwo..............',
-      '...................ZCTFUFFFEIobbo#4f999946b694orwwo.............',
-      '...................CTqRTIFBIVobbofEv929299324K4Orwr.............',
-      '...................CthtTRVUVobb1BFB4vv9v9292K4BE11wd............',
-      '....................XttpqqpUobbboI2GBf4K9224KG8BCy1.............',
-      '....................gthtqppt.jbroK2FG4vBK2vL4IL6CCA.............',
-      '....................CXttpttX.d1yU4DFG4vI3KVI3KCf6CD.............',
-      '..................ACaaHttHH...Z66CZaK4RI3vXRB3CC663.............',
-      '.................ACZq..XXX....346CgR92ZD3KXXX3VC6f..............',
-      '.................CZTq..........8CCXT3TCD33CXX63I6E..............',
-      '.................CCZ...........MCXh76CCD67CCC6.7................',
-      '.................EE...........ooa67o7CCDsomCCs..................',
-      '.............................ooossoodfZvrrsCXs..................',
-      '...........................oooooooooWssswbdss...................',
-      '...........................oooooo....drwwbo.....................',
-      '...........................oooo......drwbbo.....................',
-      '...........................ooo........ojbbo.....................',
-      '...........................ooo........ojbbo.....................',
-      '.......................................obbo.....................',
-      '.......................................ojbbo....................',
-      '.......................................owbbbo...................',
-      '.......................................o111oo...................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDE............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..ICRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........AJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '.............ZLDDVTHCaA.........MWbbcWWdWWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbcPccWWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWbOcbccWPPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWPcbbcPjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPeWccPjbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOOPOOWPjbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PeeOPPPOQPjbbbbrPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPPeeOWQePQbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPeOOePP1jbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPPPPPPPgPwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxxYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOeP1YbbbbbjjbbrPPPOe..............',
-      '.......................JJeOOPPPPPbbbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPobbbrfDCCbbCCKPe................',
-      '........................BeOOeeNPobbbofKDCFfFCG3s................',
-      '.......................BCIeNPPNPbbbo44vKEFfEEv6.................',
-      '......................BCIFeNNNNobbbo444vv5Z5f7o.................',
-      '.....................BCLIFFeNNPobboe63333bCb71ro................',
-      '....................BCTIIKDCePPobborwYbbzCCCbrro................',
-      '...................LCTXXKDJKDRAobbo7sssssbgbsOrwo...............',
-      '...................ZCTFUFFFEITaobbo2999946b694rro...............',
-      '...................CTqRTIFBIVUgob1ffv99299324KMwwo..............',
-      '...................CthtTRVUVUXObb1vKv9Kv9292B3GMro..............',
-      '....................XttpqqpUqpwbb1FBf9KK9q2fE5BCAo..............',
-      '....................gthtqpptaR1bb1FG2vGK2TL4EZ3CCV..............',
-      '....................CXttpttX.JMwwoDB4RI3vVI3KC26CC..............',
-      '..................ACaaHttHH..663CgR92ZD3vXRBvCC663..............',
-      '.................ACZq..XXX....f4CXL3TCD3KXXX3VC6f...............',
-      '.................CZTq.........fCCX76CCD33CXX63J6E...............',
-      '.................CCZ...........Cf7o7CCF67CCC6.7.................',
-      '.................EE............v66ooXCGOoXCC6...................',
-      '...............................ooooo32Nr1eCX6...................',
-      '...............................ooooooNwjo.ss....................',
-      '...............................oooo.1wYbo.......................',
-      '...............................oo...1Ybbo.......................',
-      '...............................oo...1Yb1........................',
-      '....................................oYbo........................',
-      '....................................oYbo........................',
-      '....................................oYbbo.......................',
-      '....................................owbbbo......................',
-      '....................................oooooo......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDE............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..ICRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........UJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '............AZLDDVTHCaA.........MWbbcWWdWWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbcPccWWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWbOcbccWPPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWPcbbcPjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPeWccPjbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOOPOOWPjbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PeeOPPPOQPjbbbbrPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPPeeOWQePQbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPeOOePP1jbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPrPPPPPgPwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxxYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOeP1YbbbbbjjbbrPPPOe..............',
-      '.......................JJeOOPPPPPbbbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPPbbbrfDCCbbCCKPe................',
-      '........................BeOOeeNPobbbofKDCFfFCG3s................',
-      '.......................BCIeNPPNPobbbo4vKEFfEEv6.................',
-      '......................BCIFeNNNNPobbo444vv5Z5f7o.................',
-      '.....................BCLIFFeNNPPobbo33333bCb71oE................',
-      '....................BCTIIKDCePPPobborYbbzCCCbrro................',
-      '...................LCTXXKDJKDIUgobbo7ssssbgbsOro................',
-      '...................ZCTFUFFFEITa.obbo999946b694rro...............',
-      '...................CTqRTIFBIVUg.LYbov99299324K3wo...............',
-      '...................CthtTRVUVUX.LJobov4Kv9292B3G#o...............',
-      '....................XttpqqpUqTJCfjbbo2KK9q24E3KCB...............',
-      '....................gthtqpptXZCpOYbb1vGK2TL4EZ3CC...............',
-      '....................CXttpttX.773CoY16RI3vVI3KCX6CF..............',
-      '..................ACaaHttHH...f4CgR2vZD3vXRBvCC663..............',
-      '.................ACZq..XXX....fCCXT3TCD3KXXX3VC6v...............',
-      '.................CZTq..........CXn76CCD33CXX6fIBE...............',
-      '.................CCZ...........V67d7CCD67CCC6.7.................',
-      '.................EE............67.ooXZBooTCX7...................',
-      '..................................o1s7oooeC7....................',
-      '..................................owwwooooO.....................',
-      '.................................owwYboo........................',
-      '.................................owwbbo.........................',
-      '.................................owbbo..........................',
-      '.................................owbbo..........................',
-      '.................................oYbo...........................',
-      '.................................obbo...........................',
-      '................................owbbbo..........................',
-      '................................o1jbbbo.........................',
-      '..................................ooooo.........................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................................AA.............',
-      '................................................BCCB............',
-      '...............................................ACDDB............',
-      '...............................................CDCDE............',
-      '..............................................BCDDF.............',
-      '.............GGB.............................ACCHIJK............',
-      '............DCCCCL.................MNOOPPPQ..ICRSTJL............',
-      '...........UJLVDCCV...............MWWWWOOPPNBCDCSCT.............',
-      '...........AJLDCDXCCL............MYWWWWWPPPOMCDCCTT.............',
-      '.............ZLDDVTHCaA.........MWbbcWWdcWQPe5BBCaT.............',
-      '.............ZUUTSgHhCCA.......MQWWbbcPbccWOeQMiXCH.............',
-      '.............LRZTSSgXhXCA......NOWWWbOcbbcPPPWjkiBm.............',
-      '.............LUhCSSSSCXnCL....MOOQWWWeWccPjjoeQMCXm.............',
-      '..............HpUqCHSHXnHCA...eeOPQWPOOWPjbbYPeMFX..............',
-      '..............HUBhhHCHXCahCA..PeeeOPPOQPjbbbbrPsFX..............',
-      '...............HtpnXXUgCJZLCL.PeeOeOWQePQbbbbrPeeP..............',
-      '...............qXtHXXaUuDJZLJ.PPPeOOePP1jbbbooPPep..............',
-      '...............mZXtSSuAuDJDDDLPPPPPPPegPwbYjgPPMa...............',
-      '................HttTRRIvuDDDKCNPYPPrdy$PwYYYxPeNa...............',
-      '................htDnXZDDBZJDFEMPYwPrryxdYYYYrddNU...............',
-      '................atthaVDCZBDDFENPYworjjjzYYYYb0dN................',
-      '.................ntttaDJJFBGFGNerwwwjbzzbYYzYbdN................',
-      '.................aTZTTTFFFEEFEeePPYrwjYYYYYYYwdQN...............',
-      '..................athTVFFFeeeeQOOPPP1wYYYYjYjPOWN...............',
-      '..................ZTqTVIFFFeQccQOPPPPo1YYYYwPPOcbO..............',
-      '...................JT2TVIINWcccOOPPPPPoooooPPPPOWe..............',
-      '....................JLvVVvWWbbOOOPPrYY1rrrrwPPPPOe..............',
-      '.....................CLKKeWWWWOeP1YbbbbbjjbbrPPPOe..............',
-      '.......................JJeOOPPPPPrbbbbDCbbbbCsPNe...............',
-      '.........................eOPPePPPobbrfDCCbbCCKPe................',
-      '........................BeOOeeNPPobbofKDCFfFCG3s................',
-      '.......................BCIeNPPNPPobbo4vKEFfEEv6.................',
-      '......................BCIFeNNNNPPobbo44vv5Z5f7o.................',
-      '.....................BCLIFFeNNPPPobbo3333bCb71oF................',
-      '....................BCTIIKDCePPPPobbojYbzCCCbrro................',
-      '...................LCTXXKDJKDIUg.dbbo7sssbgbsOro................',
-      '...................ZCTFUFFFEITa..5bbo99946b694w1................',
-      '...................CTqRTIFBIVUg.KEYbo29299324K3r................',
-      '...................CthtTRVUVUX.VJBobrOvv9292B3IW................',
-      '....................XttpqqpUqTJCv9obbYvK9q24E3KCL...............',
-      '....................gthtqpptXZCT3JoYbbov2TL4EZ3CC...............',
-      '....................CXttpttX.733CJZobo13vVI3KCX6CF..............',
-      '..................ACaaHttHH...f4CgR9vZD3vXRB3CC663..............',
-      '.................ACZq..XXX....fCCXT3VCD3KXXX3VC6f...............',
-      '.................CZTq..........CXh76CCD33CXX6vIBE...............',
-      '.................CCZ...........V77r7CCD67CCC6.7.................',
-      '.................EE............7errOXZBooTCh7...................',
-      '................................dwjY77oooOC7....................',
-      '................................owYY1oo1rrN.....................',
-      '...............................owwb1ooorr1......................',
-      '...............................owbbo.o1r1.......................',
-      '..............................owjbo..orro.......................',
-      '..............................owbbo...1r1o......................',
-      '..............................oYbo.....oro......................',
-      '.............................oYbbo......11......................',
-      '.............................ojbbo..............................',
-      '.............................ooYbbo.............................',
-      '...............................oooo.............................',
-      '................................................................'
-    ]
-  ];
+  const ORDEM_WALK_PALETTE = SPR.ORDEM_WALK_PALETTE || {};
+  const ORDEM_WALK_ROWS = SPR.ORDEM_WALK_ROWS || [];
 
   function buildOrdemPortrait(mouthOpen, blink) {
     return buildPortraitFromRows(ORDEM_FAIRY_ROWS, ORDEM_FAIRY_PALETTE, 18, 10, {
@@ -4195,1823 +2447,15 @@
   // ============================================================================
   // GUARDIÃS DOS BIOMAS (ARACI, IRECÊ, JUREMA) — SPRITES E RETRATOS REAIS 64x64
   // ============================================================================
-  const ARACI_PALETTE = {
-    "A": '#080706', "B": '#514f4e', "C": '#e12c20', "D": '#482215', "E": '#ab2016', "F": '#313132', "G": '#811811', "H": '#2c150d',
-    "I": '#000000', "J": '#d87c1d', "K": '#f6a11e', "L": '#060302', "M": '#aa642c', "N": '#894c2a', "O": '#4b311d', "P": '#212121',
-    "Q": '#6e3821', "R": '#151413', "S": '#4a6f3b', "T": '#c86543', "U": '#3a5430', "V": '#7ba442', "W": '#78713b', "X": '#273e26',
-    "Y": '#d39553', "Z": '#ea9165', "a": '#918984', "b": '#f4f3f2', "c": '#fefefd', "d": '#d2c2bb'
-  };
-
-  const ARACI_IDLE_ROW = [
-    '................................A...............................',
-    '...............................BCA..............................',
-    '...............................DECF.............................',
-    '..............................ACECD.............................',
-    '........................AF....ACGCH.....A.......................',
-    '.......................IJKA..ICGGGCL...LJL......................',
-    '.......................AKMKA.ICCGCCI.AKJKL......................',
-    '.......................IKJKKLLLCGCGLAKKJKL......................',
-    '.......................AJKMKKLCEMECLKKMKML......................',
-    '.......................FJMJJJLECMCCLKJMKKA......................',
-    '........................LKKNKLCCMJCLJMKJL.......................',
-    '........................LJKKJMLJMKJOJMKKA.......................',
-    '.......................AFLKKMJLJMKKNMKKLFA......................',
-    '......................ABPPLJJQPQMJLOMJLPFBA.....................',
-    '.....................LFPBPPLRIRLNLARPAPPFPBL....................',
-    '.....................LFRAARSNCSJBCSSETUAAPFL....................',
-    '....................ASSSTSCSCSJNVQKQSSESCSUMR...................',
-    '....................AWQWXCSCSJSSESSYSESCUCUEA...................',
-    '....................ANSXUAIILIIPRPLILIIASXNWA...................',
-    '....................ARAPARTFPPHFPFLRPPNRRFRAA...................',
-    '....................APRFAZHLLTZAPAZTLILTAPPFA...................',
-    '...................LFPPRTIaRLAZZPZZRIHaLTRFRFL..................',
-    '...................LPARRDbcDIDZZZZZDLDdbHRPHPL..................',
-    '...................LRTRPZZcNDQZZTZZQDNdbZARTAL..................',
-    '...................LRITRTZZZTZZZZZZZNMZZCLFTLL..................',
-    '...................LPRLPLCCCTZZZZZZZCCCCHAPLPL..................',
-    '...................LPRRPLCCCCZZZZZZZTCCQLPRRPL..................',
-    '...................AFRAFALITZZZZZZZZZTILRPRRFL..................',
-    '...................LFRAFLAALLHTZZZZQIILAAFRRFL..................',
-    '...................LFRIFRAAIIRLTTTAHILAAAFIRFL..................',
-    '..................LPFRLFPLLMNDNTTTTHOTLLPFLRFFA.................',
-    '..................AFPRIRRAZZNdBZZZLbDZZLPRIRPFA.................',
-    '..................AFPRALLZZZMdQPNRbaOZZZLLARPFA.................',
-    '..................AFRRRLZZZHYMbNbNdNMRZZZLARRFA.................',
-    '.................LFFPRALQNOQYYNMbNNYYYIMNLARRFFA................',
-    '.................AFPRRLMYYONYYYYNYYYYYLYYMIARRFA................',
-    '.................AFRPRLZZNONYYYMMMYYYMIMZZIRRRFA................',
-    '.................AFRPAZZZZQANMMNYMMMNIHTZZZLRRFA................',
-    '.................LFRRLZZZTILDQYZZZYNQLLTZZZLRRFA................',
-    '..................AFLZZZTLLITZZZTZZZNILLTZZZAPA.................',
-    '..................AFLZZZZLLPOHDHAHHRUUIIZZZZAPA.................',
-    '...................LLZZZDILXXXSSSSSXUXILQZZZLI..................',
-    '...................AZZZZALUXSXSXUSUSSUULAZZZZA..................',
-    '...................AZZZZZLSUUUSXUSXSUSSLZZZZZL..................',
-    '...................AZZTZZLSSXSUSUSXSXSSLZZTZZA..................',
-    '...................AZZZTLXSSXSXSUSXSXSSXATZZZA..................',
-    '....................RZZZIXSUXSXSSSXSXXSUAZZZA...................',
-    '.....................ALILSNCSXSUSXSXUCESLILA....................',
-    '........................LCEICSCXSXCUCGGCA.......................',
-    '........................LILTLCHCUCLEDQTLA.......................',
-    '.........................AZTTLTLCLTLDTZA........................',
-    '.........................AZZZTT.A.ATZZZL........................',
-    '.........................AZZZZT...AZZZZA........................',
-    '.........................LNZTZT...ATZZTL........................',
-    '........................ASXXAHHA.LDHHUPSA.......................',
-    '.......................ASUUXUSSA.LUSXSUUSA......................',
-    '.......................ASXSSRXFL.ADXASSXSA......................',
-    '.......................ARHSHQNQ...ANNRSHXL......................',
-    '........................IDRNNNQ...ANNQPDA.......................',
-    '........................ANNNDNQ...ANDNNNA.......................',
-    '.......................ANNNNNNQ...ADNNNNNA......................',
-    '......................LQQQQQQHH...ADQQQQQQL.....................',
-    '......................ILIIIIIIL....LIIIIILL.....................',
-    '................................................................'
-  ];
-
-  const ARACI_WALK_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '...........................................R....................',
-      '..........................................FCB...................',
-      '.........................................FCGF...................',
-      '.........................................LCGCAL.................',
-      '....................................L....LCCEGLL..L.............',
-      '...................................LKLL..LCGGGCL.LKL............',
-      '...................................LKJKKLLGCGCCLLKKA............',
-      '....................................KJKKKLCGCGCLKKKA............',
-      '....................................LKKMKKLCGMCCLKMKL...........',
-      '....................................LJKMMKLCCMMCLKMKL...........',
-      '..................................LLALKKTMMCCJMCLMJKL...........',
-      '.................................LPPPRLKKMKQKKMJLJMKL...........',
-      '................................LBPRPFRLKKMQKKMJLMKL............',
-      '...............................LFPFPPRRRLKJQLKTFNMKLL...........',
-      '...............................LFPPFRRRRRLARRATPRARFLL..........',
-      '..............................LNUHRRRRRRRSCCSJQKSCCSFL..........',
-      '................LLLLLLLLLLLLLLLMSCUSUUJUCSMEJUTUKUMSESL.........',
-      '..............LLFFFFFFFFFBPPFFPRMUCSGTUJQCSKSSCNSKGMMGL.........',
-      '............LLPFFFFFFFFBaFFFPRPRXURCTUULLLLZZLBPPLLLLSL.........',
-      '...........LFFFRRRRRRRFFFFFFFPPRRRRRAFULZLLLZZLPPLLLLPL.........',
-      '..........LFFPRRRRRRRRRRFFFFFFFRRLLRRFLDLLPLLZLFLLDZLPP.........',
-      '.........LFFFRRFFFFFFFFFFFFFFRRRLZZLFLZLdLLZZZZPZLLLLAPL........',
-      '........LFFPFFFRRRRRFFFFFFFRRRRRLLLFFLZLaDLLZZZZRLLaLLFL........',
-      '........LFPRRRRRRRRRRRRRRRRRRFFFFFFLLZZZbQLDZZZZDDDbLLFL........',
-      '........LLLLLLRRRRRRRRRRRRRRRRRRRLLZZZZZbQDQZZTZDDQZLPR.........',
-      '........L....RLLLRRRRRRRRRRRRLRXLLZZZZCZZZMZZZZZZZZCRPA.........',
-      '................LLLLLRRRRRRRRRLLLLLLZZZCCCCZZZZZZTCERP..........',
-      '..................LLLLLLLLLLLLLLLLLLLTZZCCZZZZZZCCCA............',
-      '...................LLLLLLLLLLLLLLLLTTTTTZZZZZZZZZEL.............',
-      '....................LLLLLLLLLLLLLLJZZZTTTTZZZZZLLL..............',
-      '.......................LLLLLLLLLDTZZZZZLZLLLLLL.................',
-      '..........................LLLLLLNYLZZZZLHbL.LLLL................',
-      '..............................LPMNLZZZQLNaLLZZZL................',
-      '..............................LTMYLZTQMLZLLZZZZZL...............',
-      '.............................ADZQMLNQZZTLLLZZZZZL...............',
-      '................LLL.........LQZZZQMLZZZZZZZZZZZZL...............',
-      '...............LHQDL......LLXXDZZZDLZZZZZZZZZZZL................',
-      '..............LOQNNQL....LSSSUURZZZLZZZZZZZZZLL.................',
-      '.............LHNNNNNNLALLSSXSSSSPHHDLYZZZZLLL...................',
-      '............LONNNNNNNPLCSSSSSSSXSSSSSSLLLL......................',
-      '...........LDQNNNNNNHUXLCSSSXXXSSSSSXSSRL.......................',
-      '...........LONNDMQNRSSULDCSSSSSSXXXSSSSUUL......................',
-      '...........LQNLLLLSHSQOZRLCWSUXSSSSSSUCCCL......................',
-      '...........LLL..LSPUSHZZZZLCCCCSSSCCCCLLLL......................',
-      '................LRSSPZZZZZZLLLCCCJLLLLZZZL......................',
-      '................APSXNZZZZZZZZLLLLLLMTTZZZZL.....................',
-      '.................LLLLZZZZZZZL......LTTZZZZL.....................',
-      '.....................RZZZZZR........LTTZZZZL....................',
-      '......................RLLLL..........LTZZZZLL...................',
-      '.....................................LTTZZPUSRL.................',
-      '......................................LZDDSSSSL.................',
-      '......................................LHSSUSHLL.................',
-      '......................................LSSHDHQL..................',
-      '......................................LDDNNNNL..................',
-      '.......................................LNNNNNNL.................',
-      '.......................................LNNNNNNNLL...............',
-      '.......................................LNNNNNNNNNLL.............',
-      '.......................................LDDDDQQQQQLL.............',
-      '.......................................LLLLLLLLLLLL.............',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................F.......................',
-      '.......................................DCU......................',
-      '.......................................LCGC.L...................',
-      '.......................................LCGEGLL....L.............',
-      '..................................L....LCCGGGEL..LKL............',
-      '.................................LKLLLLLCCCGCCL.LKKL............',
-      '..................................HKJKKKLDEEGECLKKKL............',
-      '..................................PJKKJKKTCEGMCCLKMKL...........',
-      '...................................LKKKMMKLCCMMCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLJMKL...........',
-      '................................LBPRPFRLKKMQKKMKLMKL............',
-      '...............................LFPFPPRRRLKMQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LNSHRRRRRRRSCCSKQKSCCSFL..........',
-      '..............................LTUCUSUUKXCSTGKUCUKUCSESL.........',
-      '.............................LPRMUCSGCUKQCSKSSCUUKDTCGL.........',
-      '............................LFPRXURCCUULLLLZZLFRZLLLLSL.........',
-      '...........................LFRPRRRRRLFULZLLLZLFRZLLLLPL.........',
-      '.........................LLFPPFRRLLRLFLDLLHLLLFZLLDZLPL.........',
-      '.......................LLaFFFFFRLZZLPLZLbLLZZZXZZLLLLPL.........',
-      '..........L.........LLLFBaFFFFRRLZZZFLZLaDLLZZZZRLLaLPL.........',
-      '...........LLLLLLLLLFFFFBFFFFRRRLLLUFZZZbQLDZZZZDDDbLFL.........',
-      '...........LFFFFFFFFFFFRRFFFFRRFFRPLRZZZbQDQZZTZDDQZLP..........',
-      '............LPPRRRRRRRRFFFFRRRRFRRLZZZCZZZTZZZZZZZZCLR..........',
-      '............LRRRRRRRFFFFFFRRRRRRULLLZZZCCCCZZZZZZCCCH...........',
-      '.............LRRRRFFFFFFRRRRRRRLLLLLLTZZCCZZZZZZCCCL............',
-      '..............LRRRRRRRRRRRRRRRLLZZZZMTTTZZZZZZZZZCL.............',
-      '...............LRRRRRRRRRRRRRRLZZZZZTQTTTTZZZZZLLL..............',
-      '................LLLRLLRRRRRLLLZZZZZZZMZZZLLLLLL.................',
-      '..................LLLRRRRLLLLMMZZZZZZZDZNbL.....................',
-      '....................LLLLLLLLZZZQMLLZZZZQQZL.....................',
-      '......................LLLLLZZZZZLNMDQQYMdHL.....................',
-      '..........................LZZZZHRMMMMMMQNA..LLL.................',
-      '..........................LZZZZZLMLLLLYMYHLLALZL................',
-      '..........................LTZZZZZLZZZLHMNLRMZLLZL...............',
-      '..........................LLZZZZZZZZZZLLLTLNLYZZL...............',
-      '.........................LSSULZZZZZZZZLNTTMMLLLZL...............',
-      '.........................LSXSURYYZZZZZLLLLLNTLZZL...............',
-      '.........................LSUSXSSLYZZZL......LLLL................',
-      '.......................LLLSSSSSSSRLLLP..........................',
-      '.......................LQQLMSSSCCCCCLL..........................',
-      '......................LHNNLECCCALLLLLH..........................',
-      '.....................LQQNNNLAARLZZZZLL..........................',
-      '.....................LDNNNNNHSULZZZZL...........................',
-      '....................LFNNNNNHSUHZZZZZL...........................',
-      '....................LQNNNNNDUUDZZZZZL...........................',
-      '....................LQNNNLDRSSDZZZZZL...........................',
-      '....................LQNNL.LUSSZZZZZA............................',
-      '....................LQNL..LXSLLLLLL.............................',
-      '....................LLL..RLLLYZZZZ..............................',
-      '.........................LSSSDDZZL..............................',
-      '.........................LXUSSSHDR..............................',
-      '.........................LDHHSSSSL..............................',
-      '.........................LNNQHHXUL..............................',
-      '.........................LNNNNHLLL..............................',
-      '........................LMNNNNNNLLL.............................',
-      '........................LNNNNNNNNNNL............................',
-      '........................LDDDDQQQQQQL............................',
-      '........................LLLLLLLLLLLL............................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '..........................................H.....................',
-      '.........................................PCU....................',
-      '........................................FQGQ....................',
-      '........................................LCGGCL..................',
-      '....................................L....LCCGGL...L.............',
-      '...................................LKLL.LDCGGGC..LKL............',
-      '...................................LKJKKLLGCGCCLLKKL............',
-      '....................................KJKKKLCGCGCLKKKL............',
-      '....................................LJKMKKLCGMCCLKMKL...........',
-      '....................................LJKKMKLCCMMCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLMMKL...........',
-      '................................LBPRPFRLKKMQKKMKLMKL............',
-      '...............................LFPFPPRRRLKJQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LNSHRRRRRRRSCCSKQKSCCSFL..........',
-      '...........................LLLLTSCUSUUKXCSTGKUCUKUCSESL.........',
-      '.......................LLLLPFFPRMUCSDCUJQCSKSSCQUKDTCGL.........',
-      '.....................LLBBBFFPRPRXURCCUULLLLZZLFPZLLLLSL.........',
-      '..................LLRFFBaFFFFFPRRRRRLFULZLLLZZPRLLLLLPL.........',
-      '.................LFFFFFFFFFFFFFRRLLRRFLDLLHLLZRYLLDZLRPL........',
-      '................LFFFFRRRFFFFFRRRLZZLFLZLbLLZZZXZZLLLLLPL........',
-      '...............LFFFRRRFFFFFRRRRRLLLBFLZLaDLLZZZZRLLaLLPL........',
-      '..............LFFPRFFFFFRRRRRRFFFFFLLZZZbQLDZZZZDDDbLLBL........',
-      '.............RFFRRFFFFHRLLLLLHRRRRLZZZZZbQDQZZTZDDQTLP..........',
-      '............LFFRRRRRRRRLZZZZMNTXZLZZZZCZZZTZZZZZZZZELR..........',
-      '............LFRPRRRRRRLZZZZZZQZRZZLLZZZCCCCZZZZZZCCEH...........',
-      '...........LFFFFRRRRRRLZZZZZTNZZZZZZLTZZCCZZZZZZCCCL............',
-      '...........LFFFRRRRRRLZZZZZZQNZZZZZZQTTTZZZZZZZZZEL.............',
-      '...........PFRRRRRRLLLZZZZLLLLLLZZZZDZTTTTZZZZZLLL..............',
-      '..........LFRRLLLLLLZZZZZLLLLLLZZZZZZQZZZLLLLLL...LLL...........',
-      '..........LLLL.....LZZZZLLLRLLLNQQQZZTNdDZZZZRL..RLZZLL.........',
-      '..........L.......LZZZZZLR....LQTTTNQZQZZZZZZZL.LZTLLZNP........',
-      '..................LZZZZZZL....LNTTTTTTQDQZLZZNNLFTLZZZZL........',
-      '..................LZZZZZZL...LMTDTTTTTNTTQLTNQTLLHTLLLZL........',
-      '...................LZZZZL...LQZZTDTTTQTTTTLQHTTTTTTLLLZL........',
-      '....................LLLLR..SSHHZZMDDQNDTTL.LTTTTTTTTLLL.........',
-      '.........................LDSSSUHQdZZZDLLL..RTTTTTTMLLL..........',
-      '.........................LSSSSSSSRLLRL......LTTTTTL.............',
-      '.........................LSXSSSXSSSSULL......LLLLL..............',
-      '.................LLL...LLASSSSXSSSCCCCH.........................',
-      '...........LL.LL.USUAHHDTLETSSSSSCCLLLHL........................',
-      '..........LDHNNLLBUHPRTTTTMLCSSCCALZZZZZR.......................',
-      '..........LDNNNNDUSDZZZTTTTLGCCCLLZZZZZZZL......................',
-      '..........LQNNNNDSSDTTTTTTTTLLLLTTZZZZZZZL......................',
-      '..........LDNNNNHSUDTTTTTTTTAL..LLTTTZZZZLLL....................',
-      '.........LFDNNNNNXSHTTTTTLLL.....LHLTMZZDXSUL...................',
-      '.........LDNNNNDGHSDLLLLLL..........LTTHSSSSL...................',
-      '.........LQNNNNLLRSSL...............LLRSSXDLL...................',
-      '.........LQNNLL..RLL................LSSHQHNNL...................',
-      '.........LQQNL......................LSXQNNNNNLLLLLL.............',
-      '..........LDQL.......................LLNNNNNNNNNNQR.............',
-      '..........LLL..........................LNNNNNNNQQLL.............',
-      '.......................................LDNNNNDDDLL..............',
-      '........................................LNMDQHLL................',
-      '........................................LHDQLL..................',
-      '.........................................LLL....................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '...........................................R....................',
-      '..........................................PC....................',
-      '.........................................FCGF...................',
-      '.........................................LCGCLL.................',
-      '....................................L....LCCEGLL..L.............',
-      '...................................LKLL..LCGGGCL.LKL............',
-      '...................................LKJKKLLGCGCCLLKKL............',
-      '....................................KJKKKLCGCGCLKKKL............',
-      '....................................LKKMKKLCGMCCLKMKL...........',
-      '....................................LJKMMKLCCMMCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLKMKL...........',
-      '................................LBPRPFRLKKMQKKMKLMKL............',
-      '...............................LFPFPPRRRLKJQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LNUHRRRRRRRSCCSKQKSCCSFL..........',
-      '................LLLLLLLLLLLLLLLTSCUSUUKXCSTEKUCUKUCSESL.........',
-      '..............LLFFFFFFFFFBPPFFPRMUCSGCUJQCSKSSCSUKDTCGL.........',
-      '............LLPFFFFFFFFB.FFFRRPRXURCCUULLLLZZLBPPLLLLSL.........',
-      '...........LFFFRRRRRRRFFFFFFFFPRRRRRLFULZLLLZZLPPLLLLPL.........',
-      '..........LFFPRRRRRRRRRRFFFFFFFRRLLRRFLDLLHLLZLFLLDZLPP.........',
-      '.........LFFFRPFFFFFFFFFFFFFFRRRLZZLFLZLbLLZZZZPZLLLLLPL........',
-      '........LFFPFFFRRRRRFFFFFFFRRRRRLLLFFLZLaDLLZZZZRLLaLLFL........',
-      '........LFRRRRRRRRRRRRRRLLLLLFFFFFFLLZZZbQLDZZZZDDDbLLFL........',
-      '........LLLLLLRRRRRRRRRLZZZZNRRRRLLZZZZZbQDQZZTZDDQTLPR.........',
-      '........L....RLLLRRRRRRLZZZZNHHWRLZZZZCZZZTZZZZZZZZERPL.........',
-      '................LLLRLRLZZZZZTQZXZZLLZZZCCCCZZZZZZCCERP..........',
-      '..................LLLLZZZZZZNNZZZZZZLTZZCCZZZZZZCCCL............',
-      '...................LLLZZZZZZQNZZZZZZQTTTZZZZZZZZZEL.............',
-      '....................LZZZZZLLLLLLZZZZDZTTTTZZZZZLLL..............',
-      '...................LZZZZTLLLLLLZZZZZZQZZZLLLLLL...LLL...........',
-      '...................LZZZLL.LLLLLNQQQZZZNdDZZZZLL..LLZZL..........',
-      '..................LZZZZZL.....LQTTTNQZQZZZZZZTL.LZMLZZL.........',
-      '..................LZZZZZZL....LQTTTTTTQDQZLZZMLLLZLZZZZL........',
-      '..................LZZZZZZL...LNZDTTTTTNTTQLTMQTLLNTLLLZL........',
-      '...................LZZZTL...LQZZZDTTTQTTTTLQDTTTTTTLLLZ.........',
-      '....................LLLL...LSXHZZZDDQNDTTL.LTTTTTTTTLLR.........',
-      '...................LQHL...LSSSURZZZZZNLLL..LTTTTTTDLL...........',
-      '..................DDNNNHL.LSSSSSHHHDDL......LTTTTT..............',
-      '.................HQNNNNNNLLSXSSSSSSURL.......LLLLL..............',
-      '...............LRQNNNNNNNRLSXSSSSSXSSXL.........................',
-      '..............LDQNNNNNNNUULSSSSXSSSNCCCL........................',
-      '..............LQNNQNMQHDSSLESSSSSSCCLLLL........................',
-      '..............LQNRLLLLWSUDMLCCSSNCLLZZZL........................',
-      '..............LLL..LWHXSSDZZLCCCCLLZZZZL........................',
-      '...................LHSSHHZZZTLLLLMTTZZZZL.......................',
-      '...................LPSXNMTTTTTTTLLTTZZZZL.......................',
-      '....................LLLLLTTTTTTL..LTMZZZZL......................',
-      '.........................HLLLLL....LTZZZZLL.....................',
-      '...................................LZZZZHXSRL...................',
-      '....................................LZDDSSSSL...................',
-      '....................................LHSSSSHLL...................',
-      '....................................LSSHDHQL....................',
-      '....................................LDHNNNNL....................',
-      '.....................................LNNNNNNL...................',
-      '.....................................LNNNNNNNLL.................',
-      '.....................................LNNNNNNNNNLL...............',
-      '.....................................LDDDDQQQQQLL...............',
-      '.....................................LLLLLLLLLLLL...............',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '........................................O.......................',
-      '.......................................DCU......................',
-      '.......................................LCGCLL...................',
-      '..................................L....LCCCEAL....L.............',
-      '.................................LKLLLLLCCGGGCL..LKL............',
-      '.................................RKKKKKLLECGCCL.LKKL............',
-      '..................................LKJKKKLGEECECLKKKL............',
-      '...................................LKKMMKKLCGMCCLKMKL...........',
-      '...................................LJKKMMKLCCMMCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLKMKL...........',
-      '................................LBPRPFRLKKMQKKMKLMKL............',
-      '...............................LFPFPPRRRLKJQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LNSHRRRRRRRSCCSKQKSCCSDL..........',
-      '.............................LLTUCUSUUKXCSTGKUCUKUCSESL.........',
-      '............................LFPRMUCSDCUJQCSKSSCUUKDTCGL.........',
-      '...........................LFFPRXURCCUULLLLZZLFRZLLLLSL.........',
-      '..........................LFPPPRRRRRLFULZLLLZLFRZLLLLPL.........',
-      '.........................LFPFFPRRLLRLFLDLLHLLLFZLLDZLPL.........',
-      '........................LBBFFFFRLZZLFLZLbLLZZMOZZLLLLPL.........',
-      '.......................LBBFFFRRRLZZPFLZLaDLLZZZZRLLaLFL.........',
-      '......................LFBPFFFRRRLLPFLZZZbQLDZZZZDDDbLFL.........',
-      '....................LLFFLLLLLLLFFFRLZZZZbQDQZZTZDDQZLP..........',
-      '...................LFFFLZZZZMMMRRRHZZZCZZZTZZZZZZZZELR..........',
-      '.................LLFFPLZZZZZZNZRPZLLZZZCCCCZZZZZZCCCH...........',
-      '.............LLLLFFFRLZZZZZZJNZZZZZZLTZZCCZZZZZZCCCL............',
-      '.........RLLLFFFFRRRPLZZZZZZTNZZZZZZQTTTZZZZZZZZZCL.............',
-      '..........RFFFFRRFFFLZZZZZLLLLLLZZZZDZTTTTZZZZZLLL..............',
-      '...........LPPPFFRPLZZZZZLRLLLLZZZZZZQZZZLLLLLL.................',
-      '............LLLRRRRLZZZHLLLLLLLMQQQZZZZdDTZZZL...LLL............',
-      '...............LLLLZZZZZLLLLLLLQTTTNQZQdZZZZZL..LLZZL...........',
-      '..................LZZZZZZLLLLLLNTTTTTTQDQZLZNMLLZLLZZL..........',
-      '..................LZZZZZZL...LNZDTTTTTNTTNLNQMLLZLZZZL..........',
-      '...................LZZZZLL..LQZZZDTTTQTTTTLDTTMLLMLLZL..........',
-      '....................LLLLH..LUXHZZZDDQNNTJLLTTTTTTTLZZL..........',
-      '...........................USXURZZZZZMLLL.LTTTTTTTTLL...........',
-      '..........................LSSSSSHHLZZL.....LTTTTTLLL............',
-      '..........................LSXSSXSSXLAL......LLLLL...............',
-      '..........................LSXSSSSSSULL..........................',
-      '..........................LSUSXSSSSECCL.........................',
-      '..........................LSSSSSSCCCLLL.........................',
-      '.........................LTLOSSMCALLZZL.........................',
-      '........................LTTLECCCLLZZZZZL........................',
-      '.......................LTTTMLLLLLNZZZZZL........................',
-      '.......................LLLLLLPSXDZZZZZZL........................',
-      '.....................LZLDQNNNDSUDZZZZZZL........................',
-      '...................LLZZLQNNNNHUUDZZZZZZL........................',
-      '...................LXHZLDNNNNDFSOHZZZAL.........................',
-      '..................LSSODLQNNNNNHSSDLLL...........................',
-      '..................LHSSULQNNNDLLXSSL.............................',
-      '.................LNNHUSLQNNNL..LLL..............................',
-      '................RNNNQHSLDNNL....................................',
-      '...............LQNNNNQHLQQNL....................................',
-      '...............LQNNNNNNLLLL.....................................',
-      '...............LDQNNNNL.........................................',
-      '................LDNNNNL.........................................',
-      '.................LDNNNNL........................................',
-      '.................LLDNNNML.......................................',
-      '..................RRDDDDL.......................................',
-      '...................LLLLLL.......................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '...........................................H....................',
-      '..........................................PC....................',
-      '.........................................FCGF...................',
-      '.........................................LCGCLL.................',
-      '....................................L....LCCEGLL..L.............',
-      '...................................LKLL..LCGGGCL.LKL............',
-      '...................................LKJKKLLGCGCCLLKKL............',
-      '....................................KJKKKLCGCGCLKKKL............',
-      '....................................LKKMKKLCGMCCLKMKL...........',
-      '....................................LJKMMKLCCMMCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLKMKL...........',
-      '................................LBPRPFRLKKMDKKMKLMKL............',
-      '...............................LFPFPPRRRLKMQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LTUHRRRRRRRSCCSKQKSCCSQL..........',
-      '.....................LLLLLLLLLLTSCUSUUKXCSTGKUCUKUCSESL.........',
-      '................LLRRFFFFFFPRFFPRMUCSDCUKQCSKSSCSUKDTCGL.........',
-      '...............LFFFFFFFB.FFFPRPRXURCCUULLLLZZLBPPLLLLSL.........',
-      '.............LLFFRRRRRFFFFFFFFPRRRRRLFULZLLLZZLPPLLLLPL.........',
-      '............RFFFRRRRRRRRFFFFFFFRRLLRRFLDLLHLLZLFLLDZLRP.........',
-      '............LFFRRBFFFFFFFFFFFRRRLZZLFLZLbLLZZZZPDLLLLLPL........',
-      '...........LFFRRBRRRFFFFFFFRRRRFFLLFFLZLaDLLZZZZRLLaLLFL........',
-      '...........LFFRFRRRRRRRRRRRRRRFFFFFLLZZZbQLDZZZZDDDbLLFL........',
-      '...........PFFFRRRRRRRRRRRRRRRRPLLLZZZZZbQDQZZTZDDQTLPR.........',
-      '..........LFFRRRRRRRRRRRRRRRRLRLLLZZZZCZZZTZZZZZZZZERPL.........',
-      '..........LFRRLLLLLRRRLLLLLLLRRZZZLLZZZCCCCZZZZZZCCCRP..........',
-      '..........LFLaaaa.LLLLLLLLLZMMZZZZZZLTZZCCZZZZZZCCCL............',
-      '..........LL.........LLLLZZZZNNZZZZZMTTTZZZZZZZZZCL.............',
-      '..........L............LZZZZZTQZZZZZNTTTTTZZZZZLLL..............',
-      '..........L............LZZZZZZHLLZZZZQZZZLLLLLL.................',
-      '.......................LZZZZLLLTTTZZZZNNDTZL....................',
-      '.......................LZZZLaaLNMNQQQNZNZZFL....................',
-      '.......................LZZZLaaLTTTTTTTQNQZLaLLL.................',
-      '.......................LZZZLLLZZDTTTTTNTTQLZTLZL................',
-      '.......................LZZZZZLZZZDTTTQQTTMLHTLLZL...............',
-      '.......................LZZZZZZLZZDDQDQNTTLRMLTZZL...............',
-      '................LLL....LZZZZZZRRZZZTTTLLLTTTLLLZL...............',
-      '...............LHQQLL..LZZZZZLLSPDQZZL.LLLHTTLZZL...............',
-      '..............LQQNNNNLLLLZZQLSSSSSRXQL....LLALPR................',
-      '..............DDNNNNNHSSLLLAPSSXSSSLSL......LLA.................',
-      '.............LDQNNNNDQSDTTLSSXXSSXSALL..........................',
-      '............LDDNNNNHRSSHTTLSSSSSSSSSA...........................',
-      '............LDNNNNNQSSHTTTTCSSSESQCCCL..........................',
-      '............LQNLLLLLSUNTTTTLCCCCCCLLLL..........................',
-      '............LLL....LSPLTTTTMLLALLLZZZL..........................',
-      '...................LLLRLLTTMTTLZZZZZZZL.........................',
-      '.........................LLLLRLZZZZZZZL.........................',
-      '...............................LZZZZZZZL........................',
-      '................................LZZZZZZZLF......................',
-      '.................................LZZZZZZAULL....................',
-      '.................................LZZZZZRUSSL....................',
-      '..................................LZZDDSSPRL...LLL..............',
-      '...................................LDSSSHHNLLLLNQL..............',
-      '...................................LSSXHNNNNNNNDHL..............',
-      '...................................LSPDNNNNNNNQDLL..............',
-      '....................................RLHMNNNNNDDLL...............',
-      '......................................RRNNNNDDLL................',
-      '.......................................RANNDDLL.................',
-      '........................................LLDDL...................',
-      '..........................................LL....................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '........................................CS......................',
-      '.......................................FEG......................',
-      '.......................................LCGCGLL....L.............',
-      '..................................L....LCCCGGCL..LKL............',
-      '.................................LKLLLLLCEGGCCL.LKKL............',
-      '..................................AKKKKLLGCCCCGLKKKL............',
-      '..................................PKJKKKLKCECCCLKKMKL...........',
-      '...................................LKKKMMKLCGMCCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLKMKL...........',
-      '................................LBPRPFRLKKMDKKMKLMKL............',
-      '...............................LFPFPPRRRLKJQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LNSHRRRRRRRSCCSKQKSCCSFL..........',
-      '..............................LTUCUSUUKXCSTEKUCUKQCSESL.........',
-      '.............................LPRMUCSGCUKQCSKSSCUUKDTCGL.........',
-      '............................LFPRXURCCUULLLLZZLFRZLLLLSL.........',
-      '...........................LFRPRRRRRLFULZLLLZLFRZLLLLPL.........',
-      '.........................LLFPPPRRLLRLFLDLLHLLLFRLLDZLPL.........',
-      '.......................LLaFFFFFRLZZLPFLLbLLZZZPZZLLLLPL.........',
-      '..........L.........LLLFBaFFFFRRLZZZFLZLaDLLZZZZRLLaLFL.........',
-      '...........LLPLLLLLLFFFFBFFFFRRRLZLBFLZZbDLDZZZZDDDbLFL.........',
-      '...........LFFFFFFFFFFFFRFFFFRRRFLRLLZZZbQDQZZTZDDDZLPL.........',
-      '............LPPRRRRRRRRFFFFRRRRFRPRZZZCZZZTZZZZZZZZCLR..........',
-      '............LRRRRRRRFFFFFFRRRRRRULLLZZZCCCCZZZZZZCCCH...........',
-      '.............LRRRRFFFFFFRRRRRRRLLLLLLTZZCCZZZZZZCCCL............',
-      '..............LRRRRRRRRRRRRRRRRLLLLNNTTTZZZZZZZZZCL.............',
-      '...............LRRRRRRRRRRRRRRLLLLZZZQTTTTZZZZZLLL..............',
-      '................LLLRLLRRRRRRLLLLZZZZZQTZZLLLLLL.................',
-      '..................LLLLRRRLLLLLLZZZZZZZDZMNL.....................',
-      '....................LLLLLLLLLLLZNZZZLZZQQbL.....................',
-      '.......................LLLLLLLLQZQNQHZZQZGL.....................',
-      '.............................LLZZZMLQQNDTL......................',
-      '............................RLZZZZTLZZLLLL......................',
-      '...........................LXLZZZZZHLLZZZLL.....................',
-      '..........................LSULZZZZZZZZZZZZL.....................',
-      '.........................LLSSULZZZZZZZZZZZL.....................',
-      '.........................LSSSSSAAZZZZZZZZZL.....................',
-      '........................AXSXSSXSWLLLLZZZZL......................',
-      '........................PSSSXXSSSSSSSWLLLL......................',
-      '........................RSSSSSSXXSSPSSLL........................',
-      '........................HCCSSUSSSUSSSSUUL.......................',
-      '........................LLGCMTSSSSSSSCCCL.......................',
-      '........................LLALLHCCCCCCCLLL........................',
-      '.......................LDLLZZZLLLLLLLZZL........................',
-      '.......................LQLLZZZZZLTTTZZZL........................',
-      '......................LDNLLZZZZZLTTTTZZL........................',
-      '.......................DQLZZZZZLDTTTTZL.........................',
-      '......................LLLZZZZZZLLLLLLL..........................',
-      '......................LLUZZZZZL.................................',
-      '.....................LLSSDDZZZL.................................',
-      '.....................LUUSSSDHH..................................',
-      '......................LHHPSSSU..................................',
-      '......................LNQDHUUL..................................',
-      '......................RNNNNHHL..................................',
-      '.....................LNNNNNNMLLL................................',
-      '.....................LNNNNNNNNNNL...............................',
-      '.....................LDDDDQQQQQQL...............................',
-      '.....................LLLLLLLLLLLL...............................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '.........................................P......................',
-      '........................................DCU.....................',
-      '........................................QGGQL...................',
-      '........................................LCGCGL....L.............',
-      '...................................L....LCCEGCL..LKL............',
-      '..................................LKLLLQLCEGGCL.LKKL............',
-      '..................................RKKJKKKACCCCCLKKKL............',
-      '...................................LKKKKKKCECMCCLKMKL...........',
-      '....................................LTKMKKLCCMMCLKMKL...........',
-      '..................................LLLLKKMMMCCJMCLMKKL...........',
-      '.................................LPPPRLKKMKQKKMKLTMKL...........',
-      '................................LBPRPFRLKKMQKKMKLMKL............',
-      '...............................LFPFPPRRRLKJQLKMPNMKLL...........',
-      '...............................LFPPFRRRRRLLRRLCPRLRFLL..........',
-      '..............................LNUHRRRRRRRSCCSKFKSCCSFL..........',
-      '..............................LTUCUSUUKXCSTEKUCUKQCSESL.........',
-      '...........................LLLLRMUCSDCUKQCSKSSCUUKDTCGL.........',
-      '.......................LLLLPFFPRXURCCUULLLLZZLFRZLLLLSL.........',
-      '.....................LLBFBFFPRPRRRRRLFULZLLLZLFRZLLLLPL.........',
-      '..................LLRFFB.FFFFFPRRLLRLFLDLLHLLLFLLLDZLPL.........',
-      '.................LLFFFFFFFFFFFFRLLZLPFLLbLLZZLFZZLLLLPL.........',
-      '................LFFFFRRRFFFFFRRRLZZLFLZLaDLLZZZZRLLaLPL.........',
-      '...............LFFFRRRFFFFFRRRRRLHLBFLZZbDLDZZZZDDDbLFL.........',
-      '..............LFFFRRFFFFFRRRRRRFFFFLLZZZbQDQZZTZDDDZLP..........',
-      '..............RFFRRFFFFRRRRRRRRFRRLLZZZZZZTZZZTZZZZCLR..........',
-      '.............LFFRRRRRRRRRRRRRRRRSLZZZZZCCCCZZZZZZCCCH...........',
-      '............LFFRFFRRRRRRRRRRRRRLLLLLZZZZCCZZZZZZCCCL............',
-      '............RFFFFRRRRRRRRRRLLLLLLLLLLTTTZZZZZZZZZCL.............',
-      '...........LFFFFRRRRRRRLLLLLLLLLLLLTTTTTTZZZZZZLLL..............',
-      '...........LFFFRRRRRLLLLLLLLLLLLLDTZZZZGLRLLLLL.................',
-      '...........PFRRRLLLLLLLLLLLLLLQQQZZLZZZZLbL..LLLL...............',
-      '..........LFRLLL....LLLLLLLL.LMLMMNLZZZNLFLaLZZZL...............',
-      '..........LLL................LTLTTMLZZMMLPaLZZZZZL..............',
-      '.............................LLMMQTLQQZZTLLLZZZZZL..............',
-      '.............................LNZZNTLLQZZTZZZZZZZZL..............',
-      '............................RQZZZZQMLZZZZZZZZZZZL...............',
-      '.........................RLLUXXDZZZLLZZZZZZZZZLL................',
-      '.......................LBLSSSSURZZZZDLZZZZZLLL..................',
-      '......................LASSSXSSSSHHHHSSSLLLL.....................',
-      '......................LCSSSSXXSXSSSSPSSSUL......................',
-      '......................LLCSSSSSSSXXXSSSSSCCL.....................',
-      '....................ALZZLCSSSUSSSSSSSSCCLLZR....................',
-      '...............LLLRHZZZZZLCCCCMSSXCCCCLLZZZZL...................',
-      '..............LUSDZZZZZZZZLLLLCCCCLLLLTTZZZZL...................',
-      '.........LLLLLHSUDZZZZZZZZddLLLLLL...DTTTZZZLL..................',
-      '........LDNNNNHSSDZZZZZZZZDD.........LLTTZZHPSAL................',
-      '........LDNNNNDSSDZZZZZZTA.............LZHHSSSSL................',
-      '........LQNNNNDSSSHZZLLH...............LRSSSSRLL................',
-      '........LQNNNNNDSSXLL..................LSSHDANL.................',
-      '........LQNNNNNLLSSL...................LDDNNNNL.................',
-      '........LNNNNNL..LL.....................LNNNNNDL................',
-      '........LNNNNL..........................LNNNNNNNLL..............',
-      '........LDNNL...........................LNNNNNNNNNLL............',
-      '.........LDML...........................LDDDDQQQQQL.............',
-      '..........LL............................LLLLLLLLLLL.............',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ]
-  ];
-
-  const IRECE_PALETTE = {
-    "A": '#050302', "B": '#020505', "C": '#000101', "D": '#060707', "E": '#1e2e46', "F": '#425677', "G": '#142135', "H": '#30405c',
-    "I": '#398c72', "J": '#0e3633', "K": '#5cb58d', "L": '#8ad1a6', "M": '#0a1720', "N": '#27a0a6', "O": '#f3e7d7', "P": '#585556',
-    "Q": '#064754', "R": '#313230', "S": '#fbfbfb', "T": '#aeafa0', "U": '#195a53', "V": '#dccec1', "W": '#868e90', "X": '#1f110c',
-    "Y": '#f4f4f1', "Z": '#d1aa8f', "a": '#4d2314', "b": '#efc591', "c": '#8c7e6d', "d": '#c98f65', "e": '#40d3e0', "f": '#fefefd',
-    "g": '#e1e0af', "h": '#33bede', "i": '#b65d42', "j": '#b77044', "k": '#e28c69', "l": '#959d7c', "m": '#85432c', "n": '#d37859',
-    "o": '#59797b', "p": '#165376', "q": '#3bb7bf', "r": '#1b91b2', "s": '#1c808b', "t": '#1c6575', "u": '#77a9ab', "v": '#abeae6',
-    "w": '#7bc9d6', "x": '#7ddfe0', "y": '#c3e9eb', "z": '#b1bc70'
-  };
-
-  const IRECE_IDLE_ROW = [
-    '................................................................',
-    '................................................................',
-    '............................ABACCCAA............................',
-    '.........................ADAEFFGGFFHBD..........................',
-    '.....................D..DIHFFHEHHGEEFEJD..D.....................',
-    '....................BKBAKLMHFFHGEHFFHGKKBBKA....................',
-    '....................DKKJLNCHHHHHEEEEECKLJKIB....................',
-    '...................AOBDPKQLIHHHHHHHHILQKRDJOD...................',
-    '.................PPDSTSPULLBHHHGGHHHDLLJVSWSDRX.................',
-    '................AYTAOVYZaIBOOEDObMHYbMIXVOVOATYD................',
-    '................CcSObOVSOMKDdSbYeVYdMKDOSVfbOSYA................',
-    '.................DVZgbffZUBHHEdehdEHHDIZffbYbOD.................',
-    '................DIDVSVYZDCEFHGibjkGHHEMDZOYfVDKD................',
-    '...............BKISSfYVYKEHFECkTkkAEHHMKOZVffSIKD...............',
-    '...............YCCAAVcCKBHFHAkkSlkkAHFEBLJcODACC................',
-    '.................PUIIKBIUHGBPkdeejkPMEHHLBKUIIC.................',
-    '.................CKLUOEHGMmnkkkookkknmGGHGOUKKD.................',
-    '.................UKUBYEGiBCCXkkkkkkXCCAiGEYBUKD.................',
-    '.................CCBnPHGCpGMMkkkkknMGGpCGHMnACC.................',
-    '.................BqAkMHAZrGMrkkkkkkhMMrVBHDkAIA.................',
-    '................AKsAktHCkerMhkkkkkkeQQeVCHHnANKD................',
-    '.................ADYDbHAkSeeekknnkkVeeSkBHbDYWA.................',
-    '................DVVCAsEMnkkkkkkkkkkkkkkiGEJQCVVD................',
-    '................DYDAubGHAkkkkkknikkkkkkAHEgWBBvD................',
-    '................DwBDYZMECAkkkkkkkkkkknACHMZSHBxD................',
-    '................CtBVVYBHCMCAkkkkkkkkAAGBHBVOYAMA................',
-    '..................PBWYECHCGEBCiXXiADGGCHBEYZtA..................',
-    '..................RMMZEEABECCCXjiXCCCGBBEEdMtD..................',
-    '..................DEMYEEGGCNnnAdjAinuCGGEGOGFB..................',
-    '..................DHGYEEEAkkvnAbjXnvnnAGGGSRFA..................',
-    '..................DFHGGGAkkknSXTlDOjkknAGGGHHC..................',
-    '..................DHHGECtkiQqNAjjaqqJiktCEGEHC..................',
-    '.................DHHHGCQVNBxvqDedAMyxBNuDCGEHHA.................',
-    '.................BHHGGDygbDvyyDdankDxDTgvQCGEHD.................',
-    '.................MHECtNgItBqqXAmiikkQCtsgNtBEHG.................',
-    '................DHHDgtgsqtsAkkkXkkkkkSOwsgtgDHHB................',
-    '................AHgSNzQxOOfkknmmmmkkkOSOwtzNSgHB................',
-    '...............DHHBVLMyOOSOkkkkmXinkkVVOOvDlTAHHC...............',
-    '...............BHGtBCDOOOSOkknaajACCiOVYOysCBQGHB...............',
-    '...............CHBsEMBwOvVOnnACjjXstBstOywtDEtBHA...............',
-    '...............AHCsEDsqqyttBBsDTeDKtBNsYqqsCEtCHA...............',
-    '................GBssBeqNvsNBpsAdjBspBNsyqqxBssBG................',
-    '................BpBNBxqqysNEpLDZeBKEpNNYeNxBsBpB................',
-    '.................ACGBxqxysUrEqBjeDqGrBNvyqxBQCC.................',
-    '...................BvxvywsBwHqDjmBNEwBNqyvxvD...................',
-    '...................DvvvyqMqwHNvCCesEhrQNYvvvD...................',
-    '...................DvvvvqBhhuGgwwgEpwqBqyvvvD...................',
-    '..................DvvvvyBreyuDxggeBpyqrDyyvvvD..................',
-    '..................DyvvvNBhwywDvyLhBwywhBNyyxyD..................',
-    '.................CqvvvqBphyywBeywhBwyyhpBqvvvLB.................',
-    '.................BxuyNACNyyyqBxvehBqyywrCBNyuLC.................',
-    '.................CxqsBCpqyyymBeyehCMyyyrpCBJqLB.................',
-    '.................BqetYBrqyyxiBexehAiwyyrrBYNNKB.................',
-    '..................BesBBeqyyDnAhxhhDnDyyNepBNqB..................',
-    '..................XeNBeeqyDnnAhxhrAnnDyqeeBDxC..................',
-    '...................DBMexeAcdZnAhhCoZoiANxeeBA...................',
-    '...................XMxevBDsNNWBBBDZNqsBBveeqA...................',
-    '..................RAxevvBAZdkkDrrAkddZABvvexJA..................',
-    '..................DUxvvqBotNVsRCCJNVNscBqvvxxD..................',
-    '...................CCvvDAknntOD..DOsknbADvvAC...................',
-    '.....................DD.DybORkD..DkRbYuD.DD.....................',
-    '.........................DDBBB....MDDDD.........................',
-    '................................................................',
-    '................................................................'
-  ];
-
-  const IRECE_WALK_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFGEHHHBB.UB.B..............',
-      '............................BKBMLLGFFEEGGEHFFMKKBKB.............',
-      '............................BKKGLIBHHHHHHGEEEBILHKB.............',
-      '..........................BBSBBEKJLKHHHHHHHHKLGKHBSB............',
-      '.........................BBBSTSZJLLBHHHHGGHFBLLHHVSB............',
-      '........................BSZBSVOZMIBgScEMbSBHSBKBTVSBVB..........',
-      '..............DBBBBBBBBBBSSObSVSOBKBjOSbyeTSntBOSVbOSB..........',
-      '..............HHHHHHHHBBBBObObSSbIBHHFEkeekEHHMZSSgZgB..........',
-      '...........BDMHHHHHHHFFBKBBOSOSZBBGHHFGkibnBEFHBZSSbBKB.........',
-      '..........BHHHHHHHHHFFBIIISSSSZSKGGHHEBkkkkkBEHIVbSSIIKB........',
-      '.........DHHBMBBBBGHHEEBBBBBOKRKBEHFEBkknSnkkBHELJOBBBB.........',
-      '........BHMBeewwxxBBoSMKKDKLIuBKHHHMMnkneeekknBEHEKKBB..........',
-      '.......BHEMxqqwyvvyyMBTOJIKJMSEHHGBnpppkIhkkHHHnBHSBIBSS........',
-      '.......BHBNqqveevvyvygBBRBBXVBHHMnBBBBkkkkkkkkknBHBkBRBB........',
-      '.......BBBBBteyvvvvvyvBZLKZXBGFHBBsBGGkkkkkkBBBkBEBBZITV........',
-      '.......BBHRRHMuvvvvvyyBBgMBknHFEBysGGhkkkkkkBGQBBEDPBIVSZ.......',
-      '........BHEBBBuvvvvvvvcSDBXBRHHBkVeMMhkkkkkkhMrTBHEB.BBcZZS.....',
-      '........BHB.DHBevvqeqhMgSBHHHBDkkOertekkkkkkhJedBBHB............',
-      '........BHBBMBBQvyhehhBLQBBBBBBkkkSeeSkkkknkSeykB.GB............',
-      '........BB.BB..ByyNhqheROyxxqXXBkkkkkkkkkkkkkkkB..B.............',
-      '...........B...BqyeNqyysZyyvkkkXBkkkkkkkknkkkkBB................',
-      '................BeyryyysIyyNkkkkkBkkkkkkkkkkBDB.................',
-      '................BtOOOOOOHcSNkkkkknBBBBkkkkBB....................',
-      '.................BOOOOOwBNIBBikkkSBijjBBBBB......BBB............',
-      '.................BuSSSSbB....BmnknSBiiBSknnB...BXkkkB...........',
-      '.................BiOSVyB.....BrrNNhBViBSkkkZDBBBnimkkBB.........',
-      '.................BikkkB......BeeyqeBijMeBikNyygBimknkBB.........',
-      '.............BBBBXkkkkB.....BBeeyyxBeDxvBcNxOsqMXmmkkBB.........',
-      '............BheeeBkkkkkB....XBeehyyBnByyBBwOosySbmakkR..........',
-      '............DyeeeXikkinBBBBBiiBBhhBikBvB.BscUyOOOiiaX...........',
-      '...........BByyeeeBBBBBsrrGeBankBQBnOBBBBhBBwvVVVSNMX...........',
-      '..........BikMyyeeeNNssssDeeeMRBbkBBBM.XhhqNNNyysNND............',
-      '..........BniMyyyeesNNsssseeeeDBniinm..BxxqqxyvsNNMX............',
-      '...........BBByyyeeeessssheeeeehGBimB...BBwyysssNB..............',
-      '..............ByyyeeeeeNeeeeeeesteBVZB....BBBBBDD...............',
-      '..............ByyyyeeeeeeeeeeeeerMeBkqB.........................',
-      '...............BvyyyyeeeeeeeeeeyvBBJBmXB........................',
-      '................BqyyyvyyvvvvyyvyBdBexBBB........................',
-      '.................BByvvvvvvvvvvvBkkkBxyyB........................',
-      '...................BBvvvvvvvyBBnkkkBrqyxB.......................',
-      '.....................BBBBBBX.BjjkkkkBseyJB......................',
-      '..............................BkkkkkXBeeeB......................',
-      '...............................BkkkkkBXheB......................',
-      '...............................BBkkkkkXBr.......................',
-      '................................BdkkkkBXB.......................',
-      '.................................BkkkkkB........................',
-      '..................................BkkkkkB.......................',
-      '..................................BkkkkKuBBBBBB.................',
-      '...................................BkkNNnOMWdSXB................',
-      '....................................BWNnqqyZdBmB................',
-      '....................................BtknqNSBBiiDB...............',
-      '.....................................BcNbIwBiiiB................',
-      '......................................JegcBiii..................',
-      '......................................BxBBiiBB..................',
-      '.......................................BBnBB....................',
-      '........................................BB......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.UB.B..............',
-      '............................BKBMLLMFFEEGGEHFFBLKBKB.............',
-      '............................BKKGLtBHHHHHHGGEEBILHKB.............',
-      '.............BBBBBBBB.....BBSBBEKMLLHHHHHHHHKLMKHBSB............',
-      '..........BBBHHHHHHHHMBB.BBBSZSZMLLBHHHHGGHFBLLEHVSB............',
-      '.........BGHHHHHHHHHHHHXBSZBSVVZBIBgSdEMZSBHSBKBVVSBVB..........',
-      '........BHEHHHHHHHHHHHHHBSSObSVSOBKBiOSZSeZSnHBOSVZOSB..........',
-      '.......XGBBBBBGHHHHHHHHFBBObOZSSZIBHHFMkeekGHHMkSSbZgB..........',
-      '.......XPBRHHHHHHHHHHHFBKBBOSOSZBBGHHFMkibkBHFHBZSSbBKB.........',
-      '........BHFHGGHHHHHEHFBIIISSSSkSKGGHHEBkkkkkBHHKgbSSIIKB........',
-      '.......BGBBBMGGEHHHHHHGBBBBBSKQKBGFFEBkknSukkBHELMSBBBB.........',
-      '.......XG..BRGEEEHHHoSBKKBKLIKBKMHFMMkkkeeekkkBHHEIKBB..........',
-      '............BBEEEEEEEBkSMIKEBSBHHHBaHHHkIhkkHHFBBHSBIBSS........',
-      '..............BBBEEEEEBBUBBGZBHHHHBBBBkkkkkkkkkkBHBkBUBB........',
-      '..............BqqBBEEEMZLKZBBGFHGBsBGGkkkkkkBBBkBHBBkIZV........',
-      '..............BqqhBBMdZSLBBkiHFEBysGGhkkkkkkBGQBBEB.BIVSZ.......',
-      '..............BqyevSSZkdBBMBHFHBkSeGMhkkkkkkeMrkBHHB.BBcZZS.....',
-      '..............BevyySvBREEEBHHBBkkOesrhkkkkkkhGekBBHB............',
-      '..............BxeyvvyyXXGMBBBGBkkkSeeSkkkkikSeSkB.MB............',
-      '..............BvyyyvyuIvBBBBBBBBkkkkkkkkkkkkkkkB..B.............',
-      '..............BxyyyyeeNmGyvennkBBkkkkkkkkikkkkBB................',
-      '...............XyyeehheRgySykkkkkBkkkkkkkkkkBBB.................',
-      '...............ByyhehhqNtSyeTkkkknBBBBkkkkBB....................',
-      '................ByvNhhyyssOydkkkkSBiiiBBBBB.....................',
-      '................ByyrNvOOSptyBBmiknSBiiBSkB......................',
-      '.................BxSryOOOsBU.BNrNNeBgiBSkdB.....................',
-      '..................NNOOOOSdB..BeeyqeBiiBeBeOBB..BBB..............',
-      '.................BBBvSSSSVB.BBeeyyxBeBxxBSVvBBnkkkB.............',
-      '................XvxBqySSVBB.BBeeeyyBkBvyBtUqpBnmmkkB............',
-      '...............MvveeBikkkkXBniBBeeBnkBxBcUSSSBmmkkkB............',
-      '..............sRveeeMnkkkkkBBmikBpBiSBMGxvggSZmmmkkB............',
-      '..............XyveeeNBkkkikBeBEBOkBBBBerssOOgkiiikB.............',
-      '..............ByyeeeeMaikkBeeeBBiinkiBvyvyyNNvqBBB..............',
-      '..............ByyeeeeeBBBBxeeeeeMBiiXRBBvrrqqBX.................',
-      '..............MvyyeeeeeeeeeeeeespeMgVB..BBBB....................',
-      '..............ByyyeeeeeeeeeeeeeeNBBXVB..........................',
-      '..............ByyyeeeeeeeeeeeeevyBXXiBB.........................',
-      '...............ByyyyyeeeeeeeevyyBkkXBXB.........................',
-      '...............BvyyyyyeeeevvvyyBakkXXMB.........................',
-      '................BxyyyyyyyyvvvSBiikkkBexB........................',
-      '.................BByvvvvvvvvvBsXkkkkBvxB........................',
-      '...................BBBBBBBBBMNuXkkkkBvxxB.......................',
-      '..........................RBpspXkkkkXyxyB.......................',
-      '............................BBBkkkkBqBxvB.......................',
-      '.............................BkkkkkBBBBB........................',
-      '............................BdkkkkBBBBB.........................',
-      '...........................BprrrkiB.............................',
-      '...........................BnkrrrB..............................',
-      '..........................BhhhnniB..............................',
-      '..........................BvykhhhBRX............................',
-      '..........................BxKNNSyViaB...........................',
-      '..........................BddcucbkkOB...........................',
-      '...........................BBBBXBXBBB...........................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.UB.B..............',
-      '............................BKBMLLMFFEEGGEHFFBLKBKB.............',
-      '............................BKKGLtBHHHHHHGGEEBILHKB.............',
-      '..........................BBSBBEKMLLHHHHHHHHKLMKHBSB............',
-      '.........................BBBSZSZMLLBHHHHGGHFBLLEHVSB............',
-      '........................BSZBSVVZBKBgScEMZSBHSBKBVVSBVB..........',
-      '........................BSSObSVSOBKBiOSZSeZSnHBOSVZOSB..........',
-      '........................BBObObSSZIBHHFMkeekGHHMkSSOZgB..........',
-      '.......................BKBBOSOSZBBGHHFMkikkBHFHBZSSbBKB.........',
-      '.............B........BKIISSSSkSKGGHHEBkkkkkBHHIgbSSIIKB........',
-      '.............BM.....XBBBBBBBsKGKBGFFEBkknShkkBHELMSBBBB.........',
-      '...........B.BHBB...XSBKKBKLISBKMHFMBkkkeeekkkBHHEKKBB..........',
-      '...........BBBHHFBBBFBkSMIKEBSBHHHBmHHHkKkkkHHFBFHSBIBSS........',
-      '...........BHBXHHHHHHHBBUBBGgBBHHHBBBBkkkkkkkkkkBHBkBUBB........',
-      '...........BHHBHHHHHHFBkLIZBBBBHGBsBGGkkkkkkBBBkBHBBkIV.........',
-      '..........BBHHHHHHHHFFBBSBBkkiBHMysGGhkkkkkkBGQBBHB.BIS.........',
-      '..........BBEHHHHHHHFFFSoHBBkbBHByeGMhkkkkkkeMhkBHB..Bbb........',
-      '..........BHBHHHHHHHHHFdQHEGBBBHByhqphkkkkkkhGekBHB....b........',
-      '..........BEGGGHHHHHHHSGGEEEGGHHBnSeeSkkkknkSeSkBG......S.......',
-      '...........BGGEEEEHHHHHEEEGGGMBBkkkkkkkkkkkkkkkBB...............',
-      '...........BMEEGGGGGHGGGGGGGGBBBBkkkkkkkkkkkkkBB................',
-      '............MBGEGGGGGGGGGGGGBBnkkBkkkkkkkkkkBBB.................',
-      '..............BBMGGGGGGGGGMBnkkkkkcBBBkkkkBB....................',
-      '.................BBBBBBBBBBeVkkkkkSBniBBBBB.....................',
-      '........................XXyyvqckkknSBnBSB.......................',
-      '.................BBBBBBBxyVOSSvBkNNeBnBqB.......................',
-      '.................BexvyyeNXoocUUqNveeBnBqB.......................',
-      '.................BexyyywhhqqvMMBevyvBQByB.......................',
-      '.................BqyyyyhhhyyyVVMrMMBamBBBBBB....................',
-      '.................BewyyyhhhhyOOSOBXZiBaBBmkkkB...................',
-      '..................ByyyrqhrrSOOSSkkddBBOBkmmkB...................',
-      '..................ByyyyyrNvsOOSZkkkkBMOBimkkB...................',
-      '...................XyyyyvvxySxLkkkkkBBVimmnnB...................',
-      '....................BByyyvvMMXXBkkkBBhBmmmknB...................',
-      '..................BBeeBBBBBeeeNNBBBkBeeBXBmB....................',
-      '................BBheeeeeeeeeeeNNBMibBeeeeB......................',
-      '...............BxeeeeeeeeeeeeeexBamBeeeeeB......................',
-      '...............MveeeeeeeeeeeevyxBBBvvxehheB.....................',
-      '..............ByyeeeeeeeeeeevyvBiBBByyyyyvB.....................',
-      '..............ByyyyeeeeeeeevyyBjsjjjBMyyyyB.....................',
-      '..............ByyyyyeeeevyyyyBsnscjjiiBByyB.....................',
-      '...............ByyyyyyyyyyyyBqNncsnjiijnBB......................',
-      '................BvyyyvyyyyBBSeBBBBBBBBBB........................',
-      '.................BvyvvvBBBMkyB..................................',
-      '..................XBBBXXnBnnB...................................',
-      '..................BkkkkkB.BB....................................',
-      '.................BkkkkkB........................................',
-      '................BqukkkkB........................................',
-      '...............BnnrrqdB.........................................',
-      '..............BehhkkkM..........................................',
-      '..............BeehWrqB..........................................',
-      '..............BVbdrrhSBM........................................',
-      '..............BmmcxSyknnM.......................................',
-      '..............BBBXaknknbB.......................................',
-      '..................BBBBBBB.......................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.FB.B..............',
-      '............................BKBMLLMFFEEGGEHFF.LDBKB.............',
-      '............................BKBGLIBHHHHHHGHEFBKLBKB.............',
-      '............................BBBEKMLLHHHHHHHHKLULHBB.............',
-      '.........................BBBSBBEKLLBHHHHGGHFBLGEHBSB............',
-      '........................BMBBSVSZMLBgSFEMZSBFSBLBHVSB............',
-      '........................BSSSZSgSSBKBiOSZSeBSSBBSOVSBVB..........',
-      '........................BBSbObSSZIBHHFSkeekSHHMkSSgOSB..........',
-      '.......................BKBBOSOSZBBGHHFMkeekGHHHBZSVbXK..........',
-      '.......................KKBSSSSkSKGGHHEBkkkkBHHHBgbSbBKBB........',
-      '......................BBBBBBSKQKBGFHEBkkkkkkBHHQLBSBBKK.........',
-      '.....................MJBBBDDIKBKHHMGXkkkeShkkBHEKGKKBBB.........',
-      '....................BSBKKBKGMSBEHHMGHkkkIhekkkBEHEKBIBSSS.......',
-      '....................BMbXMBBGbBBHHBkkHHHkkkkkHHFBBHBBBQBB........',
-      '...................BFFBBUKXBBBHHBkBBBBkkkkkkkkXkBHBXBIB.........',
-      '...................HFFBXKKBkXBHHBBsBGGkkkkkkBBBBBHBBBKT.........',
-      '..................BFFFBBSBBknBHHBysGGhkkkkkkBMsPBHB..KS.........',
-      '.................BHHHHHSoFFBkBHHByeMMhkkkkkkhGhkBEM..Bb.........',
-      '................BHHHHHHZoHEEBBMHBkSeeSkkkkkkSeSkMGB...Z.........',
-      '...............BHHHHHHHSEEEEGGBEBkkkkkkkkkkkkkkkBG.....S........',
-      '............BBBHHHHHHHHHEEGGGGGBkkkkkkkkkkkkkkBBB...............',
-      '.........XBEHHHHHHHHHHGGGGGGGGMBBkkkkkkkkkkkBBBB................',
-      '...........BBMQEMHHHHHGGGGGGGGBBkBkkkkkkkkBkBBB.................',
-      '...........BBBBBHHHHHGGGGGGGBBBXkkkBBBkBBBBB....................',
-      '..........BHHHHHHHHHGGGGGGGBsqBkkkBBSiBBBBB.....................',
-      '...........BGEEEEEEEGGEEGGGBppBkkkkBBXByBBXB....................',
-      '............BHHEEEEEBEEEEEBSSJBkuquMBXBvBkkkX...................',
-      '..............BBBBBBEGEEBBBOSBXryyOVBBMBkkkkkB..................',
-      '...................BBBBB...BBXpOySIUpyvOkkkkkB..................',
-      '...........................BnBBOSLUsyOSSSkkkkX..................',
-      '.......................BBMMhnBepVUNyyOOSSkkkBB..................',
-      '..................BBBBBXeeeeBhysohhhSOOOObBBB...................',
-      '..............BBBBeeeeeeeeeeDvSLehhhhNOOeB......................',
-      '............BBXeeeeeeeeeeeeBqvyyqhhhryvNBBB.....................',
-      '...........BvvvveeeeeeeeeeeBvvyyyhhNvvBeeeeBB...................',
-      '...........BvyyyyyeeeeeeqqhBvvyyyyvvvxxxeexxoB..................',
-      '.......BBBBBBMvyyyyyyyyyyyyvBvyyyyyBBBxvyyyvvB..................',
-      '......BShcuknnXBByyyvvyBBBBMoBBBBBBqvvvvyBBBBB..................',
-      '......BSOdhkkkkndBBBBBBcnknBXpsssssNBBBBminnB...................',
-      '.....MBxZkrkkkkkkknnnnkBBBNssssssssssrpBiikkB...................',
-      '....BBcrhnrkkkkkkkkkBBBNssNsssssssNBBBBimkkkB...................',
-      '....BnOOhiNNkBBBBBB....BBBBBBBBBBBB...BmmkkB....................',
-      '....BnnSvBXBB........................BcmkkkB....................',
-      '....BnnyD............................BnkkkkB....................',
-      '....BnnB............................BcrrruB.....................',
-      '....Bkk.............................BiNnucB.....................',
-      '.....BB............................BrhuuqrB.....................',
-      '...................................BOOZqhqB.....................',
-      '...................................BBBZxSSvB....................',
-      '...................................BXXiZvkkkM...................',
-      '....................................ccBBiikkX...................',
-      '........................................BBBBB...................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.UB.B..............',
-      '............................BKBMLLMFFEEGGEHFFBLKBKB.............',
-      '............................BKKGLIBHHHHHHGHEEBILHKB.............',
-      '..........................BBSBBEKMLLHHHHHHHHKLMKHBSB............',
-      '.........................BBBSZSZMLLBHHHHGGHFBLLEHVSB............',
-      '........................BSZBSVVZBKBgScEMZSBHSBKBVVSBVB..........',
-      '...................BBBBBBSSObSVSOBKBiOSZSeZSnHBOSVbOSB..........',
-      '.................BBHHFFFBBObObSSZIBHHFMkeekGHHMkSSOZgB..........',
-      '...............BBHHHFHFBKBBOSOSZBBGHHFMkibkBHFHBZSSbBKB.........',
-      '.............BBHHHHFHFBIIISSSSkSKGGHHEBkkkkkBHHKgbSSIIKB........',
-      '............BHHHHHHHHHHBBBBBSKGKBGFFMBkknSkkkBHELMSBBBB.........',
-      '...........BHHHHHHHHFSBKKBKLIKBUHHMMBkkkeeekkkBGHEKKBB..........',
-      '..........BBHHHHHGGEGBkSMIKEBSEHHBkkHHHkIhkkHHFnBHSBIBSS........',
-      '..........BHHHHGGHHEGEBBUBBGZBFHBkBBBBkkkkkkkkknBHBkBUBB........',
-      '.........BHHHHGEEEEEEEBZLKZBBHFMBBsBGGkkkkkkBBBkBHBBkIV.........',
-      '.........BHHHHHEEHHHEESSLBBkXHHMnSsGGhkkkkkkBGQBBEB.BIS.........',
-      '.........BHHHHHHHHHHGSkZBBMBHHEBkSeMMhkkkkkkeMrkBGUB.Bbb........',
-      '.........BHHHHEEEEEHGGEEEEGBHHBkkOesshkkkkkkhGekBBHB...b........',
-      '.........BMFGGGGEEEEEGGGGGMBHHBkkkSeeSkkkknkSeSkBFB.....S.......',
-      '.........BBFEBJBEEEHBBBBBBBBBBBBkkkkkkkkkkkkkkkBBB..............',
-      '..........BHEBMHEGBB.....BNsqqyOBkkkkkkkkikkkkBB................',
-      '..........BHEBBMMB.......BqssSvOBBkkkkkkkkkkBBB.................',
-      '...........BB.BoB........BxvNooBnkBBBBkkkkBBB...................',
-      '..............BX.........BBSOOoBnkkkBiBBBBBkkB..................',
-      '..........................BvOOBBkkkkBiBB.BkkkkX.................',
-      '............BBBBBBBBBBB...BZSXeBkkkqBnBBBBkkkkkB................',
-      '............BeveeeeeeeeBB.BinBeBkuyOToBBSSkkkkkB................',
-      '.........BBBBMyveeeeeeehhBFBiMeeBhOOTUqSOSSkkkB.................',
-      '........BaovvBByyeeeessssssBiBeeByOOUUSOOOSZnB..................',
-      '......BBBWkqdhBMyyeeeessssUBiiBheBOPUySOOOOTB...................',
-      '.....BBkSqinnWNBXyyeeeeesseeBmkaaJUUhhhOsOeB....................',
-      '....BinSShhkNN.BBvyyyeeeeeeeeMBBDvJhhhhhvyD.....................',
-      '....BiiONqqkWNkkaBMyvyyeeeeNNNGBeSyvqqqhyeX.....................',
-      '.....BXXBBBcukkkkaXBMyyyehqNrrBeyyyyyqqyyMB.....................',
-      '...........BMkkkkkknnBBBvyyyBBBevyyyyyyvB.......................',
-      '.............BkkkkkkkknkBBBjinBeqvyyyyyBBB......................',
-      '..............BkkkkkkkkkknnBXXBBsyyyBBBeeB......................',
-      '...............BjkkkkkkkkkB...XXBBBByyyeexBB....................',
-      '................BkkkkkkBBB........BiaByyyyyBB...................',
-      '.................BBBBBB...........BiijaBBJWLX...................',
-      '...................................BiiiiicBBB...................',
-      '....................................BiinnnB.....................',
-      '.....................................BiikkkB....................',
-      '.....................................BiikkkkB...................',
-      '......................................BiikkkkB..................',
-      '.......................................BiikkndB.................',
-      '........................................BiikkNcB..BBBM..........',
-      '.........................................BikqqkyBBkOBB..........',
-      '.........................................BikNcNqyOnBiB..........',
-      '..........................................BrNnNNqLBiiB..........',
-      '..........................................BBiNbNNXXiB...........',
-      '...........................................B.NykXXiB............',
-      '.............................................BeBiiB.............',
-      '..............................................BBBB..............',
-      '...............................................B................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.UB.B..............',
-      '............................BKBMLLMFFEEGGEHFFBLKBKB.............',
-      '............................BKKGLIBHHHHHHGGEEBILHKB.............',
-      '..........................BBSBBEKMLLHHHHHHHHKLMKHBSB............',
-      '.............BBBBBBBB....BBBSZSZMLLBHHHHGGHFBLLEHVSB............',
-      '..........BBBHHHHHHHHBBBBSZBSVVZBIBgSdEMZSBHSBKBVVSBVB..........',
-      '.........BMHHHHHHHHHHHHHBSSObSVSOBKBiOSZSeZSnHBOSVZOSB..........',
-      '........BHHHHHHHHHHHHHHFBBObOZSSZIBHHFMkeekGHHMkSSbZgB..........',
-      '........BGBBBBMHHHHHHHFBKBBOSOSZBBGHHFMkibkBHFHBZSSbBKB.........',
-      '.......B.BMHHHHHHHHFHFBIIISSSSkSKGGHHEBkkkkkBHHKgbSSIIKB........',
-      '........MHFGGMHHHHHHHHHBBBBBSKQKBGFFEBkknSWkkBHELMSBBBB.........',
-      '.......BBHGGGGGEHHHHoSBKKBKLIKBKMHFMMkkkeeekkkBHHEIKBB..........',
-      '.........BBBBGGGEHHEHBkSMIKEBSBHHHBXHHHkIhkkHHFBBHSBIBSS........',
-      '........B....BGGEEHEHEBBUBBGZBHHHHBBBBkkkkkkkkkkBHBkBQBB........',
-      '..............MGEEEEEEBZLKZBBMFHMBsBGGkkkkkkBBBkBHBBkITb........',
-      '...............BEEEEEdkSLBBknHFEBvsGGhkkkkkkBGQBBEB.BIVSZ.......',
-      '................BEGGSZddBBMBHFFBkSeMMhkkkkkkeMrkBHHB.BB.ZZS.....',
-      '.................BMEEEGGEEBHHBBkkSesshkkkkkkhGekBBHB............',
-      '...................BBEEEEEBBBBBkkkSeeSkkkkikSeSkB.EB............',
-      '.....................BBBBBBBBMMBkkkkkkkkkkkkkkkB..B.............',
-      '.............................BBBBkkkkkkkkikkkkBB................',
-      '...........................BXxVMBBkkkkkkkkkkBBB.................',
-      '...........................BsNMXkkaBBBkkkkBB....................',
-      '...........................wqBBkkkSBniBBBBB.....................',
-      '...........................BeBnkkkiSBiBBB.......................',
-      '...............MXXBBBB.....BMkkkknBeBiBBB.......................',
-      '.............BBxeeeeeeNJX...BpxWNaBeBBBkkB......................',
-      '.............ByyeeeeeeeeeBBXqySSOXBBBBnknkB.....................',
-      '.............ByyyeeeeehhqsEBXSSFUsWSSkkkkkBB....................',
-      '..............ByyyeeeqssssBeQZFFqSOSSSkkkknB....................',
-      '...............EyyeeessssBqyQcqhSSOOSSnkkknB....................',
-      '...............ByyyeeeNssByyLhqqqSOOOSnnnBB.....................',
-      '.............BBBByyyeeeeBMvyyqqqqqsOwJBBB.......................',
-      '............BBamLByyyeeeBByyyyqNqqyyMMB.........................',
-      '...........BiOSquQByyyyeeByyyyvvvvsGJeeB........................',
-      '..........BnkShrhkNBByvyvvByyyvvBBBJeeeeB.......................',
-      '..........BnnSqqZkqkkBBBMBBBBBBBBnXeeeeeeB......................',
-      '...........XXXBBVZqkkkBBBkBBiiXBBXByveeeeeBB....................',
-      '................BukkkkkBkkkknnXttBMByySLWeeBX...................',
-      '.................BdkkkkkkkkkkBXssssMBJRyyyyyB...................',
-      '..................BkkkkkkkkkkB.BBBBBiiiBBBBBB...................',
-      '...................BBkkkkkkkB.....BXiinnB.......................',
-      '.....................BkkkkkB......BBikkkB.......................',
-      '......................BBBBB......BiikkkkB.......................',
-      '.................................XiikkkB........................',
-      '................................BsnkkkB.........................',
-      '...............................BtrrrdkB.........................',
-      '...............................BnknnrB..........................',
-      '..............................BhhrnnuB..........................',
-      '..............................ByOkhhhBBX........................',
-      '..............................BwKNNSyVimB.......................',
-      '..............................BccccdbknbB.......................',
-      '...............................BBBXXBBBBB.......................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.UB.B..............',
-      '............................BKBMLLMFFEEGGEHFFBLKBKB.............',
-      '............................BKKGLIBHHHHHHGGEEBILHKB.............',
-      '..........................BBSBBEKMLLHHHHHHHHKLMKHBSB............',
-      '.........................BBBSZSZMLLBHHHHGGHFBLLEHVSB............',
-      '........................BSZBSVVZBIBgSdEMZSBHSBKBVVSBVB..........',
-      '........................BSSObSVSOBKBiOSZSeZSnHBOSVZOSB..........',
-      '........................BBObOZSSZIBHHFMkeekGHHMkSSbZgB..........',
-      '.......................BKBBOSOSZBBGHHFMkikkBHFHBZSSbBKB.........',
-      '.............BB.......BKIISSSSkSKGGHHEBkkkkkBHHKgbSSIIKB........',
-      '.............BMB.....BMBBBBBSKMKBGFFEBkknSWkkBHELMSBBBB.........',
-      '...........B.BHBB...BSBKKBKLIKBKMHFMBkkkeeekkPEHHEIKBB..........',
-      '...........BBBHHFBBBFBkSMIKEBSBBHHEXHHHkIhkkHHFBFHSBIBSS........',
-      '...........BHBXHHHHHHHMBUBBGZBBHHEBBBBkkkkkkkkknBHBkBUBB........',
-      '...........BHHHHHHHHHFBkLKZBBBBHEBsBGGkkkkkkBBBkBHBBkIV.........',
-      '..........BBHHHHHHHHFFHZSBBknnBHGysGGhkkkkkkBGQBBHB.BIS.........',
-      '..........BBMHHHHHHHFFFSoBBBkkBHMyeMMhkkkkkkeMrkBHB..Bbb........',
-      '..........BHBHHHHHHHHHFkGHEBBBBHByesthkkkkkkhGekBHB....b........',
-      '..........BEGGGHHHHHHHSEGEEEGBHEBnSeeSkkkknkSeSkBHB.....S.......',
-      '...........BGGGEEEHHHHHEEEEEGMBBkkkkkkkkkkkkkkkBBB..............',
-      '............GEGEEEGGHGGGGGGEGBBBBkkkkkkkkikkkkBB................',
-      '.............BGEGEGGGGGEGEMBBdkknBkkkkkkkkkkBBB.................',
-      '...............BMGGGGGEEBBBkkkkkkkBBBBkkkkBB....................',
-      '.................BBBBBBBvvvekkkkkkSBniBBBBB.....................',
-      '...................BBBhVVyyyqnkkkknSBiBSB.......................',
-      '..................BvvIeXPOcSSeBikNNeBnXwB.......................',
-      '.................ByyyxhhxUUoNBsrryqeBkXeB.......................',
-      '.................vyvvhhhexSGBBeeeyyxBhBxBB......................',
-      '................ByvvvehhyySVVBhheeySBmBBBBBBBX..................',
-      '................BvvvNqesySOSSSBBBwvBimBSSBikkkB.................',
-      '................BvvvyqrvsOOSSSkkkMBaBBOSSBkmmkB.................',
-      '.................BvyyyySSOOSSkkkkkBBXqVSOXmknkB.................',
-      '...............GBUMMyyysrSyOkkkkkmBmirsSbmmannB.................',
-      '..............BvxeeeBMBBBBBBkkkkkBBknBsMMimknnB.................',
-      '.............ByyeeeeesqqqqheBBkkBqBVSkB..BXBBB..................',
-      '.............ByyyeeeeeeeeeeeeBBBBreBmdB....B....................',
-      '.............BvvyyyeeeeeeexyyyPnBBeeBBB.........................',
-      '..............BByyyyyyyyyyyyXBnnkBBehh..........................',
-      '................BBByvvvyBBBBXnkkkkBeeeB.........................',
-      '...................BBBBBKcnniikkkkXBxeNB........................',
-      '..................XXqvwnNWknnnkkkkBBvvxB........................',
-      '...................XerrnuqknnnkkkkkBByvwB.......................',
-      '..................BkShhnuNnnnnnnknXsBvyyvB......................',
-      '..................BkkSvBBBBBBBXBBBrrrBMyyB......................',
-      '..................BnnvB...BiiinnXrssrrNMBB......................',
-      '..................BkXX...BiikkkBBBBBBBBXM.......................',
-      '...................B....Bnikkkk.................................',
-      '.......................BrrnkkkB.................................',
-      '......................BniqrrWB..................................',
-      '.....................XhhrkkkM...................................',
-      '......................MybnhyB...................................',
-      '......................BBorhyyBB.................................',
-      '.....................BBdnwyydkmB................................',
-      '......................MBXBVikkkB................................',
-      '..........................BBBBBB................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '..................................BBBBBBBBB.....................',
-      '.............................B.BBIEHHFMEHHHBB.UB.B..............',
-      '............................BKBMLLMFFEEGGEHFFBLKBKB.............',
-      '............................BKKGLIBHHHHHHGGEEBILHKB.............',
-      '..........................BBSBBEKMLLHHHHHHHHKLMKHBSB............',
-      '.........................BBBSZSZMLLBHHHHGGHFBLLEHVSB............',
-      '........................BSZBSVVZBIBgSdEMZSBHSBKBVVSBVB..........',
-      '........................BSSObSVSOBKBiOSZSeZSnHBOSVZOSB..........',
-      '........................BBObOZSSZIBHHFMkeenSHHMkSSbZgB..........',
-      '.......................BKBBOSOSZBBGHHFMkienBHHHBZSSbBKB.........',
-      '......................BIIISSSSkSKGGHHEBkkkkBHHHMZbSSIIMB........',
-      '......................BBBBBBSKQKBGFHEBkknSkkBHHELMSBBBB.........',
-      '.....................MBKKBKLIKBKHHMHBkkkeehkkBMEHEIKBBB.........',
-      '....................BSBOKIKEBSBEHHGGpkkkIhkkFFBEFHSBIBSSS.......',
-      '....................BMBBMBBGZBBHHBkkHHHkkkkkHHHBBHBkBQBB........',
-      '...................BFFBXLIbBBBHHBkBBBBkkkkkkBBBkBHBBbIV.........',
-      '...................HFFBBSBBknBHHBBsBGGkkkkkkBBBBBHBXBIT.........',
-      '..................BHHHEBSBBkkBHHBytGGhkkkkkkBMtkBHBc.IS.........',
-      '...............BBBBBBHHSTHEBkBEEByhMMhkkkkkkhMhkBEM..Bb.........',
-      '.............BByyyvvvBBkdEEGBBBHBkSeeSkkkkkkSeSkMEB...Z.........',
-      '............RwvvvvyyKISOdBBBBBBEBkkkkkkkkkkkkkkmBG.....S........',
-      '...........BNyvvvvyqhNeQvyyNBBBBkkkkkkkkkkkkkkXBB...............',
-      '..........BBhevyyeehheQdOSyxkkkBBkkkkkkkkkkkBkBB................',
-      '..........BBhvyyyeehhhetZyyrkkkkkBBBBBkkkkBk.BB.................',
-      '..........PBNNqvyvNqqyystSSrkkkkknBBBBBBBBBB....................',
-      '..........BBBtMNyyeNyyOStWqXBikkkSBiiiBBBB......................',
-      '...........BGGBBvySNvOOONBRGBBmkknSBiiBSkkB....BBBB.............',
-      '...........BBHEGBssOOOOSOBEMMBeeNNeBniBxBkVBBMBkkkBB............',
-      '.............BBBBBMeSSSOVBBBBBeeyqeBiiBeBWhSOBnjmikBB...........',
-      '...................BTSSOBM..BBeeyyxBhBxSBxSQNBmmmkkBB...........',
-      '....................jkkkkB.BBBeBeeSBnByBLSttSSBmmnkBB...........',
-      '...................BnkkkkkBBiiBBeeBiSBvBWWRySSkiXkkB............',
-      '...................XkkkkTkBeBmnkPPBXBBBrBByyOOgSimX.............',
-      '....................BiTkBBXeeBBBBBBBiMBrNNNrOONSrB..............',
-      '.....................BBBeeeeeeeeeeBGddiBrryySNNsXB..............',
-      '....................MBheeeeeeeeeeTBBBBBBByysNNrB................',
-      '...................XMqeeeeeeeeexytakkkBBRBBBBB..................',
-      '................XXXeeeeeeeeeeevOcBkkkkkBB.......................',
-      '...............BseeeeeeeeeeeevvcmkkkkkkkB.......................',
-      '..............BvweeeeeeeeeeeyyyBBBkkkkkkB.......................',
-      '..............ByyyeeeeeeeevvvxXssrXBkkkkB.......................',
-      '..............ByyyyyeeeeyyvvRBssrBBkkkkB........................',
-      '...........BBBBByvyyyyyyvyvXQrssBdkkkkB.........................',
-      '..........BxxqqBByyyyvvyIBBNNrssBhkkkkB.........................',
-      '..........BIbbnrsXBBBBBBBqssssGXnrrkkaB.........................',
-      '..........BINrnnsniB....BBrrrBGhrkqrqB..........................',
-      '..........BtqrrnqBB.......BBBBvvbinkB...........................',
-      '..........BbSrhmB............BakrreeB...........................',
-      '..........BknSBM..............BdxhyyB...........................',
-      '..........BRkjB................BmSyyB...........................',
-      '...........BkiB................BPkkkB...........................',
-      '............BX..................XXkkB...........................',
-      '..................................BB............................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ]
-  ];
-
-  const JUREMA_PALETTE = {
-    "A": '#080706', "B": '#050201', "C": '#010000', "D": '#080402', "E": '#bd5b31', "F": '#994c29', "G": '#83371c', "H": '#f8e7d9',
-    "I": '#d47b44', "J": '#5f2813', "K": '#dfb899', "L": '#a8724f', "M": '#1c100a', "N": '#efd4b8', "O": '#2f1a13', "P": '#f1a079',
-    "Q": '#412820', "R": '#f4953d', "S": '#faf9f9', "T": '#a63a1e', "U": '#eb612c', "V": '#fefefd', "W": '#52352c', "X": '#ca532d',
-    "Y": '#f9b772', "Z": '#737326', "a": '#714630', "b": '#85807c', "c": '#bbb5b1', "d": '#302f18', "e": '#c7a07f'
-  };
-
-  const JUREMA_IDLE_ROW = [
-    '................................................................',
-    '..........................ABBCCBA...............................',
-    '.......................ABDEEEEEEEBBB............................',
-    '.....................AAEEEFFGGGFFEEEB...........................',
-    '....................AEEGGGEEEFHEEGGGEDA.........................',
-    '..................ADEGGEEEEIHJKLEEEEGEEB........................',
-    '..................MEGEEEEEKHJNOHNEEEEGEEA.......................',
-    '.................BEGEHEEEEEEHJPKEEEENNGEEA......................',
-    '................AEGENOHEEEEEEHNEEEEPHQKGEF.....R....R...........',
-    '...............AEGEHJHJHEEEEEEEEEEEHONFEGED.....................',
-    '..............DEGFEESGHEEGCBCCCBDFFFHFHEEGEA.....T..............',
-    '..............BEGBBFFHFBDCOOOOOOOCBJINEEEGEA.N..TUT...R.........',
-    '..............TDAVHCGBCOQWWWMWQQQWQDCGFFEEGEC...URUT............',
-    '.............BCSKSKSAOOWWWWQBWWQWWWQOBGGGFGEB..XUYUX............',
-    '............AZASHRYSSAWaWWQMEWWQOWWWWOCBCGGEA.TURYYUG...........',
-    '............AZMbNKNNMCWWWWBaPBWOMQWWQWASSBBFB.TURYRUG...........',
-    '.............BOBSHHSAWWOBBOPPIMQMBOWWcVHNSNA..XUURUUT...........',
-    '...............BNSACQWOBIPIEPPIDEIBMWcSRRHSA...TXUXT............',
-    '..............AZCBQQWMOBCCIPPPPPFCCBOBdHHNAZA...TXT.............',
-    '.............AZdBOBOWDBcOHBPPPPPOcJcCQbSSSAdBR...T...NR.........',
-    '.............AA.MBIDQBFVFBFPPPPPGDFSGQQBBdZW....................',
-    '................MBPDWJPVIIIPPPPPEEISIQAPDBZM....................',
-    '...............CSDFIQDPKEEPPPIPPPXHPIQAIA.AA....................',
-    '..............AVHMCBOWDPPPPPPPPPPPPPMQDBM.......................',
-    '...............AOASHAWAPPPPPEIEPPPPPDQBOMA......................',
-    '................AVNRSMABPPPPPPPPPPIBODQCEFB.....................',
-    '................ASYHAWCOBCMPPPPPEBCOMQDLIID.....................',
-    '................AASSAQCMBEMCFFFBBFBOMBILELZA....................',
-    '...............BWODMQQMBIRICIIIDRRBCCBLKICA.....................',
-    '..............AWWOOMOOBTRERRQIDRIDIIILLIBa...A..................',
-    '..............AWWQOMMBXTDRIEEERIBIIIaFEBOM.BBaD.................',
-    '...............CQOOOBXXXTJGFRRIDIIIWLaIEBMAWWOGA................',
-    '..............AWQOOBXXXXXTTGDIGDIIFaaEICAWQOWWQA................',
-    '..............AWOMBSXITXXXPHOBAJBILWFBQWOJPJBCC.................',
-    '...............BQBXXXHXTXXXBFIIDRWBCaWOFEPIPB...................',
-    '................AXGGGXKNTHAIIIFDAOaMOKaLPPPPB...................',
-    '...............DTUXBCCTTHTDRIBaaMBWNIEICPPPEB...................',
-    '...............AUFOPPPCJEOBMaaCJeHMIJIEBIIEA....................',
-    '...............AXDPPPPPAMFFOBFHWMIIQCJOBJJJA....................',
-    '...............AGDPPPIPAMBBbNIaMMIIBJBBIIIIA....................',
-    '...............ATJBPEPBBBTOCFIaIIIIIDGGBIID.....................',
-    '................ACQCCBTDeeeeDFIIIIIGDTGOBA......................',
-    '.................BBaBTTDKNeNeBFIIIJBTXGTB.......................',
-    '................AXGMTXAeKNeNNeABBCBBGXGTXA......................',
-    '...............BXXTGXXBKNNeNNNKeeeNeBUXTXXD.....................',
-    '...............AHXTXITBNNNeNNNKNeNNKDIXXXHA.....................',
-    '..............AHXHXXXDKNNNNNNNNNKNNNeBUXHXXA....................',
-    '..............AXHXXHTDKNNNNNNNNNKNNNeAHNXHEA....................',
-    '..............AGXHXXBeNNNNNNNNNNKNNNKDXXHXTA....................',
-    '..............ARGXHXDNENNNNNNNNNKNNINDTHXTIA....................',
-    '...............AIGXJeKNXNNEKNNNNXNTNXKDXGUD.....................',
-    '................AITDEEEHIXNIIINENXHENTBTIA......................',
-    '.................DIANNXXXXXEEEEXEXXXXNAXB.......................',
-    '..................ABDLKNNNNNXETENNNNeBCM........................',
-    '..................M..ADCaLNNNNNNeaCCC..A........................',
-    '.....................QFGDADBBBBDCBFGEA..........................',
-    '.....................MGGGGGB...AGGJGGA..........................',
-    '.....................MJFFFFD...AFFFFJA..........................',
-    '...................AEFFJFFFD...AFFFGFFD.........................',
-    '..................AFFFFFFFGB...AJFFFFFFD........................',
-    '..................AGGGGGJOJD...AGJGGGGGA........................',
-    '...................BBCCBCDA.....ACCBCBA.........................',
-    '................................................................',
-    '................................................................'
-  ];
-
-  const JUREMA_WALK_ROWS = [
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................BBBBBBBB.......................',
-      '.............................BBBBXEXXXXXEBBBB...................',
-      '...........................BBXXEEEEGGGGGEXEEB...................',
-      '..........................BXXEEGGGGEXUHJHGGGEBB.................',
-      '..................BM.....BXXXGXXEEEENHONNKEEGEEB................',
-      '...............BO.MWMM..BXEGGXESXEEEEEQQNNNEEEEB................',
-      '...............BQMBWWWBBXEEEEXSQHXEEEEEHNEEEEXHHOB..............',
-      '................BWWWWWMBXEGEESJSJHEEEEEEEEEEEHQQHXB.............',
-      '................OWWWWWBEGEXXEESJSTTGBBBBBBBGFFQHGEMB............',
-      '..............OOBWWWWBXGFEBBEEESTBBBOOOOOOOBTMHJHGXB............',
-      '..............BOOOWOBBXBBBSSBTGBBOQQWWWWBWOOBMFHTEXB............',
-      '...............BOOBBSBBBSNSYBBGOOWWWWWWWBWWOOBBFFFTB............',
-      '...............BOOOScBBBSSRNSSBOOWWWWWWBEBWOOWWMBBTB............',
-      '...............BBOOMcBZBcNNKNBWaWWWBQWBIIIBQBWWBSSBB............',
-      '................BMMBSSBBBSHHMMWQWWBBBBIIPIIBBOWQeNSSB...........',
-      '...............BBBBSHYWQBSSMOWBBQBEIRBPPPEERRBOWBYSSB...........',
-      '.............DEXXHBSNBBZZBMBWWMBBBBBIPPPPPRBBBOWBHNBZB..........',
-      '............BEETSESBSSBBBBBBWBFIBcMSBPPPPBBBbBMWBSSBZB..........',
-      '...........BXEESUXXXBBMOOBBWBIPPPSEBFPPPPRBESBWBBBBZB...........',
-      '..........BTTTTIKXXXXBMMMMBWIPPPPSIIEPPPPFIESBQBIB.a............',
-      '..........BETXUSXXXXXXJBOMBEPPPPPPSEPPPPIPPEPBBEBB.B............',
-      '.........BXEESXXXXXXGTTGBBBBBBPPPPPPPPPPPPPPBEEEB.BaB...........',
-      '.........BXTSXSXEXXXXXTGBTXXXXBPLPPPPPXIEPPBIaIBBBWOFB..........',
-      '........BXXGUIXXXXXXXXGBXXXXXXXBBIPPPPPPPPBIWEIIBaQaOB..........',
-      '.........BBUXSXEXXXXXXGXXXXXXXXXJBBGPPPPBBIIaaIOMaPBB...........',
-      '..........BBHXXXXXXXXXXXXXGXXXESIBRBBBBBPPBIaFBWEREB............',
-      '............BbBXXXXXXXXXXXGFXXIISNBBBBBPPPPBBFWBIPPB............',
-      '.............BBBBBXXXXXXXTTBSTHSTGTBGIBPPPPBOBEFBPB.............',
-      '............BJJMBeBBBBBBBBBBBHXXXXXXGEBPPPPBaHIIBB..............',
-      '..........BOJFFJBeTeeeeeeBTMBOXXXXXXXXBPPPRBJIGIB...............',
-      '.........BGGFFFGBIIKeeeeKKBXQBXXXXXEEUBIIIBIIGBB................',
-      '........BGGFFFGGBHNNNNNNNKNBJTBXXXXXFIBBBJBIIBB.................',
-      '........BGEEGGJBMNXNNNNNNeKeMMMMBXXEGIBPRaIIIIB.................',
-      '........BGGGBGMPBNXNINNNNNNKNNKKKBBBBBBJRIIIIFB.................',
-      '.........BBB.BRRBNXXNNNNNNNNNNNNNNNNNKBBGIIIJB..................',
-      '.............BRIFBNXNNNNNNNNNNNNNNNENNBQBBBBB...................',
-      '..............BEIBNPXENNNNNNNNNNNNXNNKIB........................',
-      '...............BBBBNKXXHIINNNNNXNXHHXXHNB.......................',
-      '..................BBNNNXXXIIIIIXXUXXNNBBM.......................',
-      '....................BBNNNNXXXXNNNNNNKBIBB.......................',
-      '......................BBBNNNNNNLBBBBMIRFM.......................',
-      '.........................BBBBBBB...BIPPPB.......................',
-      '...................................BIKPFEM.BBBB.................',
-      '....................................BYBGGGBFFGGBM...............',
-      '...................................BOOGFFJEFGJBBM...............',
-      '....................................BFFFFFFGJBMMM...............',
-      '....................................BGFFFFGMBMMB................',
-      '.....................................BFFFBQMOM..................',
-      '......................................BGJBBBB...................',
-      '........................................BB......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................MBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '.........................BXXXGXXXEEEHHONNKEEGXXB................',
-      '........................BXXGGXESXEEEEXQQNNNEXXXB................',
-      '.......................BXXXXEESQSXXEEXXHHEEEEEHHMB..............',
-      '.......................BXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '......................BXGXXXXXSJSTTTBBBBBBBTTFOHGXMB............',
-      '.....................BUGGXBBXXXSTBBBOOOOOOOBFMHGHGUB............',
-      '....................BBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '...................BSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '..................BScBBBHSRKSSBOOWWWWWWWBWWOOWWBBBFB............',
-      '................MBMMcBZBcNNKHBWWWWWWWWWBIBWOWWWBSSBB............',
-      '...............MOMOBSSBBBSHHMMWWWWWWWWBIIIMWBWWWKKSSB...........',
-      '...............BOQBSNYWQBSSMMWWWBQWMJBWIPEEWBQWQBYSSB...........',
-      '................MOBSNBBZZBMBBWWQBMMBBJPPPPIBBMWaBSNBZB..........',
-      '................MOMBSSBBBBBRJMWBRcBSBPPPPBBBbBQBBSSBZB..........',
-      '................BBMOBBOOOBBIBMQBPSEBEPPPPPBESBWBBBBZB...........',
-      '..................BMMMBMMMBJEPBPPSIEEPPPPFIESBB..B.a............',
-      '...................BBBBBBMBFKPPPPPSEPPPPIPPERB...B..............',
-      '.........................BBBBBPPPPPPPPPPPPPPB......B............',
-      '........................BJXXXXBPEPPPPPEREPPBBWBB..BaB...........',
-      '.........MB...........BBUXXXXXXBBIPPPPPPPPBRPQPB.BQQFB..........',
-      '.........BTBB.......MBXXXXXXXXXUTBBFPPPPBBIRIRXMBaMaOB..........',
-      '.........BXXXBBBBBBBXXXXXXGXXXXSEBRBBBBBPPBEWFUDMFPBB...........',
-      '.........BXXXXEHXXXXXXXXXXXTXXUUSHBBBBBPPPPBGFBWEIEB............',
-      '.........BXXTTSXXXXXXXXXXXXBSTSSTTTBGXBPPPPBBFWBIPPB............',
-      '.........BXXGTXSXXXXXXXXXXXTBSXXXXXXGXBPPPPBJBIFBPB.............',
-      '.........BXXXTSXXXXXXXXXXXXXBQXXXXXXXXBPPPRBGSIIBB..............',
-      '..........BXXSXSXXXXXXXXXXXTJBXXXXXXXUBIIRBRJEGIB...............',
-      '...........BXXXUXXXXXXXXXUMBGXBXXXXXFUBBBGBIIGBB................',
-      '............BXXSXXXXXXXTBBeeDMDBBXXXGXBRIGBIIBB.................',
-      '.............BBEXXXXXXBBNNNNNNeeKBBBBBOIRJIIIRB.................',
-      '...............bBBBBBBNNNNNNNNNNNNNENGBMIIIIIFB.................',
-      '................BNTPNNNNNNNNNNNNNNNNRPNBJIIIJB..................',
-      '................BNPXHNNNNNNNNNNNNNHHUXBBBBBBB...................',
-      '.................BNKXENNNNNNNNNNXUXXHHB.........................',
-      '..................BNNXXHUUNIKUIUUXNNBMB.........................',
-      '...................BNNNXXXXXXXXINNMBRIB.........................',
-      '....................BBNNNNNNNNNNMBRRRB..........................',
-      '......................BBBBBBBBBBBBBBB...........................',
-      '.....................BIEEIIBTFFJB...............................',
-      '.....................BPKPPRBOFEGB...............................',
-      '....................BaBKKKBWBFFB................................',
-      '...................BEFBBBBBbBBB.................................',
-      '...................BFFGFFFB.....................................',
-      '...................BFFFFJGBBBM..................................',
-      '...................BFFFFFETFEFB.................................',
-      '...................BGGFFFEEEETB.................................',
-      '....................MMBJGGGGJJB.................................',
-      '....................MM.BBBBBB...................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................BBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '.........................BXXXGXXXEEEHHONNKEEGXXB................',
-      '........................BXXGGXESXEEEEXQQNNNEXXXB................',
-      '.......................BXXXXEESQSXXEEXXHHEEEEEHHMB..............',
-      '.................BBMMM.BXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '...............MMWWWWWBXGXXXXXSJSTTTBBBBBBBTTEOHGXMB............',
-      '...............MMWWWWBUGGXBBXXXSTBBBOOOOOOOBFMHJHGXB............',
-      '...............MQWWWBBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '...............DDWWBSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '................BQBScBBBHSRKSSBOOWWWWWWBIBWOOWWBBBFB............',
-      '..............QOMOOQcBZBcNNKHBWWWWWBWWBIIIBWBWWBSSBB............',
-      '..............BMMMOBSSBBBSHHMMWWWaBBBBIIPIIBBOWWKKSSB...........',
-      '...............MMMBSNYWQBSSMOaBOWBIIRBPPPEERRBOaBYSSB...........',
-      '.................BBSNBBZZBMBWaBBOBBBIPPPPPRBBBOaBSNBZB..........',
-      '..................BBSSBBBBBBWBERBcBSBPPPPBBBbBMaBSSBZB..........',
-      '................MBBDBBMOOBBBBIPPPSEBFPPPPPBESBQBBBBZB...........',
-      '..............BMSXXXXBMMMMBJUPPPPSIEEPPPPFIESBQBIB.W............',
-      '.............BXSTPXXXXTBOMBEPPPPPPSEPPPPIPPEYBBEBB..............',
-      '............BXEPXXXXXTTTBBBBBBPPPPPPPPPPPPPPBUEEB..B............',
-      '...........MXTSUNXXXXXTGBGXXXXBPEPPPPPEREPPBREEFB.BaB...........',
-      '..........BTGTXSXXXXXXGBXXXXXXXBBIPPPPPPPPBRIaIBBBQMFB..........',
-      '..........BXXXSXXXXXXXXXXXXXXXXUMBBFPPPPBBWIWIIIBaQaOB..........',
-      '..........BXXXXSXXXXXXXXXXGXXXXSEBRBBBBBPPBIWGUOOWPBB...........',
-      '..........BXXHXXXXXXXXXXXXTTXXUUSHBBBBBPPPPBFFBWEIEB............',
-      '..........XXGXESXXXXXXXXGGTBSTSSTTTBGXBPPPPBBFWBIPPB............',
-      '.........BXXTTSaaBBBBBBBBBBBBSXXXXXXGXBPPPPBJBIFBPB.............',
-      '.........BBBBBB.BIXXKKKeeBTMBQXXXXXXXXBPPPRBGSIIBB..............',
-      '.........BB.....BURXNNNeeMBOMBXXXXXXXUBIIRBMJIGIB...............',
-      '........BGFBBB...bHNNNNNNeBBGXBXXXXXFUBBBGBIIGBB................',
-      '........BFEFGJBBBBHXNNNNNeKKBMDBBXXXGUBPBGBIIBB.................',
-      '.......BFFFFFJUPPBHXNPNNNNNNNNeeKBBBBBBBUJIIIRB.................',
-      '.......BGFFFGBPPPBHXXENNNNNNNNNNNNNUPUUMSBIIIFB.................',
-      '......BFFFFGGNPPPPBHKUXENNNNNNNNNINXHINBBMIIJB..................',
-      '......BFEFJJGBKRRRUBHNUXXHUUNNNNNUUUUKBBBMBBB...................',
-      '......BFEEFBBBBRRRUJBBNNNXXXIUIUUUHHBBBIP.......................',
-      '......BGFFGB...BBBBB.BBBNNNNXXXXNNBBMIIPPBB.....................',
-      '......BGGFB.............BBBNNNNHBB..BIIPPPUB..BBBB..............',
-      '.......BBB................BBBBBB.....BPPPPEJMBEEJGBM............',
-      '......................................BPPBGGGBEGJBMM............',
-      '......................................BRGFFEJFGGMMMM............',
-      '.......................................BJOFFFGJBMMM.............',
-      '........................................BFFFFJMMMB..............',
-      '........................................BMFFMOOOM...............',
-      '.........................................BFGBBBB................',
-      '..........................................BJB...................',
-      '...........................................BB...................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................BBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '..................BM.....BXXXGXXXEEEHHONNKEEGXXB................',
-      '...............BQ.MWMM..BXXGGXESXEEEEXQQNNNEXXXB................',
-      '...............BQMBWWWBBXXXXEESQSXXEEXXHHEEEEEHHMB..............',
-      '................BWWWWWMBXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '................QWWWWWBEGXXXXXSJSTTTBBBBBBBTTFOHGXMB............',
-      '..............OOBWWWWBUGGXBBXXXSTBBBOOOOOOOBFMHGHGXB............',
-      '..............BOOOWWBBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '...............BOOBBSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '...............BOOOScBBBHSRKSSBOOWWWWWWBIBWOOWWMBBFB............',
-      '...............BBOOMcBZBcNNKHBWWWWWBWWBIIIBWBWWBSSBB............',
-      '................BMMBSSBBBSHHMMWOWaBBBBIIPIIBBOWWKKSSB...........',
-      '...............BBBBSNYaQBSSMOaBBWBIIRBPPPEERRBOaBYSSB...........',
-      '.............BEXXSBSNBBZZBMBWaBBBBBBIPPPPPRBBBOaBSNBZB..........',
-      '............BXETSXSBSSBBBBBBWBEIBbBSBPPPPBBBbBMaBSSBZB..........',
-      '...........BXXESXXXXBBMOOBBWBIPPPSEBEPPPPPBESBQBBBBZB...........',
-      '..........BTTGGIKXXXXBMMMMBJUPPPPSIEEPPPPFIESBQBTBbZ............',
-      '..........BXGXUSXXXXXXTBOMBEPPPPPPSEPPPPIPPEYBBIEBBB............',
-      '.........BXXXSXXXXXXGTTTBBBBBBPPPPPPPPPPPPPPBFIEEBBaBB..........',
-      '.........BXGSXSXXXXXXXTGBMXXXXBPEPPPPPEREPPBRPFEMBBQFBB.........',
-      '........BUXGUUXXXXXXXXTBTMUXXXXBBIPPPPPPPPBIPaFIBBOaOBB.........',
-      '.........BBUUSXXXXXXXXGXBUXXXXXEJBBFPPPPBBEIIaaFDWPBBB..........',
-      '..........BBSXXXXXXXXXXXaUXPXXXBBURBBBBBEIIIIaBWQIEBD...........',
-      '............BbBXXXXXXXXBSPSPSSBQMBBBMQB.BBBBBBaBMEPBB...........',
-      '.............M.BBBXXXXXBSXXXTEBTBBPBBQ..BFFGGBBIBPBB............',
-      '.................BBBBBMBXXXXTXJBBPPPBB.BJFIIGSSIBBB.............',
-      '...............BBBPEKeeBXXXXGXXBKPPPB.BGIIIIJJPIIM..............',
-      '.............BBJJBPINeeBXXXXXUMBPPPPB.BGRRJIIGBBB...............',
-      '...........BBJJFTBNNNNNKMXXXJUBPPPPPB.BGIGBBIBBB................',
-      '..........BJGFFFFBHXNNNNNBXXEXBIRRPBNBBGRRaIIIBB................',
-      '..........GJFFFJGBHXNXNNNNMEEEBBBBPWHBBMERIIIFBB................',
-      '.........BGEEFGJBBHEXNNNNNNNBBKNNNKNNNBBGFIIGGB.................',
-      '.........BGFFMBTOBBNXNNNNNNNNNNNNNNKXNBbBBBBBB..................',
-      '..........BBB..BPBBHIXENNNNNNNNNNNXNNNIB........................',
-      '................PRMBHNXXHUUNNNNNXNXHHXHHB.......................',
-      '................BUUBBNNNXXXIUUIUEUUUNHBBB.......................',
-      '.................BBBBBBNNNNXXXXNNNNNNBUIB.......................',
-      '.......................BBBNNNNNNIBBBBIIIB.......................',
-      '..........................BBBBBBB..BEIPKB.......................',
-      '...................................BFOPFRBD.....................',
-      '....................................BJBJJFBBBBB.................',
-      '....................................BFFFFJJFFFGB................',
-      '....................................BFFFFFFFFTQB................',
-      '....................................BFFFFEEGGJB.................',
-      '....................................BFFFMFGGBB..................',
-      '....................................BGGFBBBBB...................',
-      '.....................................BBBB.......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................MBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '.........................BXXXGXXXEEEHHONNKEEGXXB................',
-      '........................BXXGGXESXEEEEXQQNNNEXXXB................',
-      '.......................BXXXXEESQSXXEEXXHHEEEEEHHOB..............',
-      '.......................BXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '......................BXGXXXXXSJSTTTBBBBBBBTTEOHGXMB............',
-      '.....................BUGGXBBXXXSTBBBOOOOOOOBFMHJHGUB............',
-      '....................BBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '...................BSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '..................BScBBBHSRKSSBOOWWWWWWWBWWOOWWMBBFB............',
-      '................MBMQcBZBcNNKHBWWWWWWWWWBIBWWWWWBSSBB............',
-      '...............MOMOBSSBBBSHHMMWWWWWWWWBIIEMWOWWWKKSSB...........',
-      '...............BOQBSNYaQBSSMMWWWBQOWWBIIPEBWBQWQBYSSB...........',
-      '...............BMOBSNBBZZBMBBWWQBMMBBIIPPPIBBMWaBSNBZB..........',
-      '................MOMBSSBBBBBRFMWBMbBSBPPPPBBBbBQBBSSBZB..........',
-      '................BMMOBBMOOQBIBMQBPSEBFPPPPPBESBWBBBBZB...........',
-      '..................BOOMMMMMBGEPBPPSIEEPPPPFIESBB..B.a............',
-      '...................BBBBBBBBFKPPPPPSEPPPPIPPERB...B..............',
-      '....................MBHXXXXBBBPPPPPPPPPPPPPPB........B..........',
-      '..................MJINNXXXXXXXBPEPPPPPEREPPBFB......BaB.........',
-      '.........MB......BXXXXSISXXXXXXBBIPPPPPPPPBXXEB.MBBBWQFB........',
-      '.........BTBBBBBBXXXXXTPXSXXXXXEJBBFPPPPBBEXXGRGPYBWQFOB........',
-      '.........BXXXUeIBXXXXXFGSXXXXXUBBURBBBBBXEXXFFULIMBWPBB.........',
-      '.........BXXTTSFBUXXXXXJKXXXXMBWQBBBQOBMXXXETTIFBWEIIB..........',
-      '.........BXXGTXSBXTXXXXXBFXMMBWQQQQQQOBBBXXBBBBFWBEPPB..........',
-      '.........BMXXTSTBXXBBBBBGXBBWQWQQQQWQBBBBBJGFGGBIFBPB...........',
-      '..........BXXNXSTBRRPKPPOBTTBWWQQWWBBBBBBJJIIIGSIRBB............',
-      '...........BXXXXTBPPPPPPMeBXGGBBBBBMBBBBJGIIIIGEGIB.............',
-      '............MMSURBPPPPPPPBKBMIUUUUUBBBBBBFIIaIIGBB..............',
-      '.............BBPGXBPPPPPPBKNZBBMMDMBB...JIIFBIIBB...............',
-      '...............MBBMBPPPPBNNNNNNNNNHB....BIIaIIIRB...............',
-      '....................BBBBNNNNHXXXXIHB....BQIIIIIFB...............',
-      '....................BENNNXNNXNNNNJNB.....BJIIIGB................',
-      '....................BXILXTXXENBBBcBB......MBBBB.................',
-      '....................BNUPGBBBBBEIIBBB............................',
-      '....................BKNQGGGGBIFIPTBB............................',
-      '.....................BBQGFGFOPPPPBPB............................',
-      '.......................MGFTJBPPKBBKB............................',
-      '......................BBGFTJMBBBBKB.............................',
-      '......................BBGFQJBBBBBB..............................',
-      '.....................BFBGFFGBB..................................',
-      '.....................BFBGFFFMB..................................',
-      '....................BaFaBJTFM...................................',
-      '....................BFFFWBMJB...................................',
-      '....................BFFFFEMMMB..................................',
-      '....................BGFFFFJFETB.................................',
-      '....................BJJGGFEEETB.................................',
-      '.....................BBMJJJJJGB.................................',
-      '.......................BBBBBBB..................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................MBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '.........................BXXXGXXXEEEHHONNKEEGXXB................',
-      '........................BXXGGXESXEEEEXQQNNNEXXXB................',
-      '.......................BXXXXEESQSXXEEXXHHEEEEEHHOB..............',
-      '.................MBMMMOBXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '.................WWWWWBEGXXXXXSJSTTTBBBBBBBTTEOHGXMB............',
-      '...............DMWWWWBUGGXBBXXXSTBBBOOOOOOOBFMHGHGUB............',
-      '...............BWWWWBBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '................BWWBSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '................MOBScBBBHSRKSSBOOWWWWWWBIBWOOWWMBBFB............',
-      '..............MOMMOQcBZBcNNKHBWWQWWBWWBIIIBWBWWBSSBB............',
-      '..............BMMMOBSSBBBSHHMMWOWaBBBBIIPIIBBOWWKKSSB...........',
-      '................BMBSNYaQBSSMOaBBWBIIRBPPPEERRBOQBYSSB...........',
-      '.................BBSNBBZZBMBWaBBBBBBIPPPPPRBBBOaBSNBZB..........',
-      '...................BSSBBBBYBWBEPBcBSBPPPPBBBbBMaBSSBZB..........',
-      '................BMOMBMMOMMRMBIPPPSEBFPPPPPBESBQBBBBZB...........',
-      '...............BUXXXUISTTXBFEPPPPSIEEPPPPFIESBQB.B.a............',
-      '..............BXXXXXXNIETXBFPPPPPPSEPPPPIPPEPBB..B..............',
-      '..............MXXXXXXXKHTXXBBBPPPPPPPPPPPPPPB........B..........',
-      '............BBBXXXXXXXXSXXXXXXBPEPPPPPEREPPBEBB..BB.BaB.........',
-      '...........BFQYBBXXXTTSXXXXXXXXBBIPPPPPPPPBXXXOJJPBBWQFB........',
-      '..........BXXOPPBBMUBGQXXXXXXXOXJBBFPPPPBBEXXTIIPYBaQFOB........',
-      '.........BEXBPPPPPBBXBBBBBBBBBBBBURBBBBBMXXXXFUaEMBWPBB.........',
-      '.........MTBBPPPPPPBUXXXXXBQQQQWBBBBQOBBBMXETTIFBWEIIB..........',
-      '.........BBBBBPPPPPBBBBBBBBQQQQQQQQQQOBBBBBBBBBEWBEPPB..........',
-      '.........BBBBBGPPPPBBBBBBMXBWQWQQQWQOBBBBBJGFGJBIFBPB...........',
-      '.........BBBBBBBBMBBBBBBeBBTBQWQQWWBBBBBDGQIIIGSIRBB............',
-      '............BBBBBBBBBBBeeKBXGJBBBBBB....BGIIIIQEGIB.............',
-      '............MBBBBBBBBBeeNKKBBXUUUUUB....BFIIBIIGBB..............',
-      '...........MBTFJMBBPEKeNNNNKZMMMBBB.....BGIFBIIBB...............',
-      '...........BTFFGJBKNXeNNNNNNNNNNNKB.....BFIIIIIRB...............',
-      '..........MGFFGTBRBHXHNNNNNNNNNNNUEEB...BQIIIIIFB...............',
-      '..........BGFEGTBPBNHXNNNNNNNNIHXXIKZB...BJIIIGB................',
-      '.........BGGFJJGBRRBSXXNUNNNNNXXKNNHMB....MBBBB.................',
-      '.........BGEETJBMBBBMHEXKXIUIXNNNBBBB...........................',
-      '.........BGFFGB.....BeNNNXXXXNNBBIIIQM..........................',
-      '.........BGGGB.......MMBNNNNNBBBEIIPPB..........................',
-      '..........BBB...........BBBBB...BIPPPPB....BB...................',
-      '.................................BPPPPGD.BBGGBB.................',
-      '.................................BPPPLGGBMEJBBB.................',
-      '.................................BPPPBGGGEJJMMB.................',
-      '..................................BBBFFFTTJBMB..................',
-      '..................................BJFFFFFGBMM...................',
-      '...................................MGFFFMQMM....................',
-      '....................................BFFFMBB.....................',
-      '.....................................MBGBB......................',
-      '......................................BMB.......................',
-      '................................................................',
-      '................................................................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................BBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '.................BQ.BM...BXXXGXXXEEEHHONNKEEGXXB................',
-      '.................BQ.BJB.BXXGGXESXEEEEXQQNNNEXXXB................',
-      '..................JMOWWBXXXXEESQSXXEEXXHHEEEEEHHMB..............',
-      '..................BWWWWBXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '................QOMWWWBEGXXXXXSJSTTTBBBBBBBTTFOHGXMB............',
-      '................BOOWWBUGGXBBXXXSTBBBOOOOOOOBFMHJHGXB............',
-      '................BMMWBBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '................BMMBSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '................BMMScBBBHSRKSSBOOWWWWWWBIBWOOWWMBBFB............',
-      '.................BBMcBZBcNNKHBWWQWWBWWBIIIBWBWWBSSBB............',
-      '..............BBBMBBSSBBBSHHMMWOWaBBBBIIPIIBBOWWKKSSB...........',
-      '...........BBBXXXSMSNYaQBSSMOaBBWBIIRBPPPEERRBOQBYSSB...........',
-      '.........WMXXXXXSSBSNBBZZBMBWaBBBBBBIPPPPPRBBBOaBSNBZB..........',
-      '.........MXXTTTTSXXMSSBBBBBBWBEIBcBSBPPPPBBBbBMaBSSBZB..........',
-      '..........MXTTTXKXXUBBMOOBBWBIPPPSEBEPPPPPBESBQBBBBZB...........',
-      '..........MXXSUSXXXXXBMMMMBJUPPPPSIEEPPPPFIESBQB.B.a............',
-      '...........BPESUXXXXTTBBBBBEPPPPPPSEPPPPIPPEPBB..B..............',
-      '...........BIXXXXXXXBBKEXXXBBBPPPPPPPPPPPPPPB........BB.........',
-      '............OHXXXXUBMSFSXXXXXXBPEPPPPPEREPPBXB...BB.BaB.........',
-      '............MUIXXXBUXXSPSXXXXXXBBIPPPPPPPPBXXXBQJPBBWQEBB.......',
-      '.............BJUUBXXXXTSXSXXXXXEJBBFPPPPBBEXXGRRRYBaQFOB........',
-      '..............MBBMXXXXTESXXXXXXBBRRBBBBBUEXXTFUaEMBWPBB.........',
-      '................BXXJXXXJeEXXXBBWBBBBQOBBOXXETTIFBWEIEB..........',
-      '................BXXUXXXUBMBBBMWQQQQQQOBBBXUBBBBEWBMPPB..........',
-      '................BXXBBBBBMUMBQQWQQQWQBBBBBBBQFGJBIFBPB...........',
-      '.................BBMPPPPMBMGBQWQQWWB.....BQIIIGSIIBB............',
-      '.................BPPPPPPBKBBGOBBBBBJ....BGIIIIQIGIB.............',
-      '.................BPPPPPPPBKNBUUUUUUB....BGIIBIIGBB..............',
-      '................BBOPPPPPPBKKKbMMMBBB....BGIFBIIBB...............',
-      '...............BGGBOPPPPMNNNNNNeKKKB....BGIIIIIRB...............',
-      '..............BGGFTMBBBBNNNNNNNNNNNNB...BQIIIIIFB...............',
-      '..............BGEFGMHRNNNNNNNNNNNNUNB....BJIIIGB................',
-      '..............BGGGGBNXXNNNNNNNNNNPKNUM....MBBBB.................',
-      '...............BBBQBHNXXHNUNNNNTNTSXTNB.........................',
-      '....................BHNNXXXRIIUEUXXNHBB.........................',
-      '.....................BBNNNNXXXNNNNNNB...........................',
-      '.......................BBBNNNNNFBMMIB...........................',
-      '..........................BBBBBMIIRRB...........................',
-      '...............................BBPPPB...........................',
-      '...............................BQBBBOM..........................',
-      '...............................BFGFFFB..........................',
-      '...............................BFFFFGFBBBM......................',
-      '...............................BFFFFFFTFEFB.....................',
-      '...............................BFFFFFFFFFFB.....................',
-      '...............................MTGBJGGGGJJB.....................',
-      '................................MBOMBBBBBB......................',
-      '................................................................'
-    ],
-    [
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '................................................................',
-      '.................................MBBBBBBB.......................',
-      '.............................BBBBXXXXXXXXBBBB...................',
-      '...........................BBXXXXXXGGGGGXXXXB...................',
-      '..........................BXXXXGGGGXXXHJHGGGXBB.................',
-      '.........................BXXXGXXXEEEHHONNKEEGXXB................',
-      '........................BXXGGXESXEEEEXQQNNNEXXXB................',
-      '.......................BXXXXEESQSXXEEXXHHEEEEEHHMB..............',
-      '.......................BXXGEESQSJSXXXXXXXXEEEHQQHXB.............',
-      '......................BXGXXXXXSJSTTTBBBBBBBTTEOHGXMB............',
-      '.....................BUGGXBBXXXSTBBBOOOOOOOBFMHGHGUB............',
-      '....................BBXBBBSSBTTBBOQOWWWWBWOOBMTHTXXB............',
-      '...................BSBBBSNSYBBGOOQWWWWWWBWWOOBBFTTTB............',
-      '..................BScBBBHSRKSSBOOWWWWWWWBWWOOWWBBBFB............',
-      '................MBMMcBZBcNNKHBWWWWWWWWWBIBWOWWWBSSBB............',
-      '...............MOMOBSSBBBSHHMMWWWWWWWWBIIEMWBWWWKKSSB...........',
-      '...............BOQBSNYWQBSSMMWWWBBWMWBIIPEaWBQWQBYSSB...........',
-      '................MMBSNBBZZBMBBWWQBMMBBIIPPPIBBMWaBSNBZB..........',
-      '................MMMBSSBBBBBRGMWBEcBSBPPPPBBBbBQBBSSBZB..........',
-      '.................BMOBBOOOBBIBMQBPSEBEPPPPPBESBWBBBBZB...........',
-      '..................BOMMBMMMBGEPBPPSIEEPPPPFIESBB..B.a............',
-      '...................BBBBBBMBFKPPPPPSEPPPPIPPERB...B..............',
-      '.........................BBBBBPPPPPPPPPPPPPPB.......B...........',
-      '........................DMBXXXBPEPPPPPEREPPBJB.BB..BaB..........',
-      '.........MB...........MBUBXXXXXBBIPPPPPPPPBXGIQFFBBQQFB.........',
-      '.........BTBB........BXXBXXXXXXJXBBFPPPPBBEFIPEPKBWMFOB.........',
-      '.........BXXXBBBBBBBXXXXBEXXSXXBBRRBBBBBUUTGIJbUBBWPBB..........',
-      '.........BXXXXESXXXXXXXXBTSSSSSBOBBBBQBRUUXGIFFBWEIEB...........',
-      '.........BXXTTSXXXXXXXXXBSXXXXUBBBPPPBBBXBBBBBFWBIPPB...........',
-      '.........BXXGTXSXXXXXXXXBXXXXXJTJBPPPPBBBGGFEGBIFBPB............',
-      '.........BXXXTSXXXXXXXXXBXXXXXXUBPPPPPBBaGIIIGSIIBB.............',
-      '..........BXXSXSXXXXXXXXBXXXXXTXMPPPPPBGGIIIIQIGIB..............',
-      '...........BXUEEXXXXXXXXUBXXXXTTBPPPPMBGIIIBIIGBB...............',
-      '............BXXSXXXXXXXBBKBXXFXXBRIPMBBGIEFBIIBB................',
-      '.............BSIXXXXXXBBNNNBBUXXBBBBeBBGEIWIIIRB................',
-      '................BBBBBBNNNNNNNONNNNNLHXTBMIIIIIFB................',
-      '................BNXINNNNNNNNNNNNNNNNUIHHBGIIIGB.................',
-      '................BHNXHNNNNNNNNNNNNNXHUNBB.BBBBB..................',
-      '.................BHPXUNNNNNNNNNNXUXXHBRB........................',
-      '..................BHNXXHUUNXPPIUUUNNBIPB........................',
-      '..................BBNNNXXXXXXXXPNHMBRPB.........................',
-      '.................BJPBBNNNNNNNKNNBBMBBB..........................',
-      '................BPPPRRBBBBBBMDBBaFJM............................',
-      '...............BMPPPPPB.....BMFFFJGB............................',
-      '...............MMBPPPB.......BQFFFFTD...........................',
-      '..............BFGBPPB.........BTFFFGD...........................',
-      '.............BFFFGBGB..........MGFFGM...........................',
-      '.............BEFFFFGB...........BBB.............................',
-      '.............BGFFFGFBBB.........................................',
-      '..............BGFFEJFTEB........................................',
-      '...............MFFFEEEEB........................................',
-      '...............MJGGGGGGB........................................',
-      '................MBBBBBM.........................................',
-      '................................................................'
-    ]
-  ];
+  const ARACI_PALETTE = SPR.ARACI_PALETTE || {};
+  const ARACI_IDLE_ROW = SPR.ARACI_IDLE_ROW || [];
+  const ARACI_WALK_ROWS = SPR.ARACI_WALK_ROWS || [];
+  const IRECE_PALETTE = SPR.IRECE_PALETTE || {};
+  const IRECE_IDLE_ROW = SPR.IRECE_IDLE_ROW || [];
+  const IRECE_WALK_ROWS = SPR.IRECE_WALK_ROWS || [];
+  const JUREMA_PALETTE = SPR.JUREMA_PALETTE || {};
+  const JUREMA_IDLE_ROW = SPR.JUREMA_IDLE_ROW || [];
+  const JUREMA_WALK_ROWS = SPR.JUREMA_WALK_ROWS || [];
 
   const GUARDIAN_SPRITE_SPECS = {
     araci: {
@@ -6066,8 +2510,8 @@
       spanY: 35,
       keepX: [25, 26, 31, 32, 35, 38],
       keepY: [18, 19, 20, 21, 23, 24],
-      silCore: '#0f1a26',
-      silRims: ['#4da6b8', '#9ef0ff', '#f2cc6b'],
+      silCore: '#050816',
+      silRims: ['#e6ffff', '#ffffff', '#ffea70'],
       silAccent: (sx, sy, col) => (
         sx >= 29 && sx <= 34 && sy >= 9 && sy <= 16 &&
         col !== '#000101' && col !== '#020505' && col !== '#0a1720' && col !== '#142135'
@@ -6214,29 +2658,8 @@
   }
 
   // Notas musicais em pixel art para o `music_notes_loop`
-  const NOTE_SINGLE = fromMap([
-    '..ooo.',
-    '..oCBo',
-    '..oCo.',
-    '..oCo.',
-    'oooCo.',
-    'oWCCo.',
-    'oCCoo.',
-    '.ooo..'
-  ], { o: '#140d2e', W: '#ffffff', C: '#9ef0ff', B: '#3fc6f0' });
-
-  const NOTE_DOUBLE = fromMap([
-    '..oooooo.',
-    '..oMMMMBo',
-    '..oMo..oM',
-    '..oMo..oM',
-    'oooMo.ooM',
-    'oWMMo.oWM',
-    'oMMoo.oMM',
-    '.ooo...oo'
-  ], { o: '#140d2e', W: '#ffffff', M: '#ffc6f2', B: '#ff72e0' });
-
-
+  const NOTE_SINGLE = fromMap(SPR.NOTE_SINGLE_ROWS || [], SPR.NOTE_SINGLE_PALETTE || {});
+  const NOTE_DOUBLE = fromMap(SPR.NOTE_DOUBLE_ROWS || [], SPR.NOTE_DOUBLE_PALETTE || {});
 
   // ============================================================================
   // ANIMAIS DE PEDRA COM MUSGO E CRISTAIS LUMINOSOS — HI-BIT 38x36 PIXELS (ESTILO OWLBOY)
@@ -6870,17 +3293,29 @@
       const dirX = opts.dirX !== undefined ? opts.dirX : -18;
       const dirY = opts.dirY !== undefined ? opts.dirY : -14;
       const period = opts.period || 2.4;
+      const subtle = Boolean(opts.subtle);
+      const alpha = opts.alpha !== undefined ? opts.alpha : (subtle ? 0.26 : 1);
 
-      for (let i = 0; i < count; i++) {
-        const phase = ((t + (i * period) / count) % period) / period;
-        const nx = R(originX + dirX * phase + Math.sin(phase * Math.PI * 2 + i) * 4);
-        const ny = R(originY + dirY * phase + Math.cos(phase * Math.PI * 2) * 3);
-        const spr = SpriteBank.notes[i & 1];
-        if (phase < 0.88) {
-          ctx.drawImage(spr, nx, ny);
-          if (((Math.floor(t * 12) + i) & 3) === 0) {
-            P1(ctx, nx + 3, ny - 2, '#ffffff');
+      if (alpha < 1 && typeof ctx.save === 'function') {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+      }
+      try {
+        for (let i = 0; i < count; i++) {
+          const phase = ((t + (i * period) / count) % period) / period;
+          const nx = R(originX + dirX * phase + Math.sin(phase * Math.PI * 2 + i) * 4);
+          const ny = R(originY + dirY * phase + Math.cos(phase * Math.PI * 2) * 3);
+          const spr = SpriteBank.notes[i & 1];
+          if (phase < 0.88) {
+            ctx.drawImage(spr, nx, ny);
+            if (!subtle && ((Math.floor(t * 12) + i) & 3) === 0) {
+              P1(ctx, nx + 3, ny - 2, '#ffffff');
+            }
           }
+        }
+      } finally {
+        if (alpha < 1 && typeof ctx.restore === 'function') {
+          ctx.restore();
         }
       }
     },
@@ -7327,6 +3762,15 @@
       }
     },
 
+    speakCurrentLine() {
+      const cur = this.queue[this.currentIndex];
+      if (!cur) return;
+      const speaker = cur.speaker ? resolvePlayerText(cur.speaker) : '';
+      const body = resolvePlayerText(cur.text || '');
+      const msg = speaker ? `${speaker}: ${body}` : body;
+      CrystalNarrator.announce(msg, { speak: true });
+    },
+
     open(lines, onComplete = null) {
       const rawList = Array.isArray(lines) ? lines : [lines];
       this.queue = rawList.map((item) => {
@@ -7347,6 +3791,7 @@
       this._voiceCooldown = 0;
       this.isOpen = this.queue.length > 0;
       this.onComplete = onComplete;
+      if (this.isOpen) this.speakCurrentLine();
     },
 
     close() {
@@ -7357,6 +3802,7 @@
       this._lastSpokenCharIndex = -1;
       this._voiceCooldown = 0;
       this.onComplete = null;
+      CrystalNarrator.stop();
     },
 
     advance() {
@@ -7375,9 +3821,12 @@
       this._voiceCooldown = 0;
       if (this.currentIndex >= this.queue.length) {
         this.isOpen = false;
+        CrystalNarrator.stop();
         const cb = this.onComplete;
         this.onComplete = null;
         if (typeof cb === 'function') cb();
+      } else {
+        this.speakCurrentLine();
       }
       return true;
     },
@@ -7410,10 +3859,10 @@
       }
     },
 
-    drawSocketCrest(ctx, cx, by, f12) {
+    drawSocketCrest(ctx, cx, by, f12, yOff = -5) {
       // Barra compacta e simétrica dos 4 encaixes, assentada sobre a borda superior da caixa sem invadir o cenário
       const cw = 54, ch = 9;
-      const x0 = R(cx - cw / 2), y0 = R(by - 5);
+      const x0 = R(cx - cw / 2), y0 = R(by + yOff);
       ctx.fillStyle = '#2c221e';
       ctx.fillRect(x0 - 1, y0 - 1, cw + 2, ch + 2);
       ctx.fillStyle = '#4a3830';
@@ -7459,22 +3908,25 @@
       const portraitFrame = ActorAnimator.resolvePortraitFrame(portraitRef, isTalking, t);
       const hasPortrait = Boolean(portraitFrame);
 
-      const by = 132, bh = 44;
+      const isSanctuary = Boolean(global.TruePixelWorlds?.isActiveGame?.() && global.TruePixelWorlds?.worldKey === 'sanctuary');
+      const by = isSanctuary ? 136 : 132, bh = isSanctuary ? 42 : 44;
       let bx, bw, nx, crestCx, textX, textW, arrowX;
       let portraitLeft = true;
-      const D = 25;
+      const D = isSanctuary ? 21 : 25;
       let pcx = 34;
-      const pcy = 151;
+      const pcy = isSanctuary ? 156 : 151;
 
       if (hasPortrait) {
-        portraitLeft = cur.side
-          ? cur.side === 'left'
-          : (Boolean(cur._isProtagonist) || portraitRef === 'portrait_protagonist' || cur.speaker === 'Protagonista' || cur.speaker === getPlayerName());
+        portraitLeft = isSanctuary
+          ? true
+          : (cur.side
+            ? cur.side === 'left'
+            : (Boolean(cur._isProtagonist) || portraitRef === 'portrait_protagonist' || cur.speaker === 'Protagonista' || cur.speaker === getPlayerName()));
         pcx = portraitLeft ? 34 : W - 34;
         bx = portraitLeft ? 46 : 10;
         bw = 264;
         nx = portraitLeft ? 66 : 24;
-        crestCx = portraitLeft ? bx + bw - 38 : 218;
+        crestCx = isSanctuary ? 208 : (portraitLeft ? bx + bw - 38 : 218);
         textX = portraitLeft ? 65 : 20;
         textW = portraitLeft ? (bx + bw - 12 - textX) : 235;
         arrowX = portraitLeft ? bx + bw - 12 : 249;
@@ -7483,7 +3935,7 @@
         bx = 16;
         bw = W - 32;
         nx = bx + 14;
-        crestCx = bx + bw - 38;
+        crestCx = isSanctuary ? 208 : (bx + bw - 38);
         textX = bx + 12;
         textW = bw - 24;
         arrowX = bx + bw - 12;
@@ -7505,8 +3957,8 @@
         ctx.fillRect(bx + shakeX + 1, by + shakeY + bh - 2, bw - 2, 1);
       }
 
-      // Barra simétrica dos 4 encaixes alinhada na borda superior direita da caixa
-      this.drawSocketCrest(ctx, crestCx + shakeX, by + shakeY, f12);
+      // Barra simétrica dos 4 encaixes alinhada na borda superior direita da caixa (à esquerda da Porta no Santuário)
+      this.drawSocketCrest(ctx, crestCx + shakeX, by + shakeY, f12, isSanctuary ? -4 : -5);
 
       // Plaqueta do nome alinhada na mesma linha de base superior (sem colidir com os slots)
       const speaker = resolvePlayerText(cur.speaker || getPlayerName());
@@ -7515,7 +3967,7 @@
       this.drawNamePlate(ctx, nx + shakeX, by - 6 + shakeY, nameW, speaker);
 
       // Texto em amarelo com bordas pretas (alta definição)
-      drawPixelText(ctx, fullText.slice(0, visibleCount), textX + shakeX, by + 9 + shakeY, cur.shake ? '#fff66b' : '#ffea31', '#000000', textW, 10);
+      drawPixelText(ctx, fullText.slice(0, visibleCount), textX + shakeX, by + (isSanctuary ? 8 : 9) + shakeY, cur.shake ? '#fff66b' : '#ffea31', '#000000', textW, 10);
 
       // Setinha indicadora no canto inferior direito quando o texto terminou
       if (!isTalking) {
@@ -7632,23 +4084,7 @@
   // ============================================================================
   // 3. SISTEMA DE TUTORIAL PAGINADO ESTILO OWLBOY (Vignette / Animated Tutorial Card)
   // ============================================================================
-  const Q_TUT_ROWS = [
-    '......o......',
-    '.....oWo.....',
-    '....oLWLo....',
-    '...oLLWMLo...',
-    '..oLLWLMMDo..',
-    '.oLLWWLMMMDo.',
-    '.oLLLWLMMMDo.',
-    '.oLLLWLMMMDo.',
-    '.oLLLWLMMMDo.',
-    '.oLLLWLMMMDo.',
-    '.oLLLLMDDDDo.',
-    '..oLLLMDDDo..',
-    '...oLLMDDo...',
-    '....oLMDo....',
-    '.....ooo.....'
-  ];
+  const Q_TUT_ROWS = SPR.Q_TUT_ROWS || [];
   const SPR_PURE = fromMap(Q_TUT_ROWS, { o: '#294c66', W: '#ffffff', L: '#a8d8e6', M: '#6caac4', D: '#437794' });
   const SPR_SHADOW = fromMap(Q_TUT_ROWS, { o: '#1a122b', W: '#b8a6d9', L: '#5e4d82', M: '#413361', D: '#2a1f42' });
   const SPR_OPAL = fromMap(Q_TUT_ROWS, { o: '#541812', W: '#fff6cc', L: '#e68a49', M: '#c45131', D: '#8c2d1f' });
@@ -7678,49 +4114,9 @@
     aqua:    { spr: SPR_AQUA,    orb: '#a8f0f0', rim: '#123b45' }
   };
 
-  const SPR_GHOST_HAND_OPEN = fromMap([
-    '..oo.......',
-    '.oWLo......',
-    '.oLMo.oo...',
-    '.oLMooLLo..',
-    '..oLLLMMo..',
-    'ooLLLLMMDo.',
-    'oWLLLMMMMo.',
-    'oLLLMMMMDo.',
-    '.oLLMMMMDo.',
-    '..oMMMMDo..',
-    '...oMDDo...',
-    '....ooo....'
-  ], { o: '#3b0764', W: '#ffffff', L: '#f3e8ff', M: '#c084fc', D: '#a855f7' });
-
-  const SPR_GHOST_HAND_PRESS = fromMap([
-    '...........',
-    '..oo.......',
-    '.oWLo.oo...',
-    '.oLMooLLo..',
-    '.oLLLMMMo..',
-    '.oWLLLMMDo.',
-    '.oLLLMMMMo.',
-    '..oLLMMMDo.',
-    '...oMMMDo..',
-    '...oMMDo...',
-    '....ooo....',
-    '...........'
-  ], { o: '#3b0764', W: '#ffffff', L: '#f3e8ff', M: '#c084fc', D: '#a855f7' });
-
-  const SPR_PIXEL_CURSOR = fromMap([
-    'oo.......',
-    'oWo......',
-    'oWWo.....',
-    'oWLWo....',
-    'oWLLWo...',
-    'oWLLLWo..',
-    'oWLLLLWo.',
-    'oWLLoooo.',
-    'oWLoWo...',
-    'oWo.oWo..',
-    '.o...oo..'
-  ], { o: '#140d2e', W: '#ffffff', L: '#e2d4f7' });
+  const SPR_GHOST_HAND_OPEN = fromMap(SPR.GHOST_HAND_OPEN_ROWS || [], SPR.GHOST_HAND_PALETTE || {});
+  const SPR_GHOST_HAND_PRESS = fromMap(SPR.GHOST_HAND_PRESS_ROWS || [], SPR.GHOST_HAND_PALETTE || {});
+  const SPR_PIXEL_CURSOR = fromMap(SPR.PIXEL_CURSOR_ROWS || [], SPR.PIXEL_CURSOR_PALETTE || {});
 
   /**
    * Animação guia introdutória da Fase 1 (Etapa 1):
@@ -7730,7 +4126,7 @@
    */
   function drawFase1DragGuide(ctx, anim, t = 0) {
     if (!ctx || !anim) return;
-    const dur = Math.max(0.5, anim.duration || 2.8);
+    const dur = Math.max(0.5, anim.duration || 3.0);
     const p = (((anim.t || 0) % dur) / dur);
 
     const fromX = anim.fromX ?? 118;
@@ -7738,98 +4134,106 @@
     const toX = anim.toX ?? 204;
     const toY = anim.toY ?? 96;
 
+    // Corredor livre entre os cristais para nunca sobrepor os sprites reais nem suas bolinhas
+    const dir = toX >= fromX ? 1 : -1;
+    const corridorStartX = fromX + dir * 20;
+    const corridorEndX = toX - dir * 20;
+    const guideY = R((fromY + toY) * 0.5 + 13);
+
     const fadeIn = p < 0.08 ? p / 0.08 : 1;
     const fadeOut = p > 0.90 ? (1 - p) / 0.10 : 1;
-    const masterAlpha = clamp(fadeIn * fadeOut * 0.88, 0.08, 0.88);
+    const masterAlpha = clamp(fadeIn * fadeOut * 0.82, 0.08, 0.82);
     const reduced = Boolean(GameHUD.reducedMotion);
 
     ctx.save();
     try {
-      // Trilha pontilhada sutil entre cristal puro e sombrio
-      const dots = 10;
-      ctx.globalAlpha = masterAlpha * 0.55;
-      for (let i = 1; i < dots; i++) {
+      // Trilha pontilhada sutil apenas no corredor livre central (entre os dois cristais)
+      const dots = 7;
+      ctx.globalAlpha = masterAlpha * 0.5;
+      for (let i = 0; i <= dots; i++) {
         const u = i / dots;
-        const arcY = -Math.sin(u * Math.PI) * 14;
-        const dx = R(fromX + (toX - fromX) * u);
-        const dy = R(fromY + (toY - fromY) * u + arcY);
+        const dx = R(corridorStartX + (corridorEndX - corridorStartX) * u);
         ctx.fillStyle = (i & 1) ? '#f3e8ff' : '#c084fc';
-        ctx.fillRect(dx, dy, 1, 1);
+        ctx.fillRect(dx, guideY, 2, 1);
       }
+      // Ponta de seta direcional discreta no fim do corredor
+      const tipX = R(corridorEndX);
+      ctx.fillStyle = '#e040fb';
+      ctx.fillRect(tipX - dir * 2, guideY - 2, 1, 1);
+      ctx.fillRect(tipX - dir * 2, guideY + 2, 1, 1);
+      ctx.fillRect(tipX - dir, guideY - 1, 1, 1);
+      ctx.fillRect(tipX - dir, guideY + 1, 1, 1);
 
       if (reduced) {
-        const midX = R((fromX + toX) * 0.5);
-        const midY = R((fromY + toY) * 0.5 - 12);
+        const midX = R((corridorStartX + corridorEndX) * 0.5);
         ctx.globalAlpha = 0.7;
-        drawRing(ctx, R(toX), R(toY), 10, '#e040fb');
-        ctx.drawImage(SPR_PURE, midX - 6, midY - 7);
-        drawMiniOrb(ctx, midX, midY - 10, '#a8d8e6', '#294c66');
-        ctx.drawImage(SPR_GHOST_HAND_PRESS, midX - 2, midY - 1);
+        drawRing(ctx, R(toX), R(toY), 15, '#e040fb');
+        ctx.drawImage(SPR_PURE, midX - 6, guideY - 6);
+        ctx.drawImage(SPR_GHOST_HAND_PRESS, midX - 2, guideY + 1);
         return;
       }
 
-      // Alvo pulsante discreto ao redor do cristal sombrio
-      const targetPulse = 9 + Math.round(Math.sin(t * 6) * 1.2);
-      ctx.globalAlpha = masterAlpha * 0.52;
+      // Alvo pulsante discreto ao redor (fora) do cristal sombrio
+      const targetPulse = 15 + Math.round(Math.sin(t * 5) * 1);
+      ctx.globalAlpha = masterAlpha * 0.45;
       drawRing(ctx, R(toX), R(toY), targetPulse, '#e040fb');
 
       // Fases:
-      // 0.00..0.28 -> cursor mouse entra e desliza até o cristal puro
-      // 0.28..0.42 -> transforma-se na mão aberta -> mão agarrando o cristal
-      // 0.42..0.84 -> mão agarrando arrasta silhueta/rastro do cristal puro até o cristal sombrio
-      // 0.84..1.00 -> encaixe/brilho suave no cristal sombrio antes de repetir
-      const enterStartX = fromX - 28;
-      const enterStartY = fromY + 18;
+      // 0.00..0.24 -> cursor mouse entra por baixo e desliza até a base inferior do cristal puro
+      // 0.24..0.38 -> transforma-se na mão aberta -> mão agarrando abaixo do cristal (sem cobri-lo)
+      // 0.38..0.78 -> mão agarrando arrasta silhueta suave apenas no corredor livre central
+      // 0.78..1.00 -> solta próximo ao alvo com pulso suave antes de reiniciar
+      const enterStartX = fromX - 24;
+      const enterStartY = fromY + 26;
+      const gripX = fromX - 3;
+      const gripY = fromY + 14;
 
-      if (p < 0.28) {
-        const u = easeInOut(p / 0.28);
-        const mx = enterStartX + (fromX - enterStartX) * u;
-        const my = enterStartY + (fromY - enterStartY) * u;
-        ctx.globalAlpha = masterAlpha * 0.95;
+      if (p < 0.24) {
+        const u = easeInOut(p / 0.24);
+        const mx = enterStartX + (gripX - enterStartX) * u;
+        const my = enterStartY + (gripY - enterStartY) * u;
+        ctx.globalAlpha = masterAlpha * 0.92;
         ctx.drawImage(SPR_PIXEL_CURSOR, R(mx), R(my));
-        if (p > 0.20) {
-          ctx.globalAlpha = masterAlpha * 0.65;
-          drawRing(ctx, R(fromX), R(fromY), 12, '#9ef0ff');
+        if (p > 0.16) {
+          ctx.globalAlpha = masterAlpha * 0.55;
+          drawRing(ctx, R(fromX), R(fromY), 15, '#9ef0ff');
         }
-      } else if (p < 0.42) {
-        const gripU = (p - 0.28) / 0.14;
+      } else if (p < 0.38) {
+        const gripU = (p - 0.24) / 0.14;
         const pressing = gripU >= 0.45;
-        ctx.globalAlpha = masterAlpha * 0.72;
-        drawRing(ctx, R(fromX), R(fromY), pressing ? 10 : 12, pressing ? '#f3e8ff' : '#9ef0ff');
-        ctx.globalAlpha = masterAlpha * 0.94;
-        ctx.drawImage(pressing ? SPR_GHOST_HAND_PRESS : SPR_GHOST_HAND_OPEN, R(fromX - 2), R(fromY - 1));
-      } else if (p < 0.84) {
-        const u = easeInOut((p - 0.42) / 0.42);
-        const arcY = -Math.sin(u * Math.PI) * 14;
-        const cx = fromX + (toX - fromX) * u;
-        const cy = fromY + (toY - fromY) * u + arcY;
+        ctx.globalAlpha = masterAlpha * 0.62;
+        drawRing(ctx, R(fromX), R(fromY), pressing ? 14 : 15, pressing ? '#f3e8ff' : '#9ef0ff');
+        ctx.globalAlpha = masterAlpha * 0.92;
+        ctx.drawImage(pressing ? SPR_GHOST_HAND_PRESS : SPR_GHOST_HAND_OPEN, R(gripX), R(gripY));
+      } else if (p < 0.78) {
+        const u = easeInOut((p - 0.38) / 0.40);
+        const cx = corridorStartX + (corridorEndX - corridorStartX) * u;
+        const cy = guideY;
 
-        // Rastro translúcido da silhueta do cristal puro durante o arraste
-        for (let tr = 1; tr <= 3; tr++) {
-          const tu = Math.max(0, u - tr * 0.07);
-          const tArc = -Math.sin(tu * Math.PI) * 14;
-          const tx = fromX + (toX - fromX) * tu;
-          const ty = fromY + (toY - fromY) * tu + tArc;
-          ctx.globalAlpha = masterAlpha * (0.28 - tr * 0.06);
-          ctx.drawImage(SPR_PURE, R(tx - 6), R(ty - 7));
+        // Rastro translúcido curto dentro do corredor livre
+        for (let tr = 1; tr <= 2; tr++) {
+          const tu = Math.max(0, u - tr * 0.11);
+          const tx = corridorStartX + (corridorEndX - corridorStartX) * tu;
+          ctx.globalAlpha = masterAlpha * (0.22 - tr * 0.06);
+          ctx.drawImage(SPR_PURE, R(tx - 6), R(cy - 6));
         }
 
-        // Silhueta principal translúcida do cristal puro sendo arrastada
-        ctx.globalAlpha = masterAlpha * 0.68;
-        ctx.drawImage(SPR_PURE, R(cx - 6), R(cy - 7));
-        drawMiniOrb(ctx, R(cx), R(cy - 10), '#a8d8e6', '#294c66');
+        // Silhueta translúcida do cristal sem bolinha extra (não confunde com cristal real)
+        ctx.globalAlpha = masterAlpha * 0.48;
+        ctx.drawImage(SPR_PURE, R(cx - 6), R(cy - 6));
 
-        // Mão agarrando sobre o cristal arrastado
-        ctx.globalAlpha = masterAlpha * 0.95;
-        ctx.drawImage(SPR_GHOST_HAND_PRESS, R(cx - 2), R(cy - 1));
+        // Mão agarrando abaixo da silhueta
+        ctx.globalAlpha = masterAlpha * 0.92;
+        ctx.drawImage(SPR_GHOST_HAND_PRESS, R(cx - 2), R(cy + 1));
       } else {
-        ctx.globalAlpha = masterAlpha * 0.62;
-        ctx.drawImage(SPR_PURE, R(toX - 6), R(toY - 7));
-        drawMiniOrb(ctx, R(toX), R(toY - 10), '#a8d8e6', '#294c66');
-        ctx.globalAlpha = masterAlpha * 0.88;
-        drawRing(ctx, R(toX), R(toY), 12, '#fbbf24');
-        drawStar(ctx, R(toX + 8), R(toY - 8), 3, '#ffffff', '#e040fb');
-        ctx.drawImage(SPR_GHOST_HAND_OPEN, R(toX + 1), R(toY + 1));
+        const relX = corridorEndX;
+        const relY = guideY + 1;
+        ctx.globalAlpha = masterAlpha * 0.78;
+        drawRing(ctx, R(toX), R(toY), 15, '#fbbf24');
+        if (p < 0.90) {
+          drawStar(ctx, R(toX + 12), R(toY - 12), 2, '#ffffff', '#e040fb');
+        }
+        ctx.drawImage(SPR_GHOST_HAND_OPEN, R(relX), R(relY));
       }
     } finally {
       ctx.restore();
@@ -8111,9 +4515,11 @@
     seenKeys: new Set(),
     onFinish: null,
     onDone: null,
-    btnRect: { x: 194, y: 140, w: 78, h: 15 },
+    btnRect: { x: 194, y: 148, w: 78, h: 15 },
     pageElapsed: 0,
     pageDuration: 3.5,
+    minAdvanceDelay: 0.6,
+    lockHintFlash: 0,
     lastRenderTime: null,
     practiceState: null,
     practiceCompleted: false,
@@ -8137,7 +4543,7 @@
 
     initPracticeState(preserveCompleted = false) {
       const wasCompleted = preserveCompleted ? Boolean(this.practiceCompleted) : false;
-      const pr = { x: 34, y: 37, w: 252, h: 71 };
+      const pr = { x: 34, y: 43, w: 252, h: 71 };
       this.practiceCompleted = wasCompleted;
       this.practiceState = {
         practiceRect: pr,
@@ -8375,7 +4781,16 @@
       if (card && card.interactivePractice) {
         return !this.practiceCompleted;
       }
-      return this.pageElapsed < this.pageDuration;
+      const minDelay = Number.isFinite(this.minAdvanceDelay) ? this.minAdvanceDelay : 0.6;
+      return this.pageElapsed < minDelay;
+    },
+
+    speakCurrentCard() {
+      const card = this.cards[this.currentIndex];
+      if (!card) return;
+      const title = card.title ? `${card.title}. ` : '';
+      const body = card.body || '';
+      CrystalNarrator.announce(`${title}${body}`, { speak: true });
     },
 
     open(cards, onFinish = null, onlyNew = false) {
@@ -8396,6 +4811,7 @@
       this.onDone = onFinish;
       this.pageElapsed = 0;
       this.pageDuration = this.calculatePageDuration(list[0]);
+      this.lockHintFlash = 0;
       this.lastRenderTime = null;
       this.practiceCompleted = false;
       if (list[0].interactivePractice === 'equation_practice') {
@@ -8406,6 +4822,7 @@
       if (list[0].id) this.seenKeys.add(list[0].id);
       GameHUD?.recordTutorialViewed?.(rawList);
       GameHUD.playSfx('tutorialOpen');
+      this.speakCurrentCard();
     },
 
     close() {
@@ -8418,6 +4835,7 @@
       this.practiceCompleted = false;
       this.onFinish = null;
       this.onDone = null;
+      CrystalNarrator.stop();
     },
 
     nextStep() {
@@ -8428,6 +4846,7 @@
         if (cur && cur.id) this.seenKeys.add(cur.id);
         this.pageElapsed = 0;
         this.pageDuration = this.calculatePageDuration(cur);
+        this.lockHintFlash = 0;
         this.lastRenderTime = null;
         this.practiceCompleted = false;
         if (cur && cur.interactivePractice === 'equation_practice') {
@@ -8436,6 +4855,7 @@
           this.practiceState = null;
         }
         GameHUD.playSfx('tutorialAdvance');
+        this.speakCurrentCard();
         return true;
       }
       this.isOpen = false;
@@ -8443,6 +4863,7 @@
       this.lastRenderTime = null;
       this.practiceState = null;
       this.practiceCompleted = false;
+      CrystalNarrator.stop();
       GameHUD.playSfx('tutorialClose');
       const cb = this.onFinish || this.onDone;
       this.onFinish = null;
@@ -8472,6 +4893,8 @@
               this.practiceState.feedbackFlash = 0.45;
               this.practiceState.statusText = 'Pratique 1× acima antes de avançar!';
             }
+          } else {
+            this.lockHintFlash = 0.35;
           }
           return false;
         }
@@ -8829,6 +5252,9 @@
         let dt = t - this.lastRenderTime;
         if (dt > 0 && dt < 0.5) {
           this.pageElapsed += dt;
+          if (this.lockHintFlash > 0) {
+            this.lockHintFlash = Math.max(0, this.lockHintFlash - dt);
+          }
           if (this.practiceState && this.practiceState.feedbackFlash > 0) {
             this.practiceState.feedbackFlash = Math.max(0, this.practiceState.feedbackFlash - dt);
           }
@@ -8836,13 +5262,13 @@
       }
       this.lastRenderTime = t;
 
-      // Véu escuro suave sobre o fundo
+      // Véu escuro suave sobre o fundo (respeitando a zona segura do HUD superior 0..22)
       ctx.fillStyle = 'rgba(10, 8, 6, 0.65)';
-      ctx.fillRect(0, 20, W, H - 20);
-      TextOverlay.dimLogicalRect(ctx, 0, 20, W, H - 20, 'rgba(10, 8, 6, 0.65)');
+      ctx.fillRect(0, SAFE_ZONES.HUD_TOP_MAX_Y, W, H - SAFE_ZONES.HUD_TOP_MAX_Y);
+      TextOverlay.dimLogicalRect(ctx, 0, SAFE_ZONES.HUD_TOP_MAX_Y, W, H - SAFE_ZONES.HUD_TOP_MAX_Y, 'rgba(10, 8, 6, 0.65)');
 
-      // Card com enquadramento ampliado e harmonioso para preenchimento de texto
-      const cx = 24, cy = 18, cw = 272, ch = 144;
+      // Card com enquadramento ampliado e folga clara abaixo da barra superior do HUD (y >= 24)
+      const cx = 24, cy = SAFE_ZONES.CONTENT_MIN_Y, cw = 272, ch = 144;
       this.btnRect = { x: cx + cw - 88, y: cy + ch - 20, w: 78, h: 15 };
 
       drawParchmentBox(ctx, cx, cy, cw, ch, { headerH: 16, headerBg: '#3d2b24' });
@@ -8891,15 +5317,23 @@
           drawStar(ctx, ob.x + 8, ob.y + 7, 2, '#ffffff', '#4ade80');
         }
       } else {
-        // Barra de progresso de leitura infantil na base inferior esquerda (cards de leitura)
+        // Indicador sutil de leitura + feedback claro de avanço após ~600ms (cards de leitura)
         const barX = cx + 12;
-        const barY = cy + ch - 15;
+        const barY = cy + ch - 7;
         const barW = cw - 108;
-        const barH = 5;
-        const duration = Math.max(0.1, this.pageDuration || 3.0);
-        const ratio = Math.max(0, Math.min(1, this.pageElapsed / duration));
+        const barH = 3;
+        const minDelay = Math.max(0.1, Number.isFinite(this.minAdvanceDelay) ? this.minAdvanceDelay : 0.6);
+        const ratio = isLocked ? Math.max(0, Math.min(1, this.pageElapsed / minDelay)) : 1;
 
-        // Trilho da barra
+        const hintText = isLocked
+          ? 'Preparando leitura...'
+          : 'Toque ou pressione Espaço para continuar';
+        const hintCol = isLocked
+          ? ((this.lockHintFlash || 0) > 0 ? '#ffe887' : '#cbd5e1')
+          : '#92e8ff';
+        GameHUD.renderSingleLineHudText(ctx, hintText, barX, cy + ch - 18, barW, hintCol, '#000000', 5.6);
+
+        // Trilho sutil da barra
         ctx.fillStyle = '#0f1422';
         ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
         ctx.fillStyle = '#1c2438';
@@ -8913,13 +5347,9 @@
           ctx.fillStyle = ratio >= 1 ? '#fff6a0' : '#a5f3fc';
           ctx.fillRect(barX, barY, fillW, 1);
           if (ratio < 1) {
-            // Centelha luminosa na ponta da barra
             P1(ctx, barX + fillW - 1, barY + 1, '#ffffff');
-            P1(ctx, barX + fillW - 1, barY + 2, '#ffffff');
-            P1(ctx, barX + fillW - 1, barY + 3, '#ffffff');
           } else {
-            // Brilho estelar de leitura concluída
-            drawStar(ctx, barX + fillW - 2, barY + 2, 2, '#ffffff', '#fbbf24');
+            drawStar(ctx, barX + fillW - 2, barY + 1, 2, '#ffffff', '#fbbf24');
           }
         }
       }
@@ -8957,43 +5387,10 @@
   // ============================================================================
   // 4. BARRA DE HUD SUPERIOR + PAUSE + RECOMEÇAR + MUDO + CONFIGURAÇÕES (Estilo Owlboy)
   // ============================================================================
-  const RESTART_ICON_SPR = fromMap([
-    '..ooGGGoo.',
-    '.oGWWWWGo.',
-    'oGWooooYWo',
-    'oWo..oYYYo',
-    'oWo...oYYo',
-    'oWo......o',
-    'oGWo....o.',
-    '.oGWWWWGo.',
-    '..ooGGGoo.',
-    '..........'
-  ], {
-    o: '#1f1410',
-    G: '#a8d8e6',
-    W: '#ffffff',
-    Y: '#f2cc6b'
-  });
-
-  // Ícone pixel art nítido de Casinha (Home) para a barra superior (11x10)
-  const HOME_ICON_SPR = fromMap([
-    '.....o.....',
-    '....oYo....',
-    '...oYYYo...',
-    '..oYYRYYo..',
-    '.oYRWWWRYo.',
-    'oYoWWWWWoYo',
-    '.ooWWdWWoo.',
-    '..oWWdWWo..',
-    '..oWWdWWo..',
-    '..ooooooo..'
-  ], {
-    o: '#14111c',
-    Y: '#ffe887',
-    R: '#f2cc6b',
-    W: '#e8f8ff',
-    d: '#4f78c4'
-  });
+  const RESTART_ICON_SPR = fromMap(SPR.RESTART_ICON_ROWS || [], SPR.RESTART_ICON_PALETTE || {});
+  const HOME_ICON_SPR = fromMap(SPR.HOME_ICON_ROWS || [], SPR.HOME_ICON_PALETTE || {});
+  const GUIDE_BOOK_ICON_SPR = fromMap(SPR.GUIDE_BOOK_ICON_ROWS || [], SPR.GUIDE_BOOK_ICON_PALETTE || {});
+  const SETTINGS_GEAR_ICON_SPR = fromMap(SPR.SETTINGS_GEAR_ICON_ROWS || [], SPR.SETTINGS_GEAR_ICON_PALETTE || {});
 
   function isMobileOrTouch() {
     if (typeof window === 'undefined') return false;
@@ -9041,18 +5438,22 @@
     muted: false,
     musicVol: 50,
     sfxVol: 50,
+    voice: false,
+    highContrast: false,
+    colorblind: false,
     reducedMotion: false,
+    assist: false,
     godMode: false,
     restartFlashUntil: 0,
 
-    // Sistema de Habilidades dos Cristais Primordiais
+    // Sistema de Habilidades dos Cristais Primordiais (y >= SAFE_ZONES.CONTENT_MIN_Y)
     abilityButtons: {
-      vision: { id: 'vision', num: 1, label: 'Visão',  x: 4,  y: 22, w: 52, h: 16 },
-      rewind: { id: 'rewind', num: 2, label: 'Voltar', x: 60, y: 22, w: 52, h: 16 }
+      vision: { id: 'vision', num: 1, label: 'Visão',  x: 4,  y: SAFE_ZONES.CONTENT_MIN_Y, w: 52, h: 16 },
+      rewind: { id: 'rewind', num: 2, label: 'Voltar', x: 60, y: SAFE_ZONES.CONTENT_MIN_Y, w: 52, h: 16 }
     },
     abilities: {
-      vision: { unlocked: false, charges: 0, maxCharges: 0, usedCount: 0, infinite: false, flashUntil: 0, chargeSources: [] },
-      rewind: { unlocked: false, charges: 0, maxCharges: 0, usedCount: 0, infinite: false, flashUntil: 0, chargeSources: [] }
+      vision: { unlocked: true, charges: 1, maxCharges: 1, usedCount: 0, infinite: false, flashUntil: 0, chargeSources: ['base'] },
+      rewind: { unlocked: true, charges: 1, maxCharges: 1, usedCount: 0, infinite: false, flashUntil: 0, chargeSources: ['base'] }
     },
     abilityParticles: [],
     onUseAbility1: null,
@@ -9104,13 +5505,13 @@
         caatinga: {
           label: 'Caatinga',
           items: [
-            { key: 'CAATINGA_CIRCLE', title: 'Círculo Elétr.', unlockLevel: 16, cards: StandardTutorialCards.CAATINGA_CIRCLE },
-            { key: 'CAATINGA_SQUARE', title: 'Quadrado/Ordem', unlockLevel: 17, cards: StandardTutorialCards.CAATINGA_SQUARE },
-            { key: 'CAATINGA_RECTANGLE', title: 'Retângulo El.', unlockLevel: 17, cards: StandardTutorialCards.CAATINGA_RECTANGLE },
-            { key: 'CAATINGA_TRAPEZOID', title: 'Trapézio El.', unlockLevel: 17, cards: StandardTutorialCards.CAATINGA_TRAPEZOID },
-            { key: 'CAATINGA_TESSELLATION', title: 'Arte Encaixe', unlockLevel: 18, cards: StandardTutorialCards.CAATINGA_TESSELLATION },
-            { key: 'CAATINGA_NESTED', title: 'Geom. Avançada', unlockLevel: 19, cards: StandardTutorialCards.CAATINGA_NESTED },
-            { key: 'CAATINGA_SHELL_GAME', title: 'Desafio Areias', unlockLevel: 20, cards: StandardTutorialCards.CAATINGA_SHELL_GAME }
+            { key: 'CAATINGA_CIRCLE', title: 'Anel de Luz', unlockLevel: 16, cards: StandardTutorialCards.CAATINGA_CIRCLE },
+            { key: 'CAATINGA_SQUARE', title: 'Quadrado/Cores', unlockLevel: 17, cards: StandardTutorialCards.CAATINGA_SQUARE },
+            { key: 'CAATINGA_RECTANGLE', title: 'Molde Retâng.', unlockLevel: 17, cards: StandardTutorialCards.CAATINGA_RECTANGLE },
+            { key: 'CAATINGA_TRAPEZOID', title: 'Molde Trapézio', unlockLevel: 17, cards: StandardTutorialCards.CAATINGA_TRAPEZOID },
+            { key: 'CAATINGA_TESSELLATION', title: 'Juntar Formas', unlockLevel: 18, cards: StandardTutorialCards.CAATINGA_TESSELLATION },
+            { key: 'CAATINGA_NESTED', title: 'Super Encaixes', unlockLevel: 19, cards: StandardTutorialCards.CAATINGA_NESTED },
+            { key: 'CAATINGA_SHELL_GAME', title: 'Potinhos Areia', unlockLevel: 20, cards: StandardTutorialCards.CAATINGA_SHELL_GAME }
           ]
         }
       };
@@ -9228,6 +5629,10 @@
     },
 
     openGuideAtLastViewed() {
+      const isInSanctuary = Boolean(global.TruePixelWorlds?.isActiveGame?.() && global.TruePixelWorlds?.worldKey === 'sanctuary');
+      if (!isInSanctuary) {
+        try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      }
       const completed = Array.isArray(global.CrystalApp?.state?.completed)
         ? global.CrystalApp.state.completed
         : [];
@@ -9242,6 +5647,7 @@
           this.guideItemIndex = entry.index;
           this.guideCardPage = 0;
           this.ensureGuideLayout();
+          this.speakCurrentGuideEntry();
           return entry;
         }
       }
@@ -9266,10 +5672,32 @@
       }
       this.guideCardPage = 0;
       this.ensureGuideLayout();
+      this.speakCurrentGuideEntry();
       return lastUnlocked;
     },
 
+    speakCurrentGuideEntry() {
+      const cat = this.getGuideCatalog();
+      const worldData = cat[this.guideWorld] || cat.caverna;
+      const items = worldData.items || [];
+      const curItem = items[this.guideItemIndex] || items[0];
+      if (!curItem) return;
+      if (!this.isTutorialUnlocked(curItem.key)) {
+        CrystalNarrator.announce(`Guia de ${worldData.label}: Tutorial bloqueado. Avance na jornada para desbloquear.`, { speak: true });
+        return;
+      }
+      const cards = Array.isArray(curItem.cards) ? curItem.cards : [];
+      const card = cards[clamp(this.guideCardPage, 0, Math.max(0, cards.length - 1))];
+      if (!card) return;
+      const pageSuffix = cards.length > 1 ? ` (Página ${this.guideCardPage + 1} de ${cards.length})` : '';
+      CrystalNarrator.announce(`Guia, ${worldData.label}: ${card.title || curItem.title}${pageSuffix}. ${card.body || ''}`, { speak: true });
+    },
+
     openGuideIntro(onDone = null) {
+      const isInSanctuary = Boolean(global.TruePixelWorlds?.isActiveGame?.() && global.TruePixelWorlds?.worldKey === 'sanctuary');
+      if (!isInSanctuary) {
+        try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      }
       if (this.guideIntroShown) {
         if (typeof onDone === 'function') onDone();
         return false;
@@ -9277,6 +5705,7 @@
       this.guideIntroActive = true;
       this.guideIntroOnDone = onDone;
       this.playSfx('tutorialOpen');
+      CrystalNarrator.announce('Dica: Seu Guia de Tutoriais. Sempre que quiser rever uma mecânica, toque no botão Guia lá em cima!', { speak: true });
       return true;
     },
 
@@ -9284,6 +5713,7 @@
       if (!this.guideIntroActive) return false;
       this.guideIntroActive = false;
       this.guideIntroShown = true;
+      CrystalNarrator.stop();
       if (typeof global.CrystalApp?.markGuideIntroShown === 'function') {
         global.CrystalApp.markGuideIntroShown(true);
       }
@@ -9333,7 +5763,7 @@
     },
 
     ensureGuideLayout() {
-      const cx = 6, cy = 21, cw = 308, ch = 156;
+      const cx = 6, cy = SAFE_ZONES.CONTENT_MIN_Y, cw = 308, ch = 152;
       const lx = cx + 5, ly = cy + 19, lw = 108;
       const rx = cx + 117, ry = cy + 19, rw = 186;
       const worldTabRects = {
@@ -9368,18 +5798,22 @@
       return this.guideLayout;
     },
 
-    // Botões e barras clicáveis do Modal de Configurações
+    // Botões e barras clicáveis do Modal de Configurações (unificados com CrystalSettings)
     settingsBtns: {
-      musMinus:      { x: 136, y: 46, w: 18, h: 13 },
-      musBar:        { x: 158, y: 46, w: 56, h: 13 },
-      musPlus:       { x: 218, y: 46, w: 18, h: 13 },
-      sfxMinus:      { x: 136, y: 63, w: 18, h: 13 },
-      sfxBar:        { x: 158, y: 63, w: 56, h: 13 },
-      sfxPlus:       { x: 218, y: 63, w: 18, h: 13 },
-      muteBtn:       { x: 136, y: 80, w: 112, h: 13 },
-      fullscreenBtn: { x: 136, y: 97, w: 112, h: 13 },
-      motionBtn:     { x: 136, y: 114, w: 112, h: 13 },
-      closeBtn:      { x: 106, y: 133, w: 108, h: 15 }
+      musMinus:      { x: 118, y: 42, w: 18, h: 13 },
+      musBar:        { x: 140, y: 42, w: 68, h: 13 },
+      musPlus:       { x: 212, y: 42, w: 18, h: 13 },
+      sfxMinus:      { x: 118, y: 58, w: 18, h: 13 },
+      sfxBar:        { x: 140, y: 58, w: 68, h: 13 },
+      sfxPlus:       { x: 212, y: 58, w: 18, h: 13 },
+      muteBtn:       { x: 38,  y: 75, w: 118, h: 13 },
+      fullscreenBtn: { x: 164, y: 75, w: 118, h: 13 },
+      voiceBtn:      { x: 38,  y: 91, w: 118, h: 13 },
+      contrastBtn:   { x: 164, y: 91, w: 118, h: 13 },
+      colorblindBtn: { x: 38,  y: 107, w: 118, h: 13 },
+      motionBtn:     { x: 164, y: 107, w: 118, h: 13 },
+      assistBtn:     { x: 38,  y: 123, w: 244, h: 13 },
+      closeBtn:      { x: 106, y: 141, w: 108, h: 15 }
     },
 
     onRestart: null,
@@ -9436,14 +5870,7 @@
     },
 
     isMapLocked() {
-      if (this.godMode) return false;
-      const isCave = (this.worldLabel === 'Caverna') || Boolean(global.CaveChapter1?.isActiveGame?.());
-      if (!isCave) return false;
-      const caveCompleted = Boolean(
-        DialogueBox?.sockets?.fairy ||
-        (global.CrystalApp?.state?.completed || []).includes(5)
-      );
-      return !caveCompleted;
+      return false;
     },
 
     syncGodModeBadge() {
@@ -9522,14 +5949,10 @@
         if (global.CrystalAudio) {
           global.CrystalAudio.setVolume?.(effSfx);
           global.CrystalAudio.setEnabled?.(!isMuted && this.sfxVol > 0);
+          global.CrystalAudio.setMasterMuted?.(isMuted);
+          global.CrystalAudio.setMusicVolume?.(effMus);
         }
-        if (global.CrystalMusic) {
-          global.CrystalMusic.setVolume?.(effMus);
-          global.CrystalMusic.setEnabled?.(!isMuted && this.musicVol > 0);
-        }
-        if (global.CrystalShowdown) {
-          global.CrystalShowdown.setVolume?.(effMus);
-        }
+        try { global.FinalPhaseMusic?.syncVolume?.(); } catch (_) {}
         if (global.CrystalMenuAudio) {
           global.CrystalMenuAudio.setVolume?.(effMus);
           const tr = global.CrystalMenuAudio.track;
@@ -9539,15 +5962,25 @@
             if (!tr._fadingIn) {
               tr.volume = effMus;
             }
-            if (!tr.muted && effMus > 0 && tr.paused && typeof document !== 'undefined' && (!document.body?.dataset?.screen || document.body.dataset.screen === 'home')) {
-              global.CrystalMenuAudio.play?.();
+            const onHomeOrCredits = typeof document === 'undefined' ||
+              !document.body?.dataset?.screen ||
+              document.body.dataset.screen === 'home' ||
+              Boolean(global.RollingCredits?.active);
+            if (!tr.muted && effMus > 0 && tr.paused && onHomeOrCredits) {
+              if (global.RollingCredits?.active && typeof global.CrystalMenuAudio.playForCredits === 'function') {
+                global.CrystalMenuAudio.playForCredits();
+              } else {
+                global.CrystalMenuAudio.play?.();
+              }
             }
           }
         }
         if (typeof document !== 'undefined') {
           document.querySelectorAll('audio, video').forEach((media) => {
             media.muted = isMuted || effMus <= 0;
-            media.volume = effMus;
+            if (media._fadeTargetVol === undefined) {
+              media.volume = effMus;
+            }
           });
           const musInput = document.getElementById('musicVolume');
           const musOut = document.getElementById('musicValue');
@@ -9593,14 +6026,20 @@
     },
 
     toggleMute() {
-      this.muted = !this.muted;
-      this.syncAudio();
+      const nextMuted = !this.muted;
+      CrystalSettings.update({ muted: nextMuted });
       if (!this.muted) {
         this.playSfx('click');
       }
+      CanvasA11y.announce(this.muted ? 'Áudio geral silenciado.' : 'Áudio geral ativado.', { speak: false });
     },
 
     triggerRestart() {
+      const isInSanctuary = Boolean(global.TruePixelWorlds?.isActiveGame?.() && global.TruePixelWorlds?.worldKey === 'sanctuary');
+      if (!isInSanctuary) {
+        try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      }
+      global.CrystalApp?.clearToast?.();
       this.paused = false;
       this.settingsOpen = false;
       this.guideOpen = false;
@@ -9619,6 +6058,9 @@
     },
 
     triggerGoHome() {
+      try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
+      try { global.RollingCredits?.stop?.(); } catch (_) {}
+      global.CrystalApp?.clearToast?.();
       this.paused = false;
       this.settingsOpen = false;
       this.guideOpen = false;
@@ -9721,8 +6163,6 @@
         ? global.CrystalApp.state.completed
         : [];
       const sockets = (typeof DialogueBox !== 'undefined' && DialogueBox.sockets) ? DialogueBox.sockets : {};
-      const caveDone = Boolean(sockets.fairy || completed.includes(5));
-      const forestDone = Boolean(sockets.forest || completed.includes(10));
       const riverDone = Boolean(sockets.river || completed.includes(15));
       const caatingaDone = Boolean(sockets.caatinga || completed.includes(20));
 
@@ -9731,17 +6171,17 @@
       if (riverDone) sources.push('river');
       if (caatingaDone) sources.push('caatinga');
 
-      const updateOne = (key, worldDone) => {
+      const updateOne = (key) => {
         const st = this.abilities[key];
-        const unlocked = Boolean(this.godMode || worldDone);
-        const maxCharges = unlocked ? (1 + bonus) : 0;
+        const unlocked = true;
+        const maxCharges = 1 + bonus;
         if (resetCharges) {
           st.usedCount = 0;
         }
         st.unlocked = unlocked;
         st.maxCharges = maxCharges;
         st.infinite = Boolean(this.godMode);
-        st.chargeSources = unlocked ? sources.slice() : [];
+        st.chargeSources = sources.slice();
         if (this.godMode) {
           st.charges = Math.max(3, maxCharges);
         } else {
@@ -9750,8 +6190,8 @@
         }
       };
 
-      updateOne('vision', caveDone);
-      updateOne('rewind', forestDone);
+      updateOne('vision');
+      updateOne('rewind');
       return this.abilities;
     },
 
@@ -9829,6 +6269,7 @@
 
     drawCrystalAbilityButton(ctx, btn, st, key, t) {
       const x = R(btn.x), y = R(btn.y), w = R(btn.w), h = R(btn.h);
+      const hc = CanvasA11y.isHighContrast();
       TextOverlay.clearLogicalRect(ctx, x, y, w, h);
       const isVision = key === 'vision';
       const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -9839,15 +6280,19 @@
       // Cores cristalinas por mundo de origem:
       // Visão = Gema da Caverna (ametista #e040fb / #c084fc)
       // Voltar = Esmeralda da Floresta (#4ade80 / #69f0ae)
-      const rimCol = !st.unlocked
-        ? '#323c54'
-        : (!ready ? '#4a5568' : (isVision ? (flashing ? '#ffffff' : '#e040fb') : (flashing ? '#ffffff' : '#4ade80')));
-      const hiCol = !st.unlocked
-        ? '#45516e'
-        : (isVision ? '#c084fc' : '#69f0ae');
-      const bgCol = !st.unlocked
-        ? '#141826'
-        : (flashing ? (isVision ? '#4c1d95' : '#14532d') : (ready ? (isVision ? '#2a1647' : '#113524') : '#1c2130'));
+      const rimCol = hc
+        ? (ready ? '#ffea31' : '#94a3b8')
+        : (!st.unlocked
+          ? '#323c54'
+          : (!ready ? '#4a5568' : (isVision ? (flashing ? '#ffffff' : '#e040fb') : (flashing ? '#ffffff' : '#4ade80'))));
+      const hiCol = hc
+        ? '#ffffff'
+        : (!st.unlocked ? '#45516e' : (isVision ? '#c084fc' : '#69f0ae'));
+      const bgCol = hc
+        ? (ready ? '#050814' : '#101420')
+        : (!st.unlocked
+          ? '#141826'
+          : (flashing ? (isVision ? '#4c1d95' : '#14532d') : (ready ? (isVision ? '#2a1647' : '#113524') : '#1c2130')));
 
       // Moldura facetada cristalina (cantos chanfrados)
       ctx.fillStyle = '#0d0f1a';
@@ -9940,19 +6385,56 @@
     },
 
     handleClick(x, y) {
+      // Tolerância tátil mobile para botões da barra superior (somente se não acertou um botão exato)
+      if (isMobileOrTouch() && y >= 0 && y <= 26 && !this.guideIntroActive && !this.guideOpen && !this.settingsOpen) {
+        const topBtns = [
+          this.buttons.guide,
+          this.buttons.map,
+          this.buttons.restart,
+          this.buttons.fullscreen,
+          this.buttons.mute,
+          this.buttons.settings,
+          this.buttons.home
+        ];
+        const exactHit = topBtns.some((b) => this.inRect(x, y, b, 0, 0));
+        if (!exactHit) {
+          let bestBtn = null;
+          let bestDist = Infinity;
+          for (const b of topBtns) {
+            if (this.inRect(x, y, b, 1, 6)) {
+              const cx = b.x + b.w * 0.5;
+              const cy = b.y + b.h * 0.5;
+              const d = Math.hypot(x - cx, y - cy);
+              if (d < bestDist) {
+                bestDist = d;
+                bestBtn = b;
+              }
+            }
+          }
+          if (bestBtn) {
+            x = bestBtn.x + bestBtn.w * 0.5;
+            y = bestBtn.y + bestBtn.h * 0.5;
+          }
+        }
+      }
+
       // Callout de apresentação do botão Guia (mostrado 1× após o 1º tutorial da Fase 1)
       if (this.guideIntroActive) {
-        if (this.inRect(x, y, this.buttons.guide, 2)) {
-          this.playSfx('click');
-          this.dismissGuideIntro(true);
-          return true;
-        }
-        if (this.inRect(x, y, this.guideIntroBtnRect, 4) || (x >= 36 && x <= 284 && y >= 32 && y <= 122)) {
-          this.playSfx('tutorialClose');
+        if (this.inRect(x, y, this.buttons.map, 1) || this.inRect(x, y, this.buttons.home, 1)) {
           this.dismissGuideIntro(false);
+        } else {
+          if (this.inRect(x, y, this.buttons.guide, 2)) {
+            this.playSfx('click');
+            this.dismissGuideIntro(true);
+            return true;
+          }
+          if (this.inRect(x, y, this.guideIntroBtnRect, 4) || (x >= 36 && x <= 284 && y >= 32 && y <= 122)) {
+            this.playSfx('tutorialClose');
+            this.dismissGuideIntro(false);
+            return true;
+          }
           return true;
         }
-        return true;
       }
 
       if (this.inRect(x, y, this.buttons.map, 1)) {
@@ -9964,7 +6446,9 @@
         this.paused = false;
         this.settingsOpen = false;
         this.guideOpen = false;
+        global.CrystalApp?.clearToast?.();
         this.playSfx('click');
+        try { global.FinalPhaseMusic?.stop?.(); } catch (_) {}
         if (typeof this.onGoMap === 'function') {
           this.onGoMap();
         } else if (global.CrystalApp?.goto) {
@@ -9992,6 +6476,11 @@
         this.settingsOpen = !this.settingsOpen;
         this.playSfx('click');
         this.syncAudio();
+        if (this.settingsOpen) {
+          CrystalNarrator.announce('Configurações abertas.', { speak: true });
+        } else {
+          CrystalNarrator.stop();
+        }
         return true;
       }
       if (this.inRect(x, y, this.buttons.home, 1)) {
@@ -10004,6 +6493,8 @@
         this.guideOpen = !this.guideOpen;
         if (this.guideOpen) {
           this.openGuideAtLastViewed();
+        } else {
+          CrystalNarrator.stop();
         }
         this.playSfx('click');
         this.syncAudio();
@@ -10014,6 +6505,7 @@
         const gl = this.ensureGuideLayout();
         if (this.inRect(x, y, gl.closeBtn, 2)) {
           this.guideOpen = false;
+          CrystalNarrator.stop();
           this.playSfx('click');
           this.syncAudio();
           return true;
@@ -10033,6 +6525,7 @@
             this.guideCardPage = 0;
             this.ensureGuideLayout();
             this.playSfx('click');
+            this.speakCurrentGuideEntry();
             return true;
           }
         }
@@ -10042,6 +6535,7 @@
             this.guideItemIndex = ir.index;
             this.guideCardPage = 0;
             this.playSfx(unlocked ? 'click' : 'error');
+            this.speakCurrentGuideEntry();
             return true;
           }
         }
@@ -10054,11 +6548,13 @@
             if (this.inRect(x, y, gl.prevPageRect, 2)) {
               this.guideCardPage = (this.guideCardPage - 1 + totalPages) % totalPages;
               this.playSfx('click');
+              this.speakCurrentGuideEntry();
               return true;
             }
             if (this.inRect(x, y, gl.nextPageRect, 2)) {
               this.guideCardPage = (this.guideCardPage + 1) % totalPages;
               this.playSfx('click');
+              this.speakCurrentGuideEntry();
               return true;
             }
           }
@@ -10069,45 +6565,55 @@
       if (this.settingsOpen) {
         const sb = this.settingsBtns;
         if (this.inRect(x, y, sb.musMinus)) {
-          this.musicVol = Math.max(0, this.musicVol - 20);
-          this.syncAudio();
+          const nextMus = Math.max(0, this.musicVol - 20);
+          CrystalSettings.update({ music: nextMus / 100 });
           this.playSfx('click');
+          CanvasA11y.announce(`Música: ${Math.round(nextMus)}%`);
           return true;
         }
         if (this.inRect(x, y, sb.musPlus)) {
-          this.musicVol = Math.min(100, this.musicVol + 20);
-          if (this.musicVol > 0 && this.muted) this.muted = false;
-          this.syncAudio();
+          const nextMus = Math.min(100, this.musicVol + 20);
+          const patch = { music: nextMus / 100 };
+          if (nextMus > 0 && this.muted) patch.muted = false;
+          CrystalSettings.update(patch);
           this.playSfx('click');
+          CanvasA11y.announce(`Música: ${Math.round(nextMus)}%`);
           return true;
         }
         if (this.inRect(x, y, sb.musBar)) {
           const ratio = clamp((x - sb.musBar.x) / sb.musBar.w, 0, 1);
-          this.musicVol = clamp(Math.round((ratio * 100) / 20) * 20, 0, 100);
-          if (this.musicVol > 0 && this.muted) this.muted = false;
-          this.syncAudio();
+          const nextMus = clamp(Math.round((ratio * 100) / 20) * 20, 0, 100);
+          const patch = { music: nextMus / 100 };
+          if (nextMus > 0 && this.muted) patch.muted = false;
+          CrystalSettings.update(patch);
           this.playSfx('click');
+          CanvasA11y.announce(`Música: ${Math.round(nextMus)}%`);
           return true;
         }
         if (this.inRect(x, y, sb.sfxMinus)) {
-          this.sfxVol = Math.max(0, this.sfxVol - 20);
-          this.syncAudio();
+          const nextFx = Math.max(0, this.sfxVol - 20);
+          CrystalSettings.update({ fx: nextFx / 100 });
           this.playSfx('clink');
+          CanvasA11y.announce(`Efeitos: ${Math.round(nextFx)}%`);
           return true;
         }
         if (this.inRect(x, y, sb.sfxPlus)) {
-          this.sfxVol = Math.min(100, this.sfxVol + 20);
-          if (this.sfxVol > 0 && this.muted) this.muted = false;
-          this.syncAudio();
+          const nextFx = Math.min(100, this.sfxVol + 20);
+          const patch = { fx: nextFx / 100 };
+          if (nextFx > 0 && this.muted) patch.muted = false;
+          CrystalSettings.update(patch);
           this.playSfx('clink');
+          CanvasA11y.announce(`Efeitos: ${Math.round(nextFx)}%`);
           return true;
         }
         if (this.inRect(x, y, sb.sfxBar)) {
           const ratio = clamp((x - sb.sfxBar.x) / sb.sfxBar.w, 0, 1);
-          this.sfxVol = clamp(Math.round((ratio * 100) / 20) * 20, 0, 100);
-          if (this.sfxVol > 0 && this.muted) this.muted = false;
-          this.syncAudio();
+          const nextFx = clamp(Math.round((ratio * 100) / 20) * 20, 0, 100);
+          const patch = { fx: nextFx / 100 };
+          if (nextFx > 0 && this.muted) patch.muted = false;
+          CrystalSettings.update(patch);
           this.playSfx('clink');
+          CanvasA11y.announce(`Efeitos: ${Math.round(nextFx)}%`);
           return true;
         }
         if (this.inRect(x, y, sb.muteBtn)) {
@@ -10119,16 +6625,48 @@
           this.playSfx('click');
           return true;
         }
-        if (this.inRect(x, y, sb.motionBtn)) {
-          this.reducedMotion = !this.reducedMotion;
-          if (typeof document !== 'undefined') {
-            document.body.classList.toggle('reduce-motion', this.reducedMotion);
-          }
+        if (this.inRect(x, y, sb.voiceBtn)) {
+          const next = !CrystalSettings.get().voice;
+          CrystalSettings.update({ voice: next });
           this.playSfx('click');
+          if (next) {
+            CrystalNarrator.announce('Narrador ativado.', { speak: true });
+          } else {
+            CanvasA11y.announce('Narrador desativado.', { speak: false });
+          }
+          return true;
+        }
+        if (this.inRect(x, y, sb.contrastBtn)) {
+          const next = !CrystalSettings.get().contrast;
+          CrystalSettings.update({ contrast: next });
+          this.playSfx('click');
+          CanvasA11y.announce(next ? 'Alto contraste ativado.' : 'Alto contraste desativado.');
+          return true;
+        }
+        if (this.inRect(x, y, sb.colorblindBtn)) {
+          const next = !CrystalSettings.get().colorblind;
+          CrystalSettings.update({ colorblind: next });
+          this.playSfx('click');
+          CanvasA11y.announce(next ? 'Paleta daltônica ativada.' : 'Paleta daltônica desativada.');
+          return true;
+        }
+        if (this.inRect(x, y, sb.motionBtn)) {
+          const next = !this.reducedMotion;
+          CrystalSettings.update({ motion: next });
+          this.playSfx('click');
+          CanvasA11y.announce(next ? 'Movimentos reduzidos ativados.' : 'Movimentos normais ativados.');
+          return true;
+        }
+        if (this.inRect(x, y, sb.assistBtn)) {
+          const next = !CrystalSettings.get().assist;
+          CrystalSettings.update({ assist: next });
+          this.playSfx('click');
+          CanvasA11y.announce(next ? 'Ritmo tranquilo ativado.' : 'Ritmo tranquilo desativado.');
           return true;
         }
         if (this.inRect(x, y, sb.closeBtn)) {
           this.settingsOpen = false;
+          CrystalNarrator.stop();
           this.playSfx('click');
           this.syncAudio();
           return true;
@@ -10151,12 +6689,15 @@
     },
 
     drawButtonBox(ctx, r, active = false) {
+      const hc = CanvasA11y.isHighContrast();
       TextOverlay.clearLogicalRect(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2);
-      ctx.fillStyle = '#2c221e';
+      ctx.fillStyle = hc ? '#000000' : '#171029';
       ctx.fillRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
-      ctx.fillStyle = active ? '#633b34' : '#3d2b24';
+      ctx.fillStyle = hc
+        ? (active ? '#1d2d5c' : '#080c1a')
+        : (active ? 'rgba(78, 48, 122, 0.96)' : 'rgba(46, 32, 78, 0.92)');
       ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.fillStyle = active ? '#f2cc6b' : '#9e8c7a';
+      ctx.fillStyle = hc ? (active ? '#ffffff' : '#ffea31') : (active ? '#f2cc6b' : '#8d78b8');
       ctx.fillRect(r.x, r.y, r.w, 1);
       ctx.fillRect(r.x, r.y + r.h - 1, r.w, 1);
       ctx.fillRect(r.x, r.y, 1, r.h);
@@ -10223,13 +6764,14 @@
 
     renderTopBar(ctx, levelNum, currentStep, totalSteps, hideSteps = false, customTitle = null) {
       this._lastHideSteps = Boolean(hideSteps);
+      const hc = CanvasA11y.isHighContrast();
       TextOverlay.clearLogicalRect(ctx, 0, 0, W, 20);
-      // Barra Superior Esculpida (0..20) com alto contraste para texto branco/azul
-      ctx.fillStyle = '#141930';
+      // Barra Superior Esculpida (0..20, zona reservada 0..22) em roxo translúcido harmônico
+      ctx.fillStyle = hc ? '#050814' : 'rgba(26, 18, 48, 0.92)';
       ctx.fillRect(0, 0, W, 20);
-      ctx.fillStyle = '#5577b2';
+      ctx.fillStyle = hc ? '#ffea31' : '#7660a8';
       ctx.fillRect(0, 19, W, 1);
-      ctx.fillStyle = '#92e8ff';
+      ctx.fillStyle = hc ? '#ffffff' : '#92e8ff';
       ctx.fillRect(0, 19, 8, 1);
       ctx.fillRect(W - 8, 19, 8, 1);
 
@@ -10266,17 +6808,11 @@
         this.renderSingleLineHudText(ctx, titleStr, 5, 6, rightLimit - 6, '#ffffff', '#000000', 6.4);
       }
 
-      // Botão GUIA DE TUTORIAIS (Livro + Rótulo "Guia")
+      // Botão GUIA DE TUTORIAIS (Livro aberto + Rótulo "Guia")
       const bguide = this.buttons.guide;
       this.drawButtonBox(ctx, bguide, this.guideOpen);
-      // Mini livro aberto pixel art (esquerda)
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(bguide.x + 2, bguide.y + 5, 3, 6);
-      ctx.fillRect(bguide.x + 6, bguide.y + 5, 3, 6);
-      ctx.fillStyle = '#fff6cc';
-      ctx.fillRect(bguide.x + 3, bguide.y + 6, 2, 4);
-      ctx.fillRect(bguide.x + 6, bguide.y + 6, 2, 4);
-      drawPixelTextCentered(ctx, 'Guia', bguide.x + 9 + (bguide.w - 9) / 2, bguide.y + 4, this.guideOpen ? '#ffea31' : '#ffe887', '#000000', bguide.w - 8, 8);
+      ctx.drawImage(GUIDE_BOOK_ICON_SPR, bguide.x + 2, bguide.y + 4);
+      drawPixelTextCentered(ctx, 'Guia', bguide.x + 11 + (bguide.w - 12) / 2, bguide.y + 4, this.guideOpen ? '#ffea31' : '#ffe887', '#000000', bguide.w - 12, 8);
 
       // Botão MAPA (Bloqueado dentro da Caverna até concluí-la, salvo God Mode)
       const bmap = this.buttons.map;
@@ -10302,20 +6838,22 @@
         drawPixelTextCentered(ctx, 'Mapa', bmap.x + bmap.w / 2, bmap.y + 4, '#92e8ff', '#000000', bmap.w - 4, 8);
       }
 
-      // Botão REINICIAR FASE (↻ Reiniciar — representativo e perfeitamente enquadrado)
+      // Botão REINICIAR FASE (↻ Reiniciar — equilibrado com a paleta roxa translúcida do HUD)
       const br = this.buttons.restart;
       const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
       const flashing = nowMs < this.restartFlashUntil;
-      TextOverlay.clearLogicalRect(ctx, br.x, br.y, br.w, br.h);
-      ctx.fillStyle = flashing ? '#2b8bc2' : '#1e3a5f';
+      TextOverlay.clearLogicalRect(ctx, br.x - 1, br.y - 1, br.w + 2, br.h + 2);
+      ctx.fillStyle = '#171029';
+      ctx.fillRect(br.x - 1, br.y - 1, br.w + 2, br.h + 2);
+      ctx.fillStyle = flashing ? '#4c3485' : 'rgba(42, 30, 72, 0.92)';
       ctx.fillRect(br.x, br.y, br.w, br.h);
-      ctx.fillStyle = flashing ? '#ffffff' : '#92e8ff';
+      ctx.fillStyle = flashing ? '#92e8ff' : '#7d6ca8';
       ctx.fillRect(br.x, br.y, br.w, 1);
       ctx.fillRect(br.x, br.y + br.h - 1, br.w, 1);
       ctx.fillRect(br.x, br.y, 1, br.h);
       ctx.fillRect(br.x + br.w - 1, br.y, 1, br.h);
       ctx.drawImage(RESTART_ICON_SPR, br.x + 3, br.y + 3);
-      drawPixelTextCentered(ctx, 'Reiniciar', br.x + 13 + (br.w - 14) / 2, br.y + 5, flashing ? '#92e8ff' : '#ffffff', '#000000', br.w - 14, 8);
+      drawPixelTextCentered(ctx, 'Reiniciar', br.x + 13 + (br.w - 14) / 2, br.y + 5, flashing ? '#92e8ff' : '#e6ecff', '#000000', br.w - 14, 8);
 
       // Botão TELA CHEIA (⛶ / 🗗)
       const bf = this.buttons.fullscreen;
@@ -10374,18 +6912,10 @@
         P1(ctx, bm.x + 15, bm.y + 10, '#ffffff');
       }
 
-      // Botão CONFIGURAÇÕES (⚙)
+      // Botão CONFIGURAÇÕES (⚙ Engrenagem nítida com 8 dentes)
       const bs = this.buttons.settings;
       this.drawButtonBox(ctx, bs, this.settingsOpen);
-      const gx = bs.x + 10, gy = bs.y + 8;
-      ctx.fillStyle = '#92e8ff';
-      ctx.fillRect(gx - 3, gy - 3, 7, 7);
-      P1(ctx, gx, gy - 4, '#ffffff');
-      P1(ctx, gx, gy + 4, '#ffffff');
-      P1(ctx, gx - 4, gy, '#ffffff');
-      P1(ctx, gx + 4, gy, '#ffffff');
-      ctx.fillStyle = '#141930';
-      ctx.fillRect(gx - 1, gy - 1, 3, 3);
+      ctx.drawImage(SETTINGS_GEAR_ICON_SPR, bs.x + 5, bs.y + 3);
 
       // Botão CASA / MENU INICIAL (⌂ — posicionado imediatamente ao lado de Configurações)
       const bh = this.buttons.home;
@@ -10402,7 +6932,7 @@
         this.renderAbilities(ctx, nowSec);
 
         if (this.godMode) {
-          const bx = 116, by = 23, bw = 56, bhg = 11;
+          const bx = 116, by = SAFE_ZONES.CONTENT_MIN_Y, bw = 56, bhg = 11;
           TextOverlay.clearLogicalRect(ctx, bx, by, bw, bhg);
           ctx.fillStyle = 'rgba(24, 14, 42, 0.88)';
           ctx.fillRect(bx, by, bw, bhg);
@@ -10561,9 +7091,9 @@
       drawStar(ctx, bguide.x - 2, bguide.y + 1, 2, '#ffffff', '#ffea31');
       drawStar(ctx, bguide.x + bguide.w + 1, bguide.y + bguide.h, 2, '#ffffff', '#92e8ff');
 
-      // Seta pixel art apontando diretamente para o botão Guia
+      // Seta pixel art apontando diretamente para o botão Guia (respeitando zona segura 0..22)
       const ax = R(bguide.x + bguide.w / 2);
-      const ay = 21 + bob;
+      const ay = Math.max(SAFE_ZONES.HUD_TOP_MAX_Y, 22 + bob);
       ctx.fillStyle = '#0f1422';
       ctx.fillRect(ax - 5, ay + 5, 11, 5);
       ctx.fillStyle = '#ffea31';
@@ -10607,8 +7137,8 @@
       if (!this.settingsOpen && !this.guideOpen && !this.guideIntroActive) return;
 
       ctx.fillStyle = 'rgba(10, 8, 6, 0.55)';
-      ctx.fillRect(0, 20, W, H - 20);
-      TextOverlay.dimLogicalRect(ctx, 0, 20, W, H - 20, 'rgba(10, 8, 6, 0.55)');
+      ctx.fillRect(0, SAFE_ZONES.HUD_TOP_MAX_Y, W, H - SAFE_ZONES.HUD_TOP_MAX_Y);
+      TextOverlay.dimLogicalRect(ctx, 0, SAFE_ZONES.HUD_TOP_MAX_Y, W, H - SAFE_ZONES.HUD_TOP_MAX_Y, 'rgba(10, 8, 6, 0.55)');
 
       if (this.guideIntroActive) {
         this.renderGuideIntroCallout(ctx, t);
@@ -10621,39 +7151,49 @@
       }
 
       if (this.settingsOpen) {
-        const cx = 32, cy = 24, cw = 256, ch = 136;
-        drawParchmentBox(ctx, cx, cy, cw, ch, { headerH: 16, headerBg: '#163b6c' });
-        drawPixelTextCentered(ctx, 'Configurações de Som e Jogo', cx + cw / 2, cy + 7, '#ffffff', '#000000', cw - 16, 9);
+        const cx = 26, cy = 24, cw = 268, ch = 140;
+        drawParchmentBox(ctx, cx, cy, cw, ch, { headerH: 15, headerBg: '#163b6c' });
+        drawPixelTextCentered(ctx, 'Configurações de Som e Acessibilidade', cx + cw / 2, cy + 6, '#ffffff', '#000000', cw - 16, 9);
 
         const sb = this.settingsBtns;
-        drawPixelText(ctx, 'Música:', cx + 14, 50, '#92e8ff', '#000000', 80, 9);
+        const cfg = CrystalSettings.get();
+        drawPixelText(ctx, 'Música:', cx + 12, sb.musMinus.y + 3, '#92e8ff', '#000000', 76, 9);
         this.drawButtonBox(ctx, sb.musMinus, false);
         drawPixelTextCentered(ctx, '-', sb.musMinus.x + sb.musMinus.w / 2, sb.musMinus.y + 4, '#ffffff', '#000000', 14, 9);
         this.drawVolumeBar(ctx, sb.musBar, this.musicVol, this.muted);
         this.drawButtonBox(ctx, sb.musPlus, false);
         drawPixelTextCentered(ctx, '+', sb.musPlus.x + sb.musPlus.w / 2, sb.musPlus.y + 4, '#ffffff', '#000000', 14, 9);
-        drawPixelText(ctx, `${this.muted ? 0 : Math.round(this.musicVol)}%`, sb.musPlus.x + 22, 50, '#ffffff', '#000000', 40, 9);
+        drawPixelText(ctx, `${this.muted ? 0 : Math.round(this.musicVol)}%`, sb.musPlus.x + 22, sb.musMinus.y + 3, '#ffffff', '#000000', 40, 9);
 
-        drawPixelText(ctx, 'Efeitos:', cx + 14, 67, '#92e8ff', '#000000', 80, 9);
+        drawPixelText(ctx, 'Efeitos:', cx + 12, sb.sfxMinus.y + 3, '#92e8ff', '#000000', 76, 9);
         this.drawButtonBox(ctx, sb.sfxMinus, false);
         drawPixelTextCentered(ctx, '-', sb.sfxMinus.x + sb.sfxMinus.w / 2, sb.sfxMinus.y + 4, '#ffffff', '#000000', 14, 9);
         this.drawVolumeBar(ctx, sb.sfxBar, this.sfxVol, this.muted);
         this.drawButtonBox(ctx, sb.sfxPlus, false);
         drawPixelTextCentered(ctx, '+', sb.sfxPlus.x + sb.sfxPlus.w / 2, sb.sfxPlus.y + 4, '#ffffff', '#000000', 14, 9);
-        drawPixelText(ctx, `${this.muted ? 0 : Math.round(this.sfxVol)}%`, sb.sfxPlus.x + 22, 67, '#ffffff', '#000000', 40, 9);
+        drawPixelText(ctx, `${this.muted ? 0 : Math.round(this.sfxVol)}%`, sb.sfxPlus.x + 22, sb.sfxMinus.y + 3, '#ffffff', '#000000', 40, 9);
 
-        drawPixelText(ctx, 'Áudio Geral:', cx + 14, 84, '#92e8ff', '#000000', 88, 9);
         this.drawButtonBox(ctx, sb.muteBtn, this.muted);
-        drawPixelTextCentered(ctx, this.muted ? 'Mudo: Ativado' : 'Som: Ativado', sb.muteBtn.x + sb.muteBtn.w / 2, sb.muteBtn.y + 4, '#ffffff', '#000000', sb.muteBtn.w - 4, 9);
+        drawPixelTextCentered(ctx, this.muted ? 'Mudo: Sim' : 'Som: Ativo', sb.muteBtn.x + sb.muteBtn.w / 2, sb.muteBtn.y + 3, '#ffffff', '#000000', sb.muteBtn.w - 4, 8);
 
-        drawPixelText(ctx, 'Tela Cheia:', cx + 14, 101, '#92e8ff', '#000000', 88, 9);
         const isFull = this.isFullscreen();
         this.drawButtonBox(ctx, sb.fullscreenBtn, isFull);
-        drawPixelTextCentered(ctx, isFull ? 'Janela [F]' : 'Tela Cheia [F]', sb.fullscreenBtn.x + sb.fullscreenBtn.w / 2, sb.fullscreenBtn.y + 4, isFull ? '#ffe033' : '#ffffff', '#000000', sb.fullscreenBtn.w - 4, 9);
+        drawPixelTextCentered(ctx, isFull ? 'Janela [F]' : 'Tela Cheia [F]', sb.fullscreenBtn.x + sb.fullscreenBtn.w / 2, sb.fullscreenBtn.y + 3, isFull ? '#ffe033' : '#ffffff', '#000000', sb.fullscreenBtn.w - 4, 8);
 
-        drawPixelText(ctx, 'Movimento:', cx + 14, 118, '#92e8ff', '#000000', 88, 9);
+        this.drawButtonBox(ctx, sb.voiceBtn, cfg.voice);
+        drawPixelTextCentered(ctx, cfg.voice ? 'Narrador: Sim' : 'Narrador: Não', sb.voiceBtn.x + sb.voiceBtn.w / 2, sb.voiceBtn.y + 3, cfg.voice ? '#ffea31' : '#cbd5e1', '#000000', sb.voiceBtn.w - 4, 8);
+
+        this.drawButtonBox(ctx, sb.contrastBtn, cfg.contrast);
+        drawPixelTextCentered(ctx, cfg.contrast ? 'Contraste: Alto' : 'Contraste: Padrão', sb.contrastBtn.x + sb.contrastBtn.w / 2, sb.contrastBtn.y + 3, cfg.contrast ? '#ffea31' : '#cbd5e1', '#000000', sb.contrastBtn.w - 4, 8);
+
+        this.drawButtonBox(ctx, sb.colorblindBtn, cfg.colorblind);
+        drawPixelTextCentered(ctx, cfg.colorblind ? 'Daltônico: Sim' : 'Daltônico: Não', sb.colorblindBtn.x + sb.colorblindBtn.w / 2, sb.colorblindBtn.y + 3, cfg.colorblind ? '#56b4e9' : '#cbd5e1', '#000000', sb.colorblindBtn.w - 4, 8);
+
         this.drawButtonBox(ctx, sb.motionBtn, this.reducedMotion);
-        drawPixelTextCentered(ctx, this.reducedMotion ? 'Reduzido' : 'Normal', sb.motionBtn.x + sb.motionBtn.w / 2, sb.motionBtn.y + 4, '#92e8ff', '#000000', sb.motionBtn.w - 4, 9);
+        drawPixelTextCentered(ctx, this.reducedMotion ? 'Movim.: Reduz.' : 'Movim.: Normal', sb.motionBtn.x + sb.motionBtn.w / 2, sb.motionBtn.y + 3, this.reducedMotion ? '#92e8ff' : '#cbd5e1', '#000000', sb.motionBtn.w - 4, 8);
+
+        this.drawButtonBox(ctx, sb.assistBtn, cfg.assist);
+        drawPixelTextCentered(ctx, cfg.assist ? 'Ritmo Tranquilo: Ativo' : 'Ritmo Tranquilo: Desativado', sb.assistBtn.x + sb.assistBtn.w / 2, sb.assistBtn.y + 3, cfg.assist ? '#86efac' : '#cbd5e1', '#000000', sb.assistBtn.w - 4, 8);
 
         this.drawButtonBox(ctx, sb.closeBtn, true);
         drawPixelTextCentered(ctx, 'Voltar ao Jogo', sb.closeBtn.x + sb.closeBtn.w / 2, sb.closeBtn.y + 4, '#ffffff', '#000000', sb.closeBtn.w - 4, 9);
@@ -10745,7 +7285,7 @@
         id: 'tut_aqua_drop',
         title: 'Água-Marinha',
         vignette: 'aqua_drop',
-        body: '{cyan:Toque rápido} em uma {cyan:Água-Marinha par} para {green:reparti-la ao meio}, ou {gold:arraste gotas iguais} para {gold:somá-las}!'
+        body: '{cyan:Toque rápido} em uma {cyan:Água-Marinha par} para {green:partir em duas gotas iguais}, ou {gold:junte duas gotas} para {gold:somar suas bolinhas}!'
       }
     ],
     RIVER_FRACTION_PLATFORM: [
@@ -10754,14 +7294,14 @@
         title: 'Fração Cristalina: Passo 1',
         vignette: 'river_fraction',
         largeVignette: true,
-        body: 'Coloque cristais no {cyan:TOPO} e na {gold:BASE} da plataforma. Arraste cristais da mesma cor até {green:igualar os valores de cima e de baixo}!'
+        body: 'Coloque cristais no {cyan:TOPO} e na {gold:BASE} da plataforma. Arraste os cristais até formar a {green:mesma medida mostrada no desenho} do lado direito!'
       },
       {
         id: 'tut_river_divide',
         title: 'Fração Cristalina: Passo 2',
         vignette: 'river_divide',
         largeVignette: true,
-        body: 'Quando {green:TOPO e BASE têm valores iguais}, a barra {pink:brilha em rosa}! {gold:Clique em Dividir} na plataforma para repartir e gerar o {cyan:cristal resultante}!'
+        body: 'Quando o {green:TOPO e a BASE combinam}, a barra {pink:brilha em rosa} e vai {gold:Dividir sozinha} para criar o novo {cyan:cristal de luz}!'
       }
     ],
     RIVER_MELODY_SIMON: [
@@ -10775,63 +7315,63 @@
     CAATINGA_CIRCLE: [
       {
         id: 'tut_caatinga_circle',
-        title: 'O Círculo Elétrico',
+        title: 'O Anel de Luz',
         vignette: 'caatinga_circle',
-        body: '{cyan:Arraste 1 único cristal} até o {gold:Círculo Elétrico} amarelo para criar uma {green:matriz circular} e {green:anular a sombra circular}!'
+        body: '{cyan:Arraste 1 cristal} até o {gold:Anel Brilhante} amarelo para transformá-lo em {green:Círculo de Cristal} e {green:apagar a sombra redonda}!'
       }
     ],
     CAATINGA_SQUARE: [
       {
         id: 'tut_caatinga_square',
-        title: 'O Quadrado Elétrico',
+        title: 'O Molde Quadrado',
         vignette: 'caatinga_square',
-        body: 'Todas as formas exigem {gold:2 cristais}! Arraste diretamente para o {cyan:Quadrado Elétrico} — eles precisam ter o {green:mesmo valor matemático}.'
+        body: 'Este molde pede {gold:2 cristais}! Leve um de cada vez ao {cyan:Quadrado Brilhante} — os dois precisam ter o {green:mesmo número de bolinhas}!'
       },
       {
         id: 'tut_caatinga_order',
-        title: 'A Ordem dos Fatores',
+        title: 'Borda e Miolo',
         vignette: 'caatinga_order',
-        body: '{orange:A ordem importa}! O {cyan:1º cristal define a cor da borda externa} e o {pink:2º cristal define o núcleo interno} da forma.'
+        body: '{orange:A ordem muda as cores}! O {cyan:1º cristal pinta a borda de fora} e o {pink:2º cristal pinta o miolo de dentro} da forma!'
       }
     ],
     CAATINGA_RECTANGLE: [
       {
         id: 'tut_caatinga_rectangle',
-        title: 'O Retângulo Elétrico',
+        title: 'O Molde Retângulo',
         vignette: 'caatinga_rectangle',
-        body: 'Arraste diretamente {gold:2 cristais com quantidades diferentes} para dentro do {cyan:Retângulo Elétrico} ({cyan:1º = borda}, {pink:2º = interior})!'
+        body: 'Leve {gold:2 cristais com bolinhas diferentes} para o {cyan:Retângulo Brilhante}: o {cyan:1º pinta a borda} e o {pink:2º pinta o miolo}!'
       }
     ],
     CAATINGA_TRAPEZOID: [
       {
         id: 'tut_caatinga_trapezoid',
-        title: 'O Trapézio Elétrico',
+        title: 'O Molde Trapézio',
         vignette: 'caatinga_trapezoid',
-        body: 'Arraste diretamente {gold:2 cristais} para dentro do {cyan:Trapézio Elétrico} ({cyan:1º = borda}, {pink:2º = interior}) para moldar a {green:matriz trapezoidal}!'
+        body: 'Coloque {gold:2 cristais} no {cyan:Trapézio Brilhante}: o {cyan:1º pinta a borda} e o {pink:2º pinta o miolo} da nova forma!'
       }
     ],
     CAATINGA_TESSELLATION: [
       {
         id: 'tut_caatinga_tessellation',
-        title: 'A Arte do Encaixe',
+        title: 'Quebra-Cabeça de Formas',
         vignette: 'caatinga_tessellation',
-        body: '{green:Conecte duas formas prontas} para criar {gold:polígonos maiores} (Quadrados = Retângulo, Trapézio + Triângulo = Pentágono). {cyan:Arraste para desmontar}!'
+        body: '{green:Encoste duas formas prontas} para montar {gold:formas maiores} (2 Quadrados viram Retângulo; Trapézio + Triângulo viram Pentágono). {cyan:Toque para separar}!'
       }
     ],
     CAATINGA_NESTED: [
       {
         id: 'tut_caatinga_nested',
-        title: 'Geometria Avançada',
+        title: 'Super Encaixes',
         vignette: 'caatinga_nested',
-        body: '{green:Una Triângulos em Losangos} e {cyan:encaixe formas dentro de Equações} para anular {gold:sombras compostas em cascata}!'
+        body: '{green:Junte Triângulos iguais} para montar {gold:Losangos ou Hexágono}, e leve formas prontas até a {pink:roda brilhante} para apagar as {purple:sombras juntas}!'
       }
     ],
     CAATINGA_SHELL_GAME: [
       {
         id: 'tut_caatinga_shell_game',
-        title: 'O Desafio das Areias',
+        title: 'Dança dos Potinhos',
         vignette: 'caatinga_shell_game',
-        body: '{gold:Observe a Opala revelada por 1s} sob a cúpula antes do embaralhamento! Acompanhe as trocas e {green:toque na cúpula correta} nas {green:6 rodadas}!'
+        body: '{gold:Olhe bem onde a Opala brilhou} antes do potinho abaixar! Siga os potinhos deslizando na areia e {green:toque no certo} nas {green:6 rodadas}!'
       }
     ]
   };
@@ -10841,56 +7381,12 @@
   // Reutilizado por CaveChapter1 (Caverna) e TruePixelWorlds (Floresta, Rio,
   // Caatinga e Santuário Final). Respeita GameHUD.reducedMotion.
   // ============================================================================
-  const SIDE_STAR_MAP = [
-    '.........O.........',
-    '........OLO........',
-    '.......OLWLO.......',
-    '.......OLWMO.......',
-    '......OLLWMLO......',
-    '......OLLWMMO......',
-    'OOOOOOLLLWMMMOOOOOO',
-    '.OLLLLWWLMMMMMMMLO.',
-    '..OLLWWLMMMMMMMMO..',
-    '...OLLWLMMMMMMDO...',
-    '....OLLMMMMMMDO....',
-    '....OLMMMMMMMDO....',
-    '...OLMMMMOMMMMDO...',
-    '...OLMMDO.ODMMDO...',
-    '..OLMMDO...ODMMDO..',
-    '..OLMDO.....ODMDO..',
-    '.OLMDO.......ODMDO.',
-    '.OODO.........ODDO.',
-    '.OO.............OO.'
-  ];
-
-  const CENTER_STAR_MAP = [
-    '...........O...........',
-    '..........OLO..........',
-    '.........OLWLO.........',
-    '.........OLWMO.........',
-    '........OLLWMLO........',
-    '........OLLWMMO........',
-    '.......OLLLWMMMO.......',
-    'OOOOOOOLLLWMMMMMOOOOOOO',
-    '.OLLLLLWWLMMMMMMMMMMMO.',
-    '..OLLLWWLMMMMMMMMMMDO..',
-    '...OLLWWLMMMMMMMMMDO...',
-    '....OLLWLMMMMMMMMDO....',
-    '.....OLLMMMMMMMMDO.....',
-    '.....OLMMMMMMMMMDO.....',
-    '....OLMMMMMOMMMMMDO....',
-    '....OLMMMMO.OMMMMDO....',
-    '...OLMMMDO...ODMMMDO...',
-    '...OLMMDO.....ODMMDO...',
-    '..OLMMDO.......ODMMDO..',
-    '..OLMDO.........ODMDO..',
-    '.OLMDO...........ODMDO.',
-    '.OODO.............ODDO.',
-    '.OO.................OO.'
-  ];
+  const SIDE_STAR_MAP = SPR.SIDE_STAR_MAP || [];
+  const CENTER_STAR_MAP = SPR.CENTER_STAR_MAP || [];
 
   function extractStarInterior(rows) {
     const pts = [];
+    if (!Array.isArray(rows) || !rows.length) return pts;
     for (let y = 0; y < rows.length; y++) {
       const row = rows[y];
       for (let x = 0; x < row.length; x++) {
@@ -10912,16 +7408,16 @@
         lit: fromMap(SIDE_STAR_MAP, goldPal),
         socket: fromMap(SIDE_STAR_MAP, socketPal),
         flash: fromMap(SIDE_STAR_MAP, flashPal),
-        w: SIDE_STAR_MAP[0].length,
-        h: SIDE_STAR_MAP.length,
+        w: (SIDE_STAR_MAP[0] && SIDE_STAR_MAP[0].length) || 19,
+        h: SIDE_STAR_MAP.length || 19,
         interior: extractStarInterior(SIDE_STAR_MAP)
       },
       center: {
         lit: fromMap(CENTER_STAR_MAP, goldPal),
         socket: fromMap(CENTER_STAR_MAP, socketPal),
         flash: fromMap(CENTER_STAR_MAP, flashPal),
-        w: CENTER_STAR_MAP[0].length,
-        h: CENTER_STAR_MAP.length,
+        w: (CENTER_STAR_MAP[0] && CENTER_STAR_MAP[0].length) || 23,
+        h: CENTER_STAR_MAP.length || 23,
         interior: extractStarInterior(CENTER_STAR_MAP)
       }
     };
@@ -11164,31 +7660,32 @@
   function drawThemedCompletionFrame(ctx, bx, by, bw, bh, worldKey, t, phaseTime, reducedMotion) {
     bx = R(bx); by = R(by); bw = R(bw); bh = R(bh);
     const theme = getVictoryTheme(worldKey);
+    const hc = CanvasA11y.isHighContrast();
     TextOverlay.clearLogicalRect(ctx, bx, by, bw, bh);
 
     // Sombra projetada profunda sob o card
-    ctx.fillStyle = 'rgba(4, 3, 10, 0.62)';
+    ctx.fillStyle = hc ? 'rgba(0, 0, 0, 0.88)' : 'rgba(4, 3, 10, 0.62)';
     ctx.fillRect(bx + 3, by + 4, bw, bh);
 
     // Contorno externo chanfrado
-    ctx.fillStyle = theme.outline;
+    ctx.fillStyle = hc ? '#000000' : theme.outline;
     ctx.fillRect(bx + 2, by, bw - 4, bh);
     ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
     ctx.fillRect(bx, by + 2, bw, bh - 4);
 
     // Corpo da moldura do bioma
-    ctx.fillStyle = theme.frameOuter;
+    ctx.fillStyle = hc ? '#111827' : theme.frameOuter;
     ctx.fillRect(bx + 2, by + 1, bw - 4, bh - 2);
     ctx.fillRect(bx + 1, by + 2, bw - 2, bh - 4);
 
     // Chanfro intermediário e miolo escuro contrastado
-    ctx.fillStyle = theme.frameMid;
+    ctx.fillStyle = hc ? '#080c18' : theme.frameMid;
     ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
-    ctx.fillStyle = theme.frameInner;
+    ctx.fillStyle = hc ? '#040610' : theme.frameInner;
     ctx.fillRect(bx + 5, by + 5, bw - 10, bh - 10);
 
     // Borda luminosa temática ao redor do miolo
-    ctx.fillStyle = theme.borderPrimary;
+    ctx.fillStyle = hc ? '#ffea31' : theme.borderPrimary;
     ctx.fillRect(bx + 4, by + 4, bw - 8, 1);
     ctx.fillRect(bx + 4, by + bh - 5, bw - 8, 1);
     ctx.fillRect(bx + 4, by + 4, 1, bh - 8);
@@ -11309,47 +7806,31 @@
   function drawBiomeAmbientParticles(ctx, bx, by, bw, bh, worldKey, t, reducedMotion) {
     const theme = getVictoryTheme(worldKey);
     const cols = theme.particleColors;
-    const count = reducedMotion ? 6 : 16;
+    const count = reducedMotion ? 4 : 10;
     const f12 = reducedMotion ? 0 : t * 12;
 
-    for (let k = 0; k < count; k++) {
-      const seed = k * 73 + 19;
-      const speed = 0.55 + (k % 4) * 0.25;
-      const spanW = bw + 44;
-      const spanH = bh + 28;
-      const baseX = (bx - 22) + ((seed * 17) % spanW);
-      const driftX = reducedMotion ? 0 : Math.sin(t * (1.2 + (k % 3) * 0.5) + k) * 4;
-      const px = R(baseX + driftX);
-      const py = R((by + bh + 12) - (((seed * 11 + f12 * speed * 1.4) % spanH)));
-      const col = cols[k % cols.length];
+    if (typeof ctx.save === 'function') ctx.save();
+    ctx.globalAlpha = 0.38;
+    try {
+      for (let k = 0; k < count; k++) {
+        const seed = k * 73 + 19;
+        const speed = 0.55 + (k % 4) * 0.25;
+        const spanW = bw + 44;
+        const spanH = bh + 28;
+        const baseX = (bx - 22) + ((seed * 17) % spanW);
+        const driftX = reducedMotion ? 0 : Math.sin(t * (1.2 + (k % 3) * 0.5) + k) * 3;
+        const px = R(baseX + driftX);
+        const py = R((by + bh + 12) - (((seed * 11 + f12 * speed * 1.4) % spanH)));
+        const col = cols[k % cols.length];
 
-      if (worldKey === 'river' && (k % 3 === 0)) {
-        // Bolha pixelada luminosa
-        drawRing(ctx, px, py, 2, col);
-        P1(ctx, px - 1, py - 1, '#ffffff');
-      } else if (worldKey === 'forest' && (k % 2 === 0)) {
-        // Vaga-lume dourado/verde com micro halo
-        const blink = reducedMotion || ((Math.floor(t * 6 + k) % 4) !== 0);
-        if (blink) {
-          P1(ctx, px, py, '#ffffff');
-          P1(ctx, px - 1, py, col);
-          P1(ctx, px + 1, py, col);
-          P1(ctx, px, py - 1, col);
-          P1(ctx, px, py + 1, col);
-        }
-      } else if (worldKey === 'caatinga') {
-        // Brasa dourada/laranja ascendente
+        // Partículas atmosféricas discretas de 1px (sem forma de orbe nem halo branco)
         P1(ctx, px, py, col);
-        if ((k & 1) === 0) P1(ctx, px, py + 1, '#ea580c');
-      } else if (worldKey === 'sanctuary' && (k % 3 === 0)) {
-        drawStar(ctx, px, py, 2, '#ffffff', col);
-      } else {
-        // Poeira cristalina luminescente (Caverna e demais partículas)
-        P1(ctx, px, py, col);
-        if (!reducedMotion && ((Math.floor(t * 8 + k) & 3) === 0)) {
-          P1(ctx, px, py - 1, '#ffffff');
+        if (worldKey === 'caatinga' && (k & 1) === 0) {
+          P1(ctx, px, py + 1, '#ea580c');
         }
       }
+    } finally {
+      if (typeof ctx.restore === 'function') ctx.restore();
     }
   }
 
@@ -11534,6 +8015,25 @@
         fanfarePlayed: false,
         starsPlayed: [false, false, false]
       };
+      this.resetAnnouncement();
+    },
+
+    _lastVictorySignature: '',
+
+    resetAnnouncement() {
+      this._lastVictorySignature = '';
+    },
+
+    announceCompletion(opts = {}) {
+      const title = opts.title || 'Fase Concluída!';
+      const line1 = opts.line1 || '';
+      const line2 = opts.line2 || '';
+      const stars = clamp(Number(opts.stars ?? 3) || 3, 1, 3);
+      const sig = `${title}|${line1}|${line2}|${stars}`;
+      if (this._lastVictorySignature === sig) return;
+      this._lastVictorySignature = sig;
+      const parts = [title, line1, line2, `${stars} de 3 estrelas conquistadas.`, 'Pressione Enter ou Espaço para continuar.'].filter(Boolean);
+      CrystalNarrator.announce(parts.join(' '), { speak: true });
     },
 
     updateCompletionAudio(host, phaseTime, isWorldFinale, reducedMotion) {
@@ -11548,7 +8048,6 @@
         st.fanfarePlayed = true;
         GameHUD.playSfx(isWorldFinale ? 'worldFinaleFanfare' : 'victoryFanfare');
       }
-      if (reducedMotion) return;
       for (let i = 0; i < 3; i++) {
         if (!st.starsPlayed[i] && phaseTime >= this.STAR_DELAYS[i]) {
           st.starsPlayed[i] = true;
@@ -11757,12 +8256,14 @@
         h: baseBtn.h
       };
       drawBiomeActionButton(ctx, btnRect, opts.buttonLabel || 'Continuar >', worldKey, t, reducedMotion);
+      this.announceCompletion(opts);
     }
   };
 
   const TruePixelEngine = {
     W,
     H,
+    SAFE_ZONES,
     SPRITE_FPS,
     SIM_HZ,
     BAYER,
@@ -11772,7 +8273,9 @@
     mk,
     fromMap,
     silhouette,
+    ensureSpriteModules,
     mirrorCanvas,
+    bakeBufferToCanvas,
     P1,
     drawRing,
     drawStar,
@@ -11804,8 +8307,15 @@
     playerProfile,
     getPlayerName,
     resolvePlayerText,
-    setPlayerProfile
+    setPlayerProfile,
+    CrystalSettings,
+    CrystalNarrator,
+    CanvasA11y,
+    WORLD_CATALOG,
+    getWorldMeta
   };
+
+  CrystalSettings.load();
 
   if (typeof global.addEventListener === 'function' && !global._crystalGodModeKeyBound) {
     global._crystalGodModeKeyBound = true;
@@ -11820,5 +8330,9 @@
     });
   }
 
+  global.CrystalSettings = CrystalSettings;
+  global.CrystalNarrator = CrystalNarrator;
+  global.CanvasA11y = CanvasA11y;
+  global.CrystalWorldCatalog = WORLD_CATALOG;
   global.TruePixelEngine = TruePixelEngine;
 })(typeof window !== 'undefined' ? window : globalThis);

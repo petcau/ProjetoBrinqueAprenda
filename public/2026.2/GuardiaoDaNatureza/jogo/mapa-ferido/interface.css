@@ -56,7 +56,7 @@
   color: #365439;
 }
 .map-view .map-hotspot[data-region-state="distante"] {
-  background-image: url("assets/placa-distante.webp") !important;
+  background-image: url("../../assets/jogo/mapa-ferido/placa-distante.webp") !important;
   filter: none !important;
 }
 .map-view .map-hotspot[data-region-state="distante"] .map-region-name {
@@ -80,13 +80,13 @@
 .map-view .island::before {
   background-image:
     radial-gradient(ellipse at center, #407e8522, #123c5955),
-    url("assets/mapa-antes.webp");
+    url("../../assets/jogo/mapa-ferido/mapa-antes.webp");
 }
 body[data-map-restored="true"] .map-view,
 body[data-map-restored="true"] .map-view .island::before {
   background-image:
     radial-gradient(ellipse at center, #80d1cf22, #175d7c55),
-    url("../arte-viva/assets/mapa-depois.webp");
+    url("../../assets/jogo/arte-viva/mapa-depois.webp");
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .map-view > .flora-line {

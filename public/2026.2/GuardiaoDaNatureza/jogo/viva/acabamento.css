@@ -1,6 +1,6 @@
 /* Composição em paisagem; arte preservada sem esticar os personagens. */
 .backdrop {
-  background-image: url("../arte-viva/assets/inicio.webp");
+  background-image: url("../../assets/jogo/arte-viva/inicio.webp");
   background-position: center;
   background-size: cover;
 }
@@ -20,7 +20,7 @@
   min-height: 0;
   border: 0 !important;
   box-shadow: none !important;
-  background: transparent url("assets/botao.webp") center/100% 100% no-repeat !important;
+  background: transparent url("../../assets/jogo/viva/botao.webp") center/100% 100% no-repeat !important;
   padding: 15px 12%;
   font-family: Lilita, system-ui;
   font-weight: 400;
@@ -84,9 +84,6 @@
   height: 100%;
   z-index: 40;
   pointer-events: none;
-}
-.view.entering {
-  animation: view-arrive 0.4s ease both;
 }
 button,
 a {
@@ -168,7 +165,7 @@ a {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: transparent url("assets/botao.webp") center/100% 100% no-repeat;
+  background: transparent url("../../assets/jogo/viva/botao.webp") center/100% 100% no-repeat;
   padding: 24px 77px 24px 39px;
   min-height: 82px;
 }
@@ -195,7 +192,7 @@ a {
   max-width: 26vw;
   border: 0 !important;
   border-radius: 0 !important;
-  background: transparent url("assets/botao.webp") center/100% 100% no-repeat !important;
+  background: transparent url("../../assets/jogo/viva/botao.webp") center/100% 100% no-repeat !important;
   box-shadow: none !important;
   padding: 16px 22px;
   color: #fff0bf;
@@ -239,23 +236,7 @@ a {
   height: 21px;
   font-size: 12px;
 }
-.map-footer {
-  gap: 7px;
-  bottom: 7px;
-}
-.map-footer p {
-  font-size: 11px;
-  padding: 6px 10px;
-  background: #234d3bea;
-}
-.map-footer #tree-state {
-  font-weight: 500;
-  font-size: 10px;
-  color: #e1dda9;
-}
-.map-footer #map-fragments {
-  margin-left: auto;
-}
+
 .flora-line {
   top: 74px;
   max-width: 360px;
@@ -274,7 +255,7 @@ a {
 .journal-friends {
   background:
     linear-gradient(#416b41d9, #214c36f5),
-    url("assets/encontros.webp") 100% 100%/200% 300%;
+    url("../../assets/jogo/viva/encontros.webp") 100% 100%/200% 300%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -694,54 +675,6 @@ a {
 .phase-brief .eyebrow {
   font-size: 10px;
 }
-/* Travessia de folhas, comum às páginas e aos botões de navegação. */
-#leaf-transition {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10000;
-  overflow: hidden;
-  visibility: hidden;
-}
-#leaf-transition.is-covering {
-  visibility: visible;
-  pointer-events: auto;
-}
-.transition-canopy {
-  position: absolute;
-  inset: -20% -15%;
-  background: linear-gradient(130deg, #123b2f, #3c6d3f 46%, #183e30);
-  transform: translateX(-115%) rotate(-7deg);
-  transition: transform 0.3s cubic-bezier(0.33, 0.7, 0.3, 1);
-  box-shadow: 0 0 80px 40px #23513466;
-}
-.transition-canopy:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse, #b9d77b2a, transparent 65%);
-}
-.transition-canopy i {
-  position: absolute;
-  width: 45vw;
-  height: 45vw;
-  left: calc((var(--i) - 2) * 13%);
-  top: calc(20% + var(--row, 1) * 12%);
-  rotate: calc(var(--i) * 41deg);
-  opacity: 0.75;
-}
-.transition-canopy i svg {
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 8px 7px #102f2b88);
-}
-.is-covering .transition-canopy {
-  transform: translateX(0) rotate(-7deg);
-}
-.is-covering.is-leaving .transition-canopy {
-  transform: translateX(115%) rotate(6deg);
-  transition-duration: 0.4s;
-}
 /* O encerramento é desenhado na ilha em resolução nativa. */
 .island-ending .map-heading,
 .island-ending .map-footer,
@@ -779,33 +712,7 @@ a {
   min-height: 28px;
   padding: 3px 8px;
 }
-.forest-credits {
-  width: min(620px, 90vw);
-  text-align: center;
-  background:
-    linear-gradient(#f8edcc, #e1d5ad) padding-box,
-    var(--wood) border-box;
-}
-.forest-credits h2 {
-  color: #365b3c;
-}
-.forest-credits #credits-necklace {
-  float: left;
-  width: 120px;
-  height: 180px;
-}
-.forest-credits #credits-necklace svg {
-  width: 100%;
-  height: 100%;
-}
-.forest-credits > p:not(.eyebrow) {
-  font-size: 12px;
-  margin: 7px 0;
-}
-.forest-credits .ra-dialog-actions {
-  clear: both;
-  padding-top: 15px;
-}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .home-copy {
     top: 2%;
@@ -889,24 +796,7 @@ a {
     height: 16px;
     font-size: 9px;
   }
-  .map-footer {
-    gap: 5px;
-    bottom: 4px;
-    left: 6px;
-    right: 6px;
-  }
-  .map-footer p {
-    font-size: 9px;
-    padding: 5px 7px;
-  }
-  .map-footer #tree-state {
-    display: none;
-  }
-  .map-footer .small-button {
-    font-size: 9px;
-    min-height: 29px;
-    padding: 4px 7px;
-  }
+
   .flora-line {
     font-size: 9px;
     top: 58px;
@@ -1197,29 +1087,6 @@ a {
     font-size: 10px;
     margin: 4px 0;
   }
-  .forest-credits {
-    padding: 13px 20px;
-  }
-  .forest-credits h2 {
-    font-size: 25px;
-  }
-  .forest-credits #credits-necklace {
-    height: 134px;
-    width: 100px;
-  }
-  .forest-credits > p:not(.eyebrow) {
-    font-size: 10px;
-    margin: 4px 0;
-  }
-  .forest-credits .ra-dialog-actions {
-    padding-top: 7px;
-    margin-top: 10px;
-  }
-  .forest-credits .ra-dialog-actions button {
-    font-size: 12px;
-    min-height: 39px;
-    padding: 8px;
-  }
 }
 @media (orientation: landscape) and (max-height: 345px) {
   .home .game-logo .logo-art {
@@ -1302,9 +1169,6 @@ a {
   .wood-button:hover,
   .wood-button:active {
     scale: 1;
-  }
-  .view.entering {
-    animation: none;
   }
 }
 
@@ -1534,63 +1398,5 @@ a {
   }
 }
 
-#journey-return:not([hidden]) {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  background: #102e24;
-}
-#return-art {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-.return-caption {
-  position: relative;
-  padding: 12px max(20px, env(safe-area-inset-left));
-  padding-right: max(270px, 22vw);
-  background: linear-gradient(100deg, #244d36, #153d2f);
-  border-top: 3px solid #b58b47;
-  color: #fff1cd;
-  min-height: 120px;
-  box-sizing: border-box;
-}
-.return-caption h2 {
-  margin: 3px 0 5px;
-  font: 400 clamp(24px, 3vw, 36px) / 1.1 Lilita;
-  color: #fff1cd;
-}
-.return-caption p {
-  margin: 3px 0;
-  max-width: 800px;
-}
-.return-caption #return-next {
-  position: absolute;
-  right: max(16px, env(safe-area-inset-right));
-  top: 50%;
-  transform: translateY(-50%);
-  width: 230px;
-  min-height: 48px;
-}
 @media (max-height: 500px) and (orientation: landscape) {
-  .return-caption {
-    min-height: 92px;
-    padding-top: 6px;
-    padding-bottom: 6px;
-    padding-right: 210px;
-    font-size: 12px;
-  }
-  .return-caption h2 {
-    font-size: 24px;
-  }
-  .return-caption .eyebrow {
-    font-size: 10px;
-  }
-  .return-caption #return-next {
-    width: 185px;
-    font-size: 14px;
-    right: 10px;
-  }
 }
